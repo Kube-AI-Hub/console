@@ -60,6 +60,13 @@ export function resourceLabelKey(key: string): LocaleKey | undefined {
    */
   if (key === 'hugepages-1Gi') return 'node.resource.hugepages1Gi';
   if (key === 'hugepages-2Mi') return 'node.resource.hugepages2Mi';
+  /*
+   * RDMA devices share one label rather than one per resource: `rdma/rdma_shared_device_a`
+   * is an implementation detail of the shared-device plugin, and the reader cares that
+   * the node has fabric devices, not which index this is. The raw key stays in the
+   * tooltip and in the allocation table's `title`.
+   */
+  if (key.startsWith('rdma/')) return 'node.resource.rdma';
   return undefined;
 }
 

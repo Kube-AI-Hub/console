@@ -654,3 +654,23 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若某个页签需要与共享控件显著不同的外观（例如顶部分段控件），那应是一个新原语，而不是给 `Tabs` 加开关。
 
 **验证**：`container-detail-tabs.test.tsx` 6 条全过（含「未打开监控页签时零请求」「切走再切回只请求一次」）；`tabs-panel-spacing.test.tsx` 覆盖间距与覆盖规则。mlu370 实测：集群角色详情两个页签切换正常、间距 16px；工作负载详情 6 个页签、可见面板 `workload-detail:tab:overview`、切到「事件」显示空态、间距 16px。全仓 `role="tablist"` 只剩注释里的文字。ai-kit 322 passed、console-next 334 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24 — 总量区块列出全部资源，RDMA 独立成类（2026-11-20）
+
+**为什么**：总量区块原来只列「能命名」的资源——核心四项、已知加速卡、`nodeInfo` 的两个汇总。`rdma/rdma_shared_device_a` 在每台 GPU 节点上都是真实 capacity，但它不在 `gpu.kinds` 里，于是被静默丢掉。读者在这个区块看不到节点有多少 RDMA 设备，只能去分配表翻。
+
+**做法**：
+1. 增加第三类「其他」：不属于核心、也不属于任何已知加速卡的资源，按原值列出，`> 0` 才显示。
+2. **`rdma/` 前缀识别为 RDMA 类型**：标签统一为「RDMA 设备」，图标用 `network`。`rdma_shared_device_a` 是共享设备插件的实现细节，读者关心的是「有没有 fabric 设备」，不是索引号。其余未知资源保留原始键名，图标用中性的 `computing`。
+3. **tooltip 带原始资源名**：`RDMA 设备: 1 · 资源名 rdma/rdma_shared_device_a`。显示名是给人读的，原始键是给 `kubectl` 用的——运维排查时要能拿它去搜。只有显示名与键名不同才追加，否则是噪音。
+
+**顺带修掉一个真实缺陷**：原来的「非零」判断是 `Number(value) > 0`，而 `rdma/rdma_shared_device_a` 的值是 `1k`——`Number('1k')` 是 `NaN`，所以这一行即使被纳入也会被过滤掉。改用 `quantityToNumber` 解析 K8s quantity。这个 bug 只在带后缀的值上出现，而 RDMA 恰好都是。
+
+**被否方案**：
+- 只在分配表展示 RDMA。总量区块的职责是「这台机器有什么」，RDMA 设备数是其中一项。
+- 给每个未知资源按前缀猜一个类型。猜错比显示原名更糟；只有 `rdma/` 是确定的（插件约定），其余保持中性。
+- tooltip 只显示原始键不显示值。值和键是两类信息，读者排查时两者都要。
+
+**何时重新考虑**：若 `gpu.kinds` 开始收录 RDMA 类设备，把前缀判断换成查表，删掉特判。
+
+**验证**：`node-metric-blocks.test.tsx` 覆盖「无法命名的资源仍列出」「RDMA 显示为 RDMA 设备且图标为 `#icon-network`」「tooltip 含原始键」「`1k` 不被当作 0」。mlu370 `agent` / `a100-64` 实测：总量区块 8 格，末格为「RDMA 设备 1」，图标 `#icon-network`，tooltip 为 `RDMA 设备: 1 · 资源名 rdma/rdma_shared_device_a`；`host` / `njc-0f06-ai02-ds4` 的 `cambricon.com/real-mlu-counts 8` 以中性图标列出，tooltip 为原始键。
