@@ -173,14 +173,17 @@ export function NodeTotalsPanel({ node, usage }: {
         return (
         <Tooltip key={entry.key} content={
           /*
-           * Label, value and key as three lines. The display name is what the reader
-           * recognises; the key underneath is what they can search for in `kubectl`,
-           * the allocation table, or the installer.
+           * Three lines: label, value, resource key.
+           *
+           * Colours are inverted *from the tooltip's own palette*: the component
+           * paints `bg-ai-fg` with `text-ai-bg`, so content has to use the `bg`
+           * family. Naming a `text-ai-fg` inside here put foreground ink on a
+           * foreground background — the first version was unreadable.
            */
           <span className="flex flex-col gap-0.5" data-ai-id={`node-detail:total-tip:${entry.key}`}>
-            <span className="font-medium text-ai-fg">{label}</span>
-            <span className="tabular-nums text-ai-fg-secondary">{value}</span>
-            <span className="break-all font-ai-mono text-[10px] text-ai-fg-muted">{raw}</span>
+            <span className="font-medium">{label}</span>
+            <span className="tabular-nums opacity-90">{value}</span>
+            <span className="break-all font-ai-mono text-[10px] opacity-70">{raw}</span>
           </span>
         }>
           <div

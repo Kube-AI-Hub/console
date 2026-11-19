@@ -693,3 +693,23 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若 tooltip 内容继续增长（比如加采集时间、单位说明），改为结构化卡片而不是继续加行。
 
 **验证**：`node-metric-blocks.test.tsx` 用 `totalTooltipLines()` 断言三行内容（含 `cpu` 这种「显示名与键名看似相同」的用例）；Radix portal 在 jsdom 下不打开，所以悬停行为在浏览器验证。mlu370 `agent` / `a100-64` 实测悬停 RDMA 格子，tooltip 为三行：`RDMA 设备` / `1` / `rdma/rdma_shared_device_a`。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26 — Tooltip 内容用继承色，不写 `text-ai-fg-*`（2026-11-20）
+
+**为什么**：总量 tooltip 的第一版三行分别是 `text-ai-fg` / `text-ai-fg-secondary` / `text-ai-fg-muted`。而 `Tooltip` 是**反色**的——`bg-ai-fg` 配 `text-ai-bg`：前景色当背景，背景色当文字。于是深色文字画在深色背景上，「128 Core」和 `cpu` 两行几乎不可见，只有第一行因为字重勉强能看出形状。
+
+**做法**：
+1. content 内不指定文字颜色，继承 Tooltip 的 `text-ai-bg`。
+2. 三行的层级改用 `opacity`（1 / 0.9 / 0.7）而不是三种前景色——反色面板里换颜色只会越换越暗。
+3. 这条同时写进 `docs/SDD.md` §2 的反例表：`Tooltip` content 里写 `text-ai-fg-*` 是可见的坑。
+
+**为什么没在 `Tooltip` 组件里改**：`bg-ai-fg` + `text-ai-bg` 是设计系统的既有约定（`Tooltip.stories.tsx` 里所有示例都靠它），单为这一处改成常规配色会让 Tooltip 与 `Popover` 的观感分叉。要改应该整体改，不是在这个页面破例。
+
+**被否方案**：
+- 给这个 Tooltip 传 `className` 覆盖成常规配色。同一种组件两种观感，读者会以为是两个东西。
+- 用 `Popover`（`trigger="click"`）代替。这是辅助说明，不是需要停留的操作面板。
+- 把三行压成一行。键名很长，单行会被撑宽或截断。
+
+**何时重新考虑**：若产品决定 Tooltip 统一改成常规配色（深底浅字或浅底深字其一），这条约束随之消失，但要一次改完所有使用点。
+
+**验证**：mlu370 `agent` / `a100-64` 实测悬停「CPU 总量」格子，computed style 为背景 `rgb(222,235,246)`、三行文字均 `rgb(11,24,77)`，opacity 依次 1 / 0.9 / 0.7；截图三行清晰可读。console-next 339 passed。

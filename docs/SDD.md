@@ -304,6 +304,7 @@ python3 prd/tools/cleanup_test_objects.py --apply  # 真的删
 | 只读卡片也加 `cursor-pointer` | 看起来能点但点不动，比不加更糟 |
 | 图标用 emoji 或每页自绘 SVG | 与产品其余部分不成体系，深色主题下颜色不可控 |
 | 用 `Number(value) > 0` 判断资源是否非零 | K8s quantity 带后缀（`1k` → `NaN`），整行被静默丢掉；用 `quantityToNumber` |
+| 在 `Tooltip` 的 content 里写 `text-ai-fg-*` | Tooltip 是反色的（`bg-ai-fg` + `text-ai-bg`），前景色文字画在前景背景上看不见；content 内用继承色，层级用 `opacity` |
 
 守卫：`packages/ai-kit/test/statistics-grouping.test.tsx` 锁住只读与可点击两种渲染的差异；
 `node-totals-panel.test.tsx` 锁住总量区块的图标与 tooltip 文案。
