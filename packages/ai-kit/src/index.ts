@@ -39,6 +39,9 @@ export {
 } from './primitives/Input';
 export { Select, MultiSelect, type SelectProps, type SelectOption, type MultiSelectProps } from './primitives/Select';
 export { StatisticsGroup, MetricCell, type StatisticItem, type StatisticsGroupProps, type MetricCellProps } from './primitives/Statistics';
+export {
+  MetricCard, type MetricCardProps, type MetricTone, type MetricState, type MetricVariant, type MetricHover,
+} from './primitives/MetricCard';
 export { TrendChart, TREND_SERIES_COLORS, type TrendChartProps, type TrendPoint, type TrendSeries } from './primitives/TrendChart';
 export { MetricRing, type MetricRingProps } from './primitives/MetricRing';
 export {

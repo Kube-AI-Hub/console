@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { NodeDetail } from '@kube-ai-hub/api-client';
-import { Badge, Icon, Tooltip, type IconName } from '@kube-ai-hub/ui';
+import { Badge, Icon, MetricCard, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { formatTimestamp } from '@/lib/time';
 import { conditionTone } from './nodeDetailModel';
@@ -67,55 +67,42 @@ export function NodeHealthPanel({ node, cluster }: { node: NodeDetail; cluster: 
          * The cursor stays default: the card is a readout that happens to explain
          * itself, not a control, and `cursor-help` read as "click me" to most people.
          */
-        return <Tooltip key={condition.type} content={
-          <span className="flex max-w-64 flex-col gap-0.5" data-ai-id={`node-detail:condition-tip:${condition.type}`}>
-            <span className="font-medium">{label}</span>
-            {description ? <span className="opacity-90">{description}</span> : null}
-            <span className="opacity-70">{condition.reason || condition.status}</span>
-            <span className="opacity-70">{`${t('node.health.heartbeat')}: ${formatTimestamp(condition.lastHeartbeatTime)}`}</span>
-          </span>
-        }>
-          {/*
-            * `items-center` rather than `items-start`: the mark sits against a block of
-            * three text lines, and top-aligning it left the icon hanging above the
-            * visual centre of the card.
-            */}
-          <div className="ai-spotlight flex items-center gap-3 rounded-ai-md border border-ai-line p-3 transition-colors duration-ai-fast hover:bg-ai-surface-2"
-            data-ai-id={`node-detail:condition:${condition.type}`} data-ai-tone={tone}>
-            <span className="grid size-10 shrink-0 place-items-center rounded-ai-sm text-ai-fg-secondary"
-              data-ai-id={`node-detail:condition-icon:${condition.type}`}>
-              <Icon name={CONDITION_ICONS[condition.type] ?? 'record'} size={32} />
+        return <MetricCard key={condition.type}
+          label={label}
+          value={condition.reason || condition.status}
+          detail={formatTimestamp(condition.lastTransitionTime)}
+          icon={<Icon name={CONDITION_ICONS[condition.type] ?? 'record'} size={32} />}
+          status={<Badge tone={tone}>{tone === 'neutral' ? condition.status || t('node.list.unknown') : t(tone === 'success' ? 'node.health.normal' : 'node.health.abnormal')}</Badge>}
+          className="border border-ai-line p-3"
+          data-ai-id={`node-detail:condition:${condition.type}`}
+          /*
+           * The tooltip wraps the whole tile, not just the glyph: a card reads as one
+           * fact — mark, name, status, reason, timestamp — and a reader asking what
+           * 内存压力 measures points at the phrase, not at the icon beside it. The
+           * cursor stays default; the tile is a readout, not a control.
+           */
+          tooltip={
+            <span className="flex max-w-64 flex-col gap-0.5" data-ai-id={`node-detail:condition-tip:${condition.type}`}>
+              <span className="font-medium">{label}</span>
+              {description ? <span className="opacity-90">{description}</span> : null}
+              <span className="opacity-70">{condition.reason || condition.status}</span>
+              <span className="opacity-70">{`${t('node.health.heartbeat')}: ${formatTimestamp(condition.lastHeartbeatTime)}`}</span>
             </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs font-medium">{label}</span>
-                <Badge tone={tone}>{tone === 'neutral' ? condition.status || t('node.list.unknown') : t(tone === 'success' ? 'node.health.normal' : 'node.health.abnormal')}</Badge>
-              </div>
-              <p className="mt-2 truncate text-[11px] text-ai-fg-secondary">{condition.reason || condition.status}</p>
-              <p className="mt-1 text-[10px] text-ai-fg-muted">
-                {formatTimestamp(condition.lastTransitionTime)}
-              </p>
-            </div>
-          </div>
-        </Tooltip>;
+          } />;
       })}
-      <div className="ai-spotlight flex items-start gap-3 rounded-ai-md border border-ai-line p-3 transition-colors duration-ai-fast hover:bg-ai-surface-2" data-ai-id="node-detail:ntp">
-        <span className="grid size-10 shrink-0 place-items-center rounded-ai-sm text-ai-fg-secondary">
-          <Icon name="clock" size={32} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium">{t('node.list.ntp')}</span>
-            <Badge tone={clock?.synced === true ? 'success' : clock?.synced === false ? 'warning' : 'neutral'}>
-              {t(clock?.synced === true ? 'node.list.synced' : clock?.synced === false ? 'node.list.notSynced' : 'node.list.unknown')}
-            </Badge>
-          </div>
-          <p className={`mt-2 text-xs tabular-nums ${Math.abs(clock?.offset ?? 0) >= 120 ? 'text-ai-danger' : Math.abs(clock?.offset ?? 0) >= 30 ? 'text-ai-warning' : 'text-ai-fg-secondary'}`}>
-            {clock?.offset === undefined ? '-' : `${clock.offset > 0 ? '+' : ''}${clock.offset}s`}
-          </p>
-          <p className="mt-1 text-[10px] text-ai-fg-secondary">{clockText}</p>
-        </div>
-      </div>
+      <MetricCard
+        label={t('node.list.ntp')}
+        value={clock?.offset === undefined ? '-' : `${clock.offset > 0 ? '+' : ''}${clock.offset}s`}
+        detail={clockText}
+        icon={<Icon name="clock" size={32} />}
+        status={<Badge tone={clock?.synced === true ? 'success' : clock?.synced === false ? 'warning' : 'neutral'}>
+          {t(clock?.synced === true ? 'node.list.synced' : clock?.synced === false ? 'node.list.notSynced' : 'node.list.unknown')}
+        </Badge>}
+        // The offset carries the alarm: past two minutes it is a danger, past thirty
+        // seconds a warning, and the tone travels to the value rather than a paragraph.
+        tone={Math.abs(clock?.offset ?? 0) >= 120 ? 'danger' : Math.abs(clock?.offset ?? 0) >= 30 ? 'warning' : 'neutral'}
+        className="border border-ai-line p-3"
+        data-ai-id="node-detail:ntp" />
     </div>
     {clock?.offset !== undefined && Math.abs(clock.offset) >= 120 ?
       <p role="alert" className="mt-3 text-xs text-ai-danger">{t('node.list.timeWarning')}</p> : null}

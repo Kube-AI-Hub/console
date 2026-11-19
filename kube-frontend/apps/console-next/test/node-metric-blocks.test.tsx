@@ -93,17 +93,18 @@ describe('node metric blocks', () => {
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
-    // The tooltip sits on the tile wrapper (the direct child); the inner button
-    // carries the same `data-stat-key`, so a plain query would hit the wrong node.
+    // The tile wrapper is the direct child; the inner button carries the same
+    // `data-stat-key`, so a plain query would hit the wrong node.
     const tile = () => [...usage.children].find((node) => node.getAttribute('data-stat-key') === 'gpu')!;
-    // Metrics arrive after the node object, so the title fills in a beat later.
-    await waitFor(() => expect(tile().getAttribute('title')).toBeTruthy());
-    const title = tile().getAttribute('title')!;
-    // A percentage without its denominator is a number without a meaning.
-    expect(title).toContain('GPU 用量');
-    // `3.44 卡 / 8 卡` — the unit sits between the numbers, so match loosely.
-    expect(title).toMatch(/\d+(\.\d+)?\s*\S+\s*\/\s*\d+/);
-    expect(title).toContain('%');
+    /*
+     * The denominator is on the tile itself, not only in the tooltip. Radix renders
+     * tooltips into a portal on hover and jsdom cannot open one, but more importantly
+     * a percentage whose denominator is invisible until you hover is a number without
+     * a meaning for anyone reading the page without a pointer.
+     */
+    await waitFor(() => expect(tile()).toHaveTextContent('GPU 用量'));
+    expect(tile()).toHaveTextContent(/\d+(\.\d+)?\s*\S+\s*\/\s*\d+/);
+    expect(tile()).toHaveTextContent('%');
   });
 
   it('does not make a readout tile look clickable', async () => {

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { quantityToNumber, type NodeDetail, type NodeInsightValues } from '@kube-ai-hub/api-client';
-import { Icon, Tooltip, type IconName } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { formatBytes } from '@/lib/quantity';
 import { NODE_TOTAL_RESOURCES, capacityLabel, formatCapacityValue, resourceIcon } from './nodeDetailModel';
@@ -154,48 +154,31 @@ export function NodeTotalsPanel({ node, usage }: {
 
   return <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:totals">
     <h2 className="mb-3 text-sm font-semibold">{t('node.totals.title')}</h2>
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 xl:grid-cols-6">
       {/*
-        * Each cell is a glyph plus label plus value, the same shape the usage tiles
-        * use, so the two blocks read as one system rather than two lists. The hover
-        * tint and spotlight are what make a dense grid scannable: the pointer picks
-        * out one cell at a time instead of the eye fighting six numbers at once.
+        * Every cell is a `MetricCard`: the same mark-plus-name-plus-value shape the
+        * usage tiles and the condition cards use, so the page reads as one system.
+        * The three-line tooltip (name, value, resource key) is passed as content —
+        * `MetricCard` owns the tooltip wrapper, which is what keeps the inverted
+        * palette from being re-derived (and got wrong) at each call site.
         */}
       {[...core, ...reported, ...accelerators, ...others].map((entry) => {
         const [label, value, raw] = totalTooltipLines(entry);
-        return (
-        <Tooltip key={entry.key} content={
-          /*
-           * Three lines: label, value, resource key.
-           *
-           * Colours are inverted *from the tooltip's own palette*: the component
-           * paints `bg-ai-fg` with `text-ai-bg`, so content has to use the `bg`
-           * family. Naming a `text-ai-fg` inside here put foreground ink on a
-           * foreground background — the first version was unreadable.
-           */
-          <span className="flex flex-col gap-0.5" data-ai-id={`node-detail:total-tip:${entry.key}`}>
-            <span className="font-medium">{label}</span>
-            <span className="tabular-nums opacity-90">{value}</span>
-            <span className="break-all font-ai-mono text-[10px] opacity-70">{raw}</span>
-          </span>
-        }>
-          <div
-            className="ai-spotlight flex min-w-0 cursor-default items-center gap-3 rounded-ai-md px-2 py-1.5 transition-colors duration-ai-fast hover:bg-ai-surface-2"
-            data-ai-resource={entry.key}>
-            <span className="grid size-10 shrink-0 place-items-center text-ai-fg-secondary">
-              <Icon name={entry.icon} size={32} />
+        return <MetricCard key={entry.key}
+          label={label}
+          value={value}
+          icon={<Icon name={entry.icon} size={32} />}
+          data-ai-id={`node-detail:total:${entry.key}`}
+          data-stat-key={entry.key}
+          data-ai-resource={entry.key}
+          tooltip={
+            <span className="flex flex-col gap-0.5" data-ai-id={`node-detail:total-tip:${entry.key}`}>
+              <span className="font-medium">{label}</span>
+              <span className="tabular-nums opacity-90">{value}</span>
+              <span className="break-all font-ai-mono text-[10px] opacity-70">{raw}</span>
             </span>
-            <div className="min-w-0">
-              <dt className="truncate text-[11px] text-ai-fg-muted">{label}</dt>
-              <dd className="mt-0.5 whitespace-nowrap text-lg font-semibold tabular-nums text-ai-fg"
-                data-ai-id={`node-detail:total:${entry.key}`}>
-                {value}
-              </dd>
-            </div>
-          </div>
-        </Tooltip>
-        );
+          } />;
       })}
-    </dl>
+    </div>
   </section>;
 }

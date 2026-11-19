@@ -760,3 +760,39 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若将来 `Table` 需要整行高亮（例如选中整行时填充色），用背景色而不是定位元素——背景不参与布局。
 
 **验证**：`table-row-positioning.test.ts` 从源码层断言行的 className 字面量里不含 `ai-spotlight` / `relative` / `absolute` / `fixed`，且强调条确实画在 `td:first-child` 上（jsdom 不做表格布局，渲染测试抓不到这个 bug）。mlu370 `agent` / `a100-04` 实测：表头与行的列 x 坐标完全一致（523 / 723 / 845 / 983 / 1150），`firstTdOffsetLeft` 为 0；条件卡图标与文字块中心均 1031，偏差 0；卡片 `cursor: auto`。ai-kit 324 passed，console-next 339 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-29 — 指标统一为 `MetricCard`，`StatisticsGroup` 改为编排层（2026-11-20）
+
+**为什么**：产品里每一处「几个数字并排」都是同一个想法，却长成了四套实现：
+
+| 位置 | 组件 | 图标 | 主值 | 副值 |
+| --- | --- | --- | --- | --- |
+| 节点统计条 | `StatisticsGroup` | 40px | 18px | 一行 |
+| 节点资源总量 | 页面内 `<dl>` | 32px | 18px | 只在 tooltip |
+| 节点状态条件 | 页面内 `<div>` | 32px | —（Badge） | 两行 |
+| 概览资源卡 | 页面内 `Card` | 22px（环内） | 16px / 36px | 三行 |
+
+四种图标尺寸、三种主值字号、副值有的在卡上有的只在 tooltip。另有两处完全手写（`ClusterStatusSection` 的在线环、`GatewayDetailPage` 的 CPU/内存）。
+
+**为什么不能直接用 `Card`**：三件关键能力它没有。
+1. 没有 `dt`/`dd` 语义——指标是「名称—数值」对，`Card` 是通用容器。
+2. 没有状态枚举（loading / error / unknown）。「未上报」与 `0` 是两个事实，这是产品反复强调的不变量。
+3. `interactive` 把 `cursor-pointer` 与 `ai-lift` 绑在一起——对「能打开的卡」正确，对「只会在悬停时解释自己的读数」错误。这次踩过：`cursor-help` 被读者当成「可以点」。
+
+**做法**：
+1. 新增 `MetricCard`（`packages/ai-kit/src/primitives/MetricCard.tsx`），两个变体 `tile` / `figure`，一个 `status` 槽放徽标，`hover` 与 `onSelect` **正交**。
+2. `StatisticsGroup` 保留 `items[]` API 不变，内部改成「编排」：分组、`<dl>` 包裹、`unknownLabel` 传给每个 `MetricCard`。`MetricCard` 通过 context 知道自己在 `<dl>` 里，决定用 `dt`/`dd` 还是 `span`。
+3. 已迁移：节点资源总量、节点状态条件（含 NTP 卡）。`GpusPage` 与 `NodeResourceOverview` 因 API 未变而零改动。
+
+**为什么用 context 判断 `dt`/`dd`**：`<dl>` 只能包含 `dt`/`dd`（可包 `div`），而 `MetricCard` 单独使用时不能输出它们。让每个 item 传一个 `inDefinitionList` 布尔等于把「调用方已经用 `StatisticsGroup` 声明过的事」重复一遍，两者迟早不一致。
+
+**为什么可点项在 `<dl>` 里也用 `span`**：`<button>` 只能包含 phrasing content，`<dt>` 不是。所以控制态一律 `span` + `aria-label`，读屏仍能听到「英伟达: 3」。
+
+**被否方案**：
+- 三个组件（`MetricTile` / `MetricFigure` / `MetricStat`）。DOM 骨架相同，差别只在尺寸与副值行数；三个组件意味着三份 state、tone、aria 逻辑——正是漂移的原因。
+- 直接扩展 `Card`。见上：会同时改到所有非指标的 Card 用法。
+- 保留 `StatisticsGroup` 旧实现、`MetricCard` 独立。两套表达同一件事，违反「一个事实只有一个家」。
+
+**何时重新考虑**：若出现第四种形状（例如带 sparkline 的行内指标），先看能否用 `figure` 槽表达；不能再加变体，不要加组件。
+
+**验证**：`metric-card.test.tsx` 7 条覆盖只读/可点分离、状态三态（含「未上报 ≠ 0」）、`dl` 内外的标签差异、`<button>` 里不用 `dt`。Storybook `Components/MetricCard` 提供 9 个样例（basic / detail / states / tones / status / selectable / tooltip / figure / in-group），实测渲染正常。ai-kit 331 passed，console-next 339 passed。
