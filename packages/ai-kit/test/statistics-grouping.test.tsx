@@ -24,10 +24,13 @@ describe('StatisticsGroup grouping', () => {
     // Two tiles, no wrapper between them: the DOM the other call sites already have.
     expect(container.querySelectorAll('[data-stat-group]')).toHaveLength(0);
     const dl = container.querySelector('dl')!;
-    // Direct children only: a read-only tile carries `data-stat-key` on its `<dd>`
-    // too, which is the markup it has always had.
-    expect([...dl.children].every((child) => child.getAttribute('data-stat-key') !== null)).toBe(true);
-    expect(dl.children).toHaveLength(2);
+    /*
+     * Each item is wrapped in a `MetricCard`, which puts its own ref-holder div
+     * between the `<dl>` and the tile. Counting `.ai-spotlight` rather than
+     * `[data-stat-key]` because the key is stamped on both the tile and its `<dd>` —
+     * the markup a readout has always had — so the attribute query double-counts.
+     */
+    expect(dl.querySelectorAll('.ai-spotlight')).toHaveLength(2);
   });
 
   it('wraps consecutive items that share a group, and keeps the order', () => {
@@ -41,8 +44,8 @@ describe('StatisticsGroup grouping', () => {
     const groups = container.querySelectorAll('[data-stat-group]');
     expect(groups).toHaveLength(1);
     expect(groups[0]).toHaveAttribute('data-stat-group', 'vendors');
-    // Direct children again, so the `<dd>` inside each read-only tile is not counted.
-    expect([...groups[0]!.children].map((node) => node.getAttribute('data-stat-key')))
+    // The keys, in the order the caller listed them; tiles only, not their `<dd>`s.
+    expect([...groups[0]!.querySelectorAll('.ai-spotlight')].map((node) => node.getAttribute('data-stat-key')))
       .toEqual(['nvidia', 'ascend']);
     // The label is the group's accessible name, not visible text.
     expect(groups[0]).toHaveAttribute('aria-label', '按算力卡类型');

@@ -14,13 +14,13 @@ import { StatisticsGroup } from '../src/primitives/Statistics';
 describe('MetricCard', () => {
   it('renders a readout without promising a click', () => {
     const { container } = render(<MetricCard label="CPU 总量" value="128 Core" />);
-    const tile = container.firstElementChild as HTMLElement;
+    // The outer node carries the spotlight ref; the tile is the element inside it.
+    const tile = container.querySelector('.ai-spotlight') as HTMLElement;
+    expect(tile).not.toBeNull();
     // No button, no pointer cursor, no lift: nothing happens on click.
     expect(screen.queryByRole('button')).toBeNull();
     expect(tile.className).not.toContain('cursor-pointer');
     expect(tile.className).not.toContain('ai-lift');
-    // But it is still a surface the pointer can pick out.
-    expect(tile.className).toContain('ai-spotlight');
   });
 
   it('renders a control as a button carrying the pressed state', async () => {
@@ -70,6 +70,27 @@ describe('MetricCard', () => {
     const button = container.querySelector('button')!;
     expect(button.querySelector('dt')).toBeNull();
     expect(button).toHaveAttribute('aria-label', '英伟达: 3');
+  });
+
+  it('attaches the tooltip trigger to the tile itself', () => {
+    /*
+     * `Tooltip` renders `Trigger asChild`, which merges its props and a ref into the
+     * single child it is given. Wrapping a fragment left it with nothing to attach to
+     * and the tooltip never opened — the story looked inert, and the node page's total
+     * tiles had the same latent bug.
+     *
+     * jsdom cannot open a Radix portal, so the assertion is structural: the element
+     * that carries the tile's own classes must also be the tooltip's trigger, i.e. a
+     * real element rather than a fragment.
+     */
+    const { container } = render(
+      <MetricCard label="GPU" value="8" tooltip={<span>tip</span>} />,
+    );
+    const tile = container.querySelector('.ai-spotlight')!;
+    expect(tile).not.toBeNull();
+    // A single element node — the thing `asChild` can forward a ref to.
+    expect(tile.nodeType).toBe(Node.ELEMENT_NODE);
+    expect(tile.getAttribute('data-state')).toBe('closed');
   });
 
   it('wraps tooltip content so the inverted palette cannot be re-derived', () => {

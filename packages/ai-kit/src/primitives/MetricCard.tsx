@@ -204,32 +204,49 @@ export function MetricCard({
     className,
   );
 
-  const content = tooltip === undefined ? body : <MetricTooltip content={tooltip}>{body}</MetricTooltip>;
-
-  if (!interactive) {
-    return <div ref={node} onPointerMove={onPointerMove} className={shell}
-      {...(aiId ? { 'data-ai-id': aiId } : {})}
-      {...(statKey ? { 'data-stat-key': statKey, 'data-ai-state': state } : {})}
-      {...(resource ? { 'data-ai-resource': resource } : {})}>
-      {content}
-    </div>;
-  }
-
   /*
    * `aria-label` rather than the text: the value may be a skeleton or a dash, and the
    * name is what the reader is choosing between. Spelling out both keeps the control
    * meaningful in every state.
    */
   const spoken = ariaLabel ?? (state === 'ready' ? `${plainText(label)}: ${plainText(value)}` : plainText(label));
-  return <div ref={node} onPointerMove={onPointerMove} className="min-w-0">
-    <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={spoken}
+
+  /*
+   * The tile *is* the tooltip trigger, not a fragment inside it.
+   *
+   * `Tooltip` renders `Trigger asChild`, which merges its props and a ref into the
+   * single child it is given. Wrapping a fragment left it with nothing to attach to,
+   * so the tooltip never opened — the story looked inert and the node page's total
+   * tiles had the same latent bug.
+   *
+   * Both branches therefore build one element and hand it to `wrap` afterwards, rather
+   * than each returning its own tree.
+   */
+  const tile = interactive
+    ? <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={spoken}
       className={shell}
       {...(aiId ? { 'data-ai-id': aiId } : {})}
       {...(statKey ? { 'data-stat-key': statKey, 'data-ai-state': state } : {})}
       {...(resource ? { 'data-ai-resource': resource } : {})}>
-      {content}
+      {body}
     </button>
-  </div>;
+    : <div className={shell}
+      {...(aiId ? { 'data-ai-id': aiId } : {})}
+      {...(statKey ? { 'data-stat-key': statKey, 'data-ai-state': state } : {})}
+      {...(resource ? { 'data-ai-resource': resource } : {})}>
+      {body}
+    </div>;
+
+  const wrapped = tooltip === undefined ? tile : <MetricTooltip content={tooltip}>{tile}</MetricTooltip>;
+
+  /*
+   * The ref sits on a wrapper, not on the tile.
+   *
+   * `useSpotlight`'s ref typing does not survive being handed to a `<button>` in this
+   * package's React 18 typings, and the wrapper is what the overview's resource cards
+   * already do — so the two clickable surfaces end up with the same shape.
+   */
+  return <div ref={node} onPointerMove={onPointerMove} className="min-w-0">{wrapped}</div>;
 }
 
 /**

@@ -71,9 +71,12 @@ describe('node metric blocks', () => {
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
-    // Direct children only: a tile carries `data-stat-key` on its wrapper and again on
-    // the inner button, so a plain query would double every entry.
-    const order = [...usage.children].map((node) => node.getAttribute('data-stat-key'));
+    /*
+     * `MetricCard` puts a ref-holder div between the group and each tile, so the keys
+     * are one level down. Counting `.ai-spotlight` rather than `[data-stat-key]`
+     * because the attribute is stamped on both the tile and its `<dd>`.
+     */
+    const order = [...usage.querySelectorAll('.ai-spotlight')].map((node) => node.getAttribute('data-stat-key'));
     expect(order.slice(0, 2)).toEqual(['gpu', 'gpuMemory']);
     expect(order.indexOf('cpu')).toBeGreaterThan(order.indexOf('gpuMemory'));
   });
@@ -83,7 +86,7 @@ describe('node metric blocks', () => {
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
-    const tiles = [...usage.children];
+    const tiles = [...usage.querySelectorAll('.ai-spotlight')];
     expect(tiles.length).toBeGreaterThan(0);
     for (const tile of tiles) expect(tile.querySelector('svg')).not.toBeNull();
   });
@@ -95,7 +98,8 @@ describe('node metric blocks', () => {
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
     // The tile wrapper is the direct child; the inner button carries the same
     // `data-stat-key`, so a plain query would hit the wrong node.
-    const tile = () => [...usage.children].find((node) => node.getAttribute('data-stat-key') === 'gpu')!;
+    const tile = () => [...usage.querySelectorAll('.ai-spotlight')]
+      .find((node) => node.getAttribute('data-stat-key') === 'gpu') as HTMLElement;
     /*
      * The denominator is on the tile itself, not only in the tooltip. Radix renders
      * tooltips into a portal on hover and jsdom cannot open one, but more importantly
@@ -112,7 +116,8 @@ describe('node metric blocks', () => {
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
-    const tile = [...usage.children].find((node) => node.getAttribute('data-stat-key') === 'gpu')!;
+    const tile = [...usage.querySelectorAll('.ai-spotlight')]
+      .find((node) => node.getAttribute('data-stat-key') === 'gpu') as HTMLElement;
     // Hover feedback yes, click affordance no: the tile is a readout.
     expect(tile.className).toContain('ai-spotlight');
     expect(tile.className).not.toContain('cursor-pointer');

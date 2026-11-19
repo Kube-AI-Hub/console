@@ -796,3 +796,23 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若出现第四种形状（例如带 sparkline 的行内指标），先看能否用 `figure` 槽表达；不能再加变体，不要加组件。
 
 **验证**：`metric-card.test.tsx` 7 条覆盖只读/可点分离、状态三态（含「未上报 ≠ 0」）、`dl` 内外的标签差异、`<button>` 里不用 `dt`。Storybook `Components/MetricCard` 提供 9 个样例（basic / detail / states / tones / status / selectable / tooltip / figure / in-group），实测渲染正常。ai-kit 331 passed，console-next 339 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-30 — Tooltip 的 trigger 必须是单个元素，不能是 Fragment（2026-11-20）
+
+**为什么**：`MetricCard` 的 tooltip 在 Storybook 里弹不出来。根因是 `Tooltip` 用 `Trigger asChild`，它把 props 与 ref 合并到**唯一的子元素**上；而 `MetricCard` 把 tooltip 包在了 `body`（一个 Fragment）外面——Fragment 接不住 ref，触发器等于没挂上。
+
+同一处代码在节点资源总量里也是同一个 bug，只是当时没人去悬停验证。
+
+**做法**：
+1. 先构造 tile 元素（`<button>` 或 `<div>`，二选一），再交给 `wrap` 包 tooltip。这样传给 `asChild` 的永远是单个元素。
+2. 顺带把 spotlight 的 ref 移到最外层包装 div——`useSpotlight` 的 `RefObject<T | null>` 在本包的 React 18 类型下不能直接挂到 `<button>`，而外层 div 也是概览资源卡既有写法。
+
+**为什么不在 `Tooltip` 里兜底**：`asChild` 的语义就是「把这个元素当成我的触发器」。组件无法知道一个 Fragment 里该选哪个孩子，猜错会让 tooltip 挂到错误的位置。调用方给单个元素是唯一明确的契约。
+
+**被否方案**：
+- 给 `MetricTooltip` 内部再包一层 `<span>`。会多一层 DOM，且 `display` 语义（flex 布局）会被打断。
+- 改成 `trigger="click"`（Popover）。指标是只读读数，悬停即解释才是对的交互。
+
+**何时重新考虑**：若 `Tooltip` 需要支持多子元素触发器，应显式要求调用方传一个包裹元素，而不是让组件去猜。
+
+**验证**：Storybook `Components/MetricCard` 的 `with tooltip` 实测悬停弹出三行内容（`MLU370 - Cambricon/寒武纪` / `8` / `cambricon.com/mlu370`）；`metric-card.test.tsx` 新增一条断言「承载 tile 类名的元素本身就是 tooltip trigger（`data-state` 存在且是元素节点）」，因为 jsdom 打不开 Radix portal，只能验结构。ai-kit 332 passed，console-next 339 passed。
