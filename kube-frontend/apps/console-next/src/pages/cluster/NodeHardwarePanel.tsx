@@ -28,7 +28,7 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
           { key: 'health', title: t('cluster.column.status'), className: 'whitespace-nowrap', render: (row) => <Badge tone={row.health ? 'success' : 'warning'}>{t(row.health ? 'cluster.gpu.healthy' : 'cluster.gpu.unhealthy')}</Badge> },
           { key: 'model', title: t('cluster.gpu.column.model'), render: (row) => row.model || '-' },
           { key: 'memory', title: t('cluster.gpu.column.memory'), className: 'whitespace-nowrap', render: (row) => row.memoryTotalMiB > 0 ? `${formatGpuMemory(row.memoryUsedMiB)} / ${formatGpuMemory(row.memoryTotalMiB)}` : '-' },
-          { key: 'numa', title: 'NUMA', render: (row) => row.numa ?? '-' },
+          { key: 'numa', title: t('node.hardware.numa'), render: (row) => row.numa ?? '-' },
         ]} />}
     </section>
     <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:rdma">
@@ -45,7 +45,7 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
             { key: 'state', title: t('cluster.column.status'), className: 'whitespace-nowrap', render: (row) => <span title={`physState: ${row.physicalState}`}>
               <Badge tone={row.healthy ? 'success' : 'warning'}>{row.state}</Badge></span> },
             { key: 'speedBytes', title: t('node.hardware.speed'), className: 'whitespace-nowrap', render: (row) => row.speedBytes === undefined ? '-' : `${row.speedBytes * 8 / 1e9} Gb/s` },
-            { key: 'hca', title: 'HCA', render: (row) => <span className="block max-w-40 truncate" title={row.hca}>{row.hca || '-'}</span> },
+            { key: 'hca', title: t('node.hardware.hca'), render: (row) => <span className="block max-w-40 truncate" title={row.hca}>{row.hca || '-'}</span> },
             { key: 'firmware', title: t('node.hardware.firmware'), className: 'whitespace-nowrap', render: (row) => row.firmware || '-' },
             { key: 'resourceReady', title: t('node.hardware.resource'), className: 'whitespace-nowrap', render: (row) => t(row.resourceReady ? 'node.hardware.available' : 'node.hardware.unavailable') },
           ]} />}

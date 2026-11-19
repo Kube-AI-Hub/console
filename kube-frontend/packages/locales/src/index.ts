@@ -1746,6 +1746,9 @@ export const zh = {
   'node.allocation.allocatable': '可分配',
   // 与旧 console 的列名一致（REQUESTS: 下限(预留) / LIMITS: 上限）：中文表里不该出现英文列名。
   'node.allocation.requests': '下限(预留)',
+  // 旧 console 的 GPU_CARD_NUMA / RDMA_PORT_HCA：列名是「NUMA 节点」「HCA 类型」，不只是缩写。
+  'node.hardware.numa': 'NUMA 节点',
+  'node.hardware.hca': 'HCA 类型',
   'node.allocation.limits': '上限',
   'node.allocation.hint': '比例基于可分配量；上限可能超配。CPU 为核，内存/存储为 GiB/TiB，GPU/RDMA 为数量。零与未上报不同。',
   'node.health.heartbeat': '最近心跳',
@@ -5630,6 +5633,8 @@ export const en: Record<LocaleKey, string> = {
   'node.allocation.capacity': 'Capacity',
   'node.allocation.allocatable': 'Allocatable',
   'node.allocation.requests': 'Lower limit (Requests)',
+  'node.hardware.numa': 'NUMA Node',
+  'node.hardware.hca': 'HCA Type',
   'node.allocation.limits': 'Limits',
   'node.allocation.hint': 'Percentages use allocatable capacity; limits may overcommit. CPU is cores, memory/storage uses GiB/TiB, GPU/RDMA uses counts. Missing is not zero.',
   'node.health.heartbeat': 'Last heartbeat',
