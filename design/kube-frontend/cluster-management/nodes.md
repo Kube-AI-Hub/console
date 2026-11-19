@@ -494,7 +494,8 @@ sagesuite-demo -> control-plane, storage, worker
 1. 新增 `NodeTotalsPanel`，放在 `NodeResourceOverview` 的最前面，`data-ai-id="node-detail:totals"`。
 2. 只列 `NODE_TOTAL_RESOURCES = ['cpu','memory','pods','ephemeral-storage']`，再加 `nvidia.com/gpu`（有则显示）。**不用 `Object.keys(capacity)`**——那会把 `hugepages-1Gi`/`hugepages-2Mi` 带进来，它们几乎恒为 0，是调优旋钮而非可规划容量，放在「总量」标题下等于暗示它值得关注。
 3. `resourceLabelKey()` 是唯一的名称映射，两个区块共用：`ephemeral-storage` → 临时存储、`nvidia.com/gpu` → GPU 总量、`nvidia.com/vgpu` → vGPU。**没有目录项的扩展资源保留原名**（`example.com/foo` 原样显示）——猜一个名字比显示接口标识更糟。
-4. 分配表同样过滤 `hugepages-*`，与总量区块口径一致。
+4. 分配表**不过滤**任何资源：它是完整账目，读者要找的资源必须在表里，即使值是 `0`。
+   「没列出」和「列出为 0」是两个不同的答案。
 
 **为什么把名称映射放在 `nodeDetailModel` 而不是各自写**：两个区块描述同一批资源，名字不一致会让读者以为是两种东西。一个函数返回 `LocaleKey | undefined`，`undefined` 明确表示「无目录项，用原名」。
 
@@ -505,7 +506,7 @@ sagesuite-demo -> control-plane, storage, worker
 
 **何时重新考虑**：若出现第二种加速卡资源（如 `amd.com/gpu`），把 GPU 行的筛选从硬编码 `nvidia.com/gpu` 改为「非核心组的计数型资源」。
 
-**验证**：`node-totals-panel.test.tsx` 覆盖总量区块在用量之前、五个名称本地化、hugepages 不出现在两处、未知扩展资源保留原名。mlu370 `agent` 实测：总量区块显示「CPU 总量 128 / 内存总量 2.0 TiB / 容器组总量 300 / 临时存储 1.7 TiB / GPU 总量 7」，五个格在 840px 面板内等宽一行（y 全为 246）；分配表行序为 cpu / memory / pods / ephemeral-storage / nvidia.com/gpu / nvidia.com/vgpu，无 hugepages。console-next 330 passed。
+**验证**：`node-totals-panel.test.tsx` 覆盖总量区块在用量之前、五个名称本地化、hugepages 不出现在总量区块但出现在分配表、未知扩展资源保留原名。mlu370 `agent` 实测：总量区块显示「CPU 总量 128 / 内存总量 2.0 TiB / 容器组总量 300 / 临时存储 1.7 TiB / GPU 总量 7」，五个格在 840px 面板内等宽一行（y 全为 246）；分配表行序为 cpu / memory / pods / ephemeral-storage / nvidia.com/gpu / nvidia.com/vgpu，无 hugepages。console-next 330 passed。
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21 — 条件卡片字段数一致，去掉 NTP 的参考说明（2026-11-20）
 
@@ -574,3 +575,22 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若后端把 `nodeInfo.cardCount` 也并入 `gpu.kinds`（当前是两套数据），总量区块可以只读一处。
 
 **验证**：`node-totals-panel.test.tsx` 覆盖加速卡行用 `displayName` 而非通用「GPU 总量」、总量区块含 `cardCount`/`gpuMemoryTotal`、hugepages 不出现在两处、未知扩展资源保留原名。mlu370 `host` 集群 `njc-0f06-ai02-ds4`（寒武纪 MLU370-S4）实测总量区块：`CPU 总量 128 Core / 内存总量 503.8 GiB / 容器组总量 300 / 临时存储 2.6 TiB / GPU 总量 8 卡 / 显存总量 192.0 GiB / 磁盘总量 3.1 TiB / MLU370 - Cambricon/寒武纪 8`，与老 console 同一节点的八项逐一对应。分配表里 `cambricon.com/mlu.smlu.vmemory` 显示为「vMLU - Cambricon/寒武纪 显存总量」，不在配置表里的 `cambricon.com/real-mlu-counts` 保留原键。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22 — 分配表列出全部资源，含 hugepages（2026-11-20）
+
+**为什么**：NODES-20 把 `hugepages-1Gi` / `hugepages-2Mi` 从分配表里一并去掉了，理由和总量区块相同（恒为 0、是调优旋钮）。这个理由对总量区块成立，对分配表不成立：总量区块是「这台机器多大」的摘要，列一个恒为 0 的旋钮等于暗示它值得规划；而分配表是**完整账目**，读者带着「这个节点的 hugepages 配了多少」来查，表里没有这一行就没法回答。
+
+「没列出」和「列出为 0」是两个不同的答案。前者是信息缺失，后者是事实。
+
+**做法**：分配表不再过滤任何资源键，`hugepages-1Gi` / `hugepages-2Mi` 各占一行，名称分别是「大页内存 (1Gi)」/「大页内存 (2Mi)」——两种页大小是两个资源，合成一个词会让两行看起来重复。
+
+总量区块保持不列 hugepages（NODES-20 的判断不变）。
+
+**被否方案**：
+- 两处都列。总量区块会从 8 项涨到 10 项，其中两项恒为 0，稀释了「规模」这个信息。
+- 两处都不列。见上：分配表失去完整性。
+- 只在 hugepages 非零时才列。这会让表格的行数随节点变化，读者无法靠位置记住一行在哪；且「这次没显示」又回到了「没列出」的歧义。
+
+**何时重新考虑**：若 hugepages 在多数节点上真的被使用（值非零），把它提升为总量区块的一项就有意义了。
+
+**验证**：`node-totals-panel.test.tsx` 断言分配表包含 `hugepages-1Gi` / `hugepages-2Mi` 且显示「大页内存 (1Gi)」，同时总量区块不含它们。mlu370 `host` / `njc-0f06-ai02-ds4` 实测分配表 16 行，其中「大页内存 (1Gi)」「大页内存 (2Mi)」四列均为 0.0 GiB；总量区块仍为 8 项。

@@ -17,8 +17,10 @@ vi.mock('@tanstack/react-router', () => ({
  * (`ephemeral-storage`, `nvidia.com/gpu`) in monospace. The old console leads with
  * the totals and names the rows 临时存储 / GPU 总量.
  *
- * `hugepages-*` is excluded from both: it is a tuning knob, near-always zero, and
- * listing it under "totals" implies it is capacity to plan against.
+ * `hugepages-*` is excluded from the totals block only: it is a tuning knob that is
+ * near-always zero, and listing it under a "totals" heading implies it is capacity to
+ * plan against. The allocation table lists every resource, hugepages included — "not
+ * listed" and "listed as zero" are different answers.
  */
 const raw = {
   metadata: { name: 'gpu01', resourceVersion: '42', labels: { xpu: 'nvidia-B200' } },
@@ -97,7 +99,7 @@ describe('node detail resource totals', () => {
     expect(keys).toEqual(['cpu', 'memory', 'pods', 'ephemeral-storage', 'nvidia.com/gpu']);
   });
 
-  it('names the allocation rows too, and drops hugepages there as well', async () => {
+  it('names the allocation rows, and lists every resource including hugepages', async () => {
     stub();
     const view = mount();
     await screen.findByText('amd64');
@@ -105,8 +107,11 @@ describe('node detail resource totals', () => {
     const table = view.container.querySelector('[data-ai-id="node-detail:capacity"]')!;
     await waitFor(() => expect(table).toHaveTextContent('GPU - Nvidia/英伟达'));
     const keys = [...table.querySelectorAll('[data-ai-resource]')].map((node) => node.getAttribute('data-ai-resource'));
-    expect(keys).not.toContain('hugepages-1Gi');
-    expect(keys).not.toContain('hugepages-2Mi');
+    // The table is the complete accounting: a zero-valued resource must still be
+    // findable, so hugepages stays.
+    expect(keys).toContain('hugepages-1Gi');
+    expect(keys).toContain('hugepages-2Mi');
+    expect(table).toHaveTextContent('大页内存 (1Gi)');
     // Same vocabulary as the totals block, so the two sections read as one story.
     expect(table).toHaveTextContent('临时存储');
     expect(table).toHaveTextContent('GPU - Nvidia/英伟达');

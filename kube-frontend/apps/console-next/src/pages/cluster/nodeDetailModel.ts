@@ -53,6 +53,13 @@ export function resourceLabelKey(key: string): LocaleKey | undefined {
   if (key === 'memory') return 'node.resource.memory';
   if (key === 'pods') return 'node.resource.pods';
   if (key === 'ephemeral-storage') return 'node.resource.ephemeralStorage';
+  /*
+   * Hugepages are two resources with different page sizes, so the label carries the
+   * size rather than collapsing both rows into one word. The allocation table lists
+   * them; the totals block does not (see `NodeTotalsPanel`).
+   */
+  if (key === 'hugepages-1Gi') return 'node.resource.hugepages1Gi';
+  if (key === 'hugepages-2Mi') return 'node.resource.hugepages2Mi';
   return undefined;
 }
 
