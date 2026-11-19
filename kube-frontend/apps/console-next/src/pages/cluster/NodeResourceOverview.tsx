@@ -75,7 +75,7 @@ export function NodeResourceOverview({ node, cluster }: { node: NodeDetail; clus
       label: resource.label,
       value: percent,
       description: detail || '-',
-      icon: <Icon name={resource.icon} size={28} />,
+      icon: <Icon name={resource.icon} size={36} />,
       state: query.isPending ? 'loading' : query.isError ? 'error' : known ? 'ready' : 'unknown',
       tone: known && resource.ratio! >= .9 ? 'warning' : 'neutral',
       /* The tooltip restates the two numbers in words; the tile shows them as a ratio. */

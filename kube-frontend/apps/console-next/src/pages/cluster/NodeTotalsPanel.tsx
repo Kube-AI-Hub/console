@@ -3,7 +3,7 @@ import { quantityToNumber, type NodeDetail, type NodeInsightValues } from '@kube
 import { Icon, Tooltip, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { formatBytes } from '@/lib/quantity';
-import { NODE_TOTAL_RESOURCES, capacityLabel, formatCapacityValue } from './nodeDetailModel';
+import { NODE_TOTAL_RESOURCES, capacityLabel, formatCapacityValue, resourceIcon } from './nodeDetailModel';
 import { acceleratorByResource, acceleratorForSubResource } from './acceleratorKinds';
 import { useAcceleratorKinds } from './useAcceleratorKinds';
 
@@ -14,13 +14,6 @@ import { useAcceleratorKinds } from './useAcceleratorKinds';
  * rather than being decorative. A reader scanning for "how much memory" looks for the
  * memory mark, not for a label six tiles into a row.
  */
-const TOTAL_ICONS: Record<string, IconName> = {
-  cpu: 'cpu',
-  memory: 'memory',
-  pods: 'pod',
-  'ephemeral-storage': 'database',
-};
-
 /**
  * Whether a capacity value is present and non-zero.
  *
@@ -81,7 +74,7 @@ export function NodeTotalsPanel({ node, usage }: {
 
   const core = NODE_TOTAL_RESOURCES
     .filter((key) => key in node.capacity)
-    .map((key) => ({ key, label: capacityLabel(key, t, kinds), value: formatCapacityValue(key, node.capacity[key] ?? ''), icon: TOTAL_ICONS[key] ?? 'database', raw: key }));
+    .map((key) => ({ key, label: capacityLabel(key, t, kinds), value: formatCapacityValue(key, node.capacity[key] ?? ''), icon: resourceIcon(key) as IconName, raw: key }));
 
   /*
    * Accelerator rows, in the order the node reports them, each with the unit its kind
@@ -132,7 +125,7 @@ export function NodeTotalsPanel({ node, usage }: {
        * reading as "some other GPU". Everything still unknown keeps the neutral
        * computing glyph rather than pretending to a category it does not have.
        */
-      icon: (key.startsWith('rdma/') ? 'network' : 'computing') as IconName, raw: key }));
+      icon: resourceIcon(key) as IconName, raw: key }));
 
   /*
    * The aggregator's own totals. `cardCount` is the number of physical cards the
@@ -189,8 +182,8 @@ export function NodeTotalsPanel({ node, usage }: {
           <div
             className="ai-spotlight flex min-w-0 cursor-default items-center gap-3 rounded-ai-md px-2 py-1.5 transition-colors duration-ai-fast hover:bg-ai-surface-2"
             data-ai-resource={entry.key}>
-            <span className="grid size-7 shrink-0 place-items-center text-ai-fg-secondary">
-              <Icon name={entry.icon} size={22} />
+            <span className="grid size-10 shrink-0 place-items-center text-ai-fg-secondary">
+              <Icon name={entry.icon} size={32} />
             </span>
             <div className="min-w-0">
               <dt className="truncate text-[11px] text-ai-fg-muted">{label}</dt>

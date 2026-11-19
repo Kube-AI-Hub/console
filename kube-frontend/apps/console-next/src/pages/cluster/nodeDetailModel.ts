@@ -48,6 +48,25 @@ export const NODE_TOTAL_RESOURCES = ['cpu', 'memory', 'pods', 'ephemeral-storage
  * `undefined` means "no catalogue entry" — the caller falls back to the raw key,
  * which is what an unknown extended resource (`example.com/foo`) should show.
  */
+/**
+ * The glyph for a resource, by category.
+ *
+ * Shared by the totals block and the allocation table so the same resource carries
+ * the same mark in both — a reader who learned "the memory icon means memory" in one
+ * place should not have to relearn it in the other. Extended resources fall back to
+ * a neutral computing mark; RDMA gets the network mark because it is a fabric device,
+ * not a compute card.
+ */
+export function resourceIcon(key: string): 'cpu' | 'memory' | 'pod' | 'database' | 'gpu' | 'network' | 'computing' {
+  if (key === 'cpu') return 'cpu';
+  if (key === 'memory') return 'memory';
+  if (key === 'pods') return 'pod';
+  if (key === 'ephemeral-storage') return 'database';
+  if (key.startsWith('rdma/')) return 'network';
+  if (key.includes('/gpu') || key.includes('/npu') || key.includes('/mlu') || key.includes('/xpu') || key.includes('/gcu') || key.includes('/ppu')) return 'gpu';
+  return 'computing';
+}
+
 export function resourceLabelKey(key: string): LocaleKey | undefined {
   if (key === 'cpu') return 'node.resource.cpu';
   if (key === 'memory') return 'node.resource.memory';

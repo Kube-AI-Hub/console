@@ -1,8 +1,8 @@
 import * as React from 'react';
 import type { NodeDetail } from '@kube-ai-hub/api-client';
-import { Table } from '@kube-ai-hub/ui';
+import { Icon, Table, Tooltip, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
-import { allocationText, allocationValue, capacityLabel, formatCapacityValue } from './nodeDetailModel';
+import { allocationText, allocationValue, capacityLabel, formatCapacityValue, resourceIcon } from './nodeDetailModel';
 import { acceleratorForSubResource } from './acceleratorKinds';
 import { useAcceleratorKinds } from './useAcceleratorKinds';
 
@@ -29,14 +29,37 @@ export function NodeAllocationPanel({ node }: { node: NodeDetail }): React.React
   };
   return <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:capacity">
     <h2 className="mb-3 text-sm font-semibold">{t('node.allocation.title')}</h2>
-    <Table rows={rows} rowKey={(row) => row.key} rowAttributes={(row) => ({ 'data-ai-resource': row.key })} columns={[
+    <Table rows={rows} rowKey={(row) => row.key} spotlightRows rowAttributes={(row) => ({ 'data-ai-resource': row.key })} columns={[
       { key: 'key', title: t('node.allocation.resource'), width: 200, render: (row) => {
         const label = capacityLabel(row.key, t, kinds);
-        return label === row.key
-          // An extended resource with no catalogue entry keeps its own name; the
-          // monospace says "this is the API's identifier", not "this is prose".
-          ? <span className="break-all font-mono text-[11px]">{row.key}</span>
-          : <span className="text-xs text-ai-fg" title={row.key}>{label}</span>;
+        const capacity = formatCapacityValue(row.key, node.capacity[row.key] ?? '', unitFor(row.key));
+        return <span className="flex min-w-0 items-center gap-2">
+          {/*
+            * The mark carries the tooltip, matching the totals block: the same three
+            * lines (name, capacity, raw key), because a reader who learned the pattern
+            * one block up should not have to learn a second one here.
+            *
+            * `ai-spotlight` gives the icon a pointer-following highlight on hover, so
+            * a wide table still has one element that reacts to the cursor.
+            */}
+          <Tooltip content={
+            <span className="flex flex-col gap-0.5" data-ai-id={`node-detail:allocation-tip:${row.key}`}>
+              <span className="font-medium">{label}</span>
+              <span className="tabular-nums opacity-90">{capacity}</span>
+              <span className="break-all font-ai-mono text-[10px] opacity-70">{row.key}</span>
+            </span>
+          }>
+            <span className="ai-spotlight grid size-6 shrink-0 cursor-help place-items-center rounded-ai-sm text-ai-fg-secondary transition-colors duration-ai-fast hover:text-ai-fg"
+              data-ai-id={`node-detail:allocation-icon:${row.key}`}>
+              <Icon name={resourceIcon(row.key) as IconName} size={20} />
+            </span>
+          </Tooltip>
+          {label === row.key
+            // An extended resource with no catalogue entry keeps its own name; the
+            // monospace says "this is the API's identifier", not "this is prose".
+            ? <span className="break-all font-mono text-[11px]">{row.key}</span>
+            : <span className="truncate text-xs text-ai-fg" title={row.key}>{label}</span>}
+        </span>;
       } },
       { key: 'capacity', title: t('node.allocation.capacity'), render: (row) => <span className="whitespace-nowrap text-xs">{formatCapacityValue(row.key, node.capacity[row.key] ?? '', unitFor(row.key))}</span> },
       { key: 'allocatable', title: t('node.allocation.allocatable'), render: (row) => <span className="whitespace-nowrap text-xs">{formatCapacityValue(row.key, node.allocatable[row.key] ?? '', unitFor(row.key))}</span> },

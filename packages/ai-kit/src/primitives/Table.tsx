@@ -217,6 +217,18 @@ export interface TableProps<T> {
    * cycle has nowhere to land and the third click looks like nothing happened.
    */
   sortFallback?: TableSortState;
+  /**
+   * Give every row the pointer-following highlight.
+   *
+   * Off by default: a dense data table with hundreds of rows should stay quiet, and
+   * the plain `hover:bg` it already has is enough feedback there. A short table that
+   * is read one row at a time — the node's resource allocation, where each row is a
+   * distinct fact — benefits from the same treatment the summary tiles use.
+   *
+   * The highlight falls back to a centred glow when no pointer position has been
+   * written yet, so it works without wiring `onPointerMove`.
+   */
+  spotlightRows?: boolean;
   /** Called with the next sort. */
   onSortChange?: (sorter: TableSortState) => void;
   /**
@@ -247,6 +259,7 @@ export function Table<T>({
   empty,
   onRowClick,
   rowAttributes,
+  spotlightRows = false,
   className,
   sorter,
   sortFallback,
@@ -533,6 +546,9 @@ export function Table<T>({
                       'border-b border-ai-line transition-colors duration-ai-fast',
                       !isExpanded && 'last:border-b-0',
                       'hover:bg-ai-surface-2',
+                      // The pointer-following highlight the summary tiles use; the
+                      // glow falls back to centre until a pointer position is set.
+                      spotlightRows && 'ai-spotlight',
                       onRowClick && 'cursor-pointer',
                       isSelected && 'bg-ai-accent/5',
                     )}
