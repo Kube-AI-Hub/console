@@ -35,6 +35,15 @@ export interface StatisticItem {
   /** Accessible name and tooltip for the action, e.g. "filter by this". */
   selectHint?: string;
   /**
+   * Explanatory hover text, independent of `onSelect`.
+   *
+   * A readout tile can carry a number that needs a sentence — "43%" means little
+   * without "118.1 GiB / 276.4 GiB". This is that sentence. It is deliberately
+   * separate from `selectHint`: one explains the measurement, the other explains what
+   * a click would do, and a tile may want either, both, or neither.
+   */
+  tooltip?: string;
+  /**
    * Groups tiles visually.
    *
    * Consecutive items sharing a `group` are rendered inside one wrapper, separated
@@ -141,7 +150,15 @@ function StatisticTile({ item, unknownLabel }: { item: StatisticItem; unknownLab
   );
 
   if (!interactive) {
-    return <div className="flex min-w-24 items-center gap-3" data-stat-key={item.key}>{body}</div>;
+    /*
+     * A readout tile is still a surface a reader points at. It gets the same
+     * spotlight and a hover tint so the block does not feel inert, but no cursor and
+     * no lift — nothing happens on click, and the styling must not promise otherwise.
+     */
+    return <div ref={node} onPointerMove={onPointerMove}
+      className="ai-spotlight flex min-w-24 items-center gap-3 rounded-ai-md px-2 py-1 transition-colors duration-ai-fast hover:bg-ai-surface-2"
+      {...(item.tooltip ? { title: item.tooltip } : {})}
+      data-stat-key={item.key}>{body}</div>;
   }
 
   /*
@@ -167,7 +184,7 @@ function StatisticTile({ item, unknownLabel }: { item: StatisticItem; unknownLab
         onClick={item.onSelect}
         aria-pressed={item.selected ?? false}
         aria-label={value ? `${label}: ${value}` : label}
-        {...(item.selectHint ? { title: item.selectHint } : {})}
+        {...(item.tooltip ?? item.selectHint ? { title: item.tooltip ?? item.selectHint } : {})}
         className={cn(
           // A clickable tile wears the same motion vocabulary as a clickable card.
           'ai-lift ai-spotlight ai-pressable flex min-w-24 cursor-pointer items-center gap-3 rounded-ai-md border px-2 py-1 text-left',
