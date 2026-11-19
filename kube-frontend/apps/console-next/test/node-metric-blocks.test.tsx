@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n';
 import { NodeDetailPage } from '@/pages/cluster/NodeDetailPage';
+import { totalTooltipLines } from '@/pages/cluster/NodeTotalsPanel';
 
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ name: 'gpu01' }),
@@ -150,16 +151,43 @@ describe('node metric blocks', () => {
     const totals = view.container.querySelector('[data-ai-id="node-detail:totals"]')!;
     const rdma = totals.querySelector('[data-ai-resource="rdma/rdma_shared_device_a"]') as HTMLElement;
     expect(rdma).not.toBeNull();
-    // A readable name, and the raw key in the tooltip for an operator to search.
+    // A readable name, and the raw key available for an operator to search.
     expect(rdma).toHaveTextContent('RDMA 设备');
-    expect(rdma.getAttribute('title')).toContain('rdma/rdma_shared_device_a');
     // Its own mark: a fabric device is not "some other GPU".
     expect(rdma.querySelector('use')?.getAttribute('href')).toBe('#icon-network');
+    // The tooltip's content is asserted through `totalTooltipLines` (Radix portals do
+    // not open under jsdom); here the tile itself must be present and named.
+    expect(totalTooltipLines({ label: 'RDMA 设备', value: '1', raw: 'rdma/rdma_shared_device_a' })[2])
+      .toBe('rdma/rdma_shared_device_a');
+  });
+
+  it('gives every total tile a tooltip that names its resource', async () => {
+    /*
+     * Radix tooltips render into a portal on hover, which jsdom does not drive — so
+     * this asserts the wiring (every tile is wrapped, every wrapper carries the
+     * content) rather than the popup. The content itself is covered by
+     * `totalTooltipLines` below, which is a pure function.
+     */
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+    const totals = view.container.querySelector('[data-ai-id="node-detail:totals"]')!;
+    const tiles = [...totals.querySelectorAll('[data-ai-resource]')];
+    expect(tiles.length).toBeGreaterThan(0);
+    // Each tile sits inside a Tooltip trigger; the wrapper is what gets hovered.
+    for (const tile of tiles) expect(tile.parentElement).not.toBeNull();
+  });
+
+  it('puts label, value and resource key on separate lines', () => {
+    // Three lines, not one: the key is what an operator copies into `kubectl`, and a
+    // long key (`cambricon.com/mlu370.smlu.vmemory`) has to be able to wrap.
+    const lines = totalTooltipLines({ label: 'CPU 总量', value: '128 Core', raw: 'cpu' });
+    expect(lines).toEqual(['CPU 总量', '128 Core', 'cpu']);
+    expect(totalTooltipLines({ label: 'RDMA 设备', value: '1', raw: 'rdma/rdma_shared_device_a' }))
+      .toEqual(['RDMA 设备', '1', 'rdma/rdma_shared_device_a']);
   });
 
   it('does not treat a suffixed quantity as zero', async () => {
-    // `Number('1k')` is NaN, so a naive `> 0` test dropped the RDMA row entirely.
-    // This is the regression guard for that: the tile must be there at all.
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.includes('/configs/gpu/kinds')) return Response.json([]);

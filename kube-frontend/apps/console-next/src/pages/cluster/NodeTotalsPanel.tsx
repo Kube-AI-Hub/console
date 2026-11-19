@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { quantityToNumber, type NodeDetail, type NodeInsightValues } from '@kube-ai-hub/api-client';
-import { Icon, type IconName } from '@kube-ai-hub/ui';
+import { Icon, Tooltip, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { formatBytes } from '@/lib/quantity';
 import { NODE_TOTAL_RESOURCES, capacityLabel, formatCapacityValue } from './nodeDetailModel';
@@ -35,6 +35,21 @@ function hasCapacity(value: string | undefined): boolean {
 }
 
 /**
+ * The three lines of a total's tooltip: label, value, resource key.
+ *
+ * Every tile names its key, not only the ones whose label differs from it. A reader
+ * looking at "CPU 总量" may not know that `cpu` is the key they would type into
+ * `kubectl`, and `cambricon.com/mlu370.smlu.vmemory` is not derivable from
+ * "vMLU - Cambricon/寒武纪 显存总量" at all.
+ *
+ * Returned as data rather than JSX so the shape is testable without driving a Radix
+ * portal, which jsdom cannot open.
+ */
+export function totalTooltipLines(entry: { label: string; value: string; raw: string }): [string, string, string] {
+  return [entry.label, entry.value, entry.raw];
+}
+
+/**
  * 资源总量 — the capacity headline, before the per-usage percentages.
  *
  * The old console leads with these numbers and only then shows utilisation; the
@@ -66,7 +81,7 @@ export function NodeTotalsPanel({ node, usage }: {
 
   const core = NODE_TOTAL_RESOURCES
     .filter((key) => key in node.capacity)
-    .map((key) => ({ key, label: capacityLabel(key, t, kinds), value: formatCapacityValue(key, node.capacity[key] ?? ''), icon: TOTAL_ICONS[key] ?? 'database', raw: undefined as string | undefined }));
+    .map((key) => ({ key, label: capacityLabel(key, t, kinds), value: formatCapacityValue(key, node.capacity[key] ?? ''), icon: TOTAL_ICONS[key] ?? 'database', raw: key }));
 
   /*
    * Accelerator rows, in the order the node reports them, each with the unit its kind
@@ -85,7 +100,7 @@ export function NodeTotalsPanel({ node, usage }: {
         // Card counts get the accelerator mark; memory and cores get their own, so a
         // row of accelerator tiles is scannable rather than six identical glyphs.
         icon: (sub?.role === 'memory' ? 'memory' : sub?.role === 'vcores' ? 'cpu' : 'gpu') as IconName,
-        raw: undefined as string | undefined };
+        raw: key };
     });
 
   /*
@@ -126,16 +141,22 @@ export function NodeTotalsPanel({ node, usage }: {
    * numbers an operator quotes.
    */
   const cardUnit = t('node.list.cards');
-  const reported: Array<{ key: string; label: string; value: string; icon: IconName; raw?: string }> = [];
+  /*
+   * `raw` on these three is the *source* field rather than a resource key: they come
+   * from `nodeInfo` and monitoring, not from `status.capacity`. The tooltip still
+   * names it, because "GPU 总量 8 卡" does not tell an operator where the number came
+   * from, and the answer (`nodeInfo.cardCount`) is what they would check.
+   */
+  const reported: Array<{ key: string; label: string; value: string; icon: IconName; raw: string }> = [];
   if (node.nodeInfo.cardCount !== undefined) {
-    reported.push({ key: 'cardCount', label: t('node.resource.gpuTotal'), value: `${node.nodeInfo.cardCount} ${cardUnit}`, icon: 'gpu' });
+    reported.push({ key: 'cardCount', label: t('node.resource.gpuTotal'), value: `${node.nodeInfo.cardCount} ${cardUnit}`, icon: 'gpu', raw: 'status.nodeInfo.cardCount' });
   }
   if (node.nodeInfo.gpuMemoryTotalMiB !== undefined) {
-    reported.push({ key: 'gpuMemoryTotal', label: t('node.resource.gpuMemoryTotal'), value: formatBytes(String(node.nodeInfo.gpuMemoryTotalMiB * 1024 ** 2)), icon: 'memory' });
+    reported.push({ key: 'gpuMemoryTotal', label: t('node.resource.gpuMemoryTotal'), value: formatBytes(String(node.nodeInfo.gpuMemoryTotalMiB * 1024 ** 2)), icon: 'memory', raw: 'status.nodeInfo.gpuMemoryTotal' });
   }
   const diskTotal = usage?.node_disk_size_capacity;
   if (diskTotal !== undefined && diskTotal > 0) {
-    reported.push({ key: 'diskTotal', label: t('node.resource.diskTotal'), value: formatBytes(String(diskTotal)), icon: 'storage' });
+    reported.push({ key: 'diskTotal', label: t('node.resource.diskTotal'), value: formatBytes(String(diskTotal)), icon: 'storage', raw: 'node_disk_size_capacity' });
   }
 
   return <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:totals">
@@ -147,33 +168,38 @@ export function NodeTotalsPanel({ node, usage }: {
         * tint and spotlight are what make a dense grid scannable: the pointer picks
         * out one cell at a time instead of the eye fighting six numbers at once.
         */}
-      {[...core, ...reported, ...accelerators, ...others].map((entry) => (
-        <div key={entry.key}
-          className="ai-spotlight flex min-w-0 items-center gap-3 rounded-ai-md px-2 py-1.5 transition-colors duration-ai-fast hover:bg-ai-surface-2"
+      {[...core, ...reported, ...accelerators, ...others].map((entry) => {
+        const [label, value, raw] = totalTooltipLines(entry);
+        return (
+        <Tooltip key={entry.key} content={
           /*
-           * The tooltip names the resource key whenever it differs from the label.
-           *
-           * A reader who sees "MLU370 - Cambricon/寒武纪" cannot search the cluster for
-           * it; `cambricon.com/mlu370` is what `kubectl` and the allocation table use.
-           * For rows whose label *is* the key the suffix would be noise, so it is only
-           * added when it carries information.
+           * Label, value and key as three lines. The display name is what the reader
+           * recognises; the key underneath is what they can search for in `kubectl`,
+           * the allocation table, or the installer.
            */
-          title={entry.raw && entry.raw !== entry.label
-            ? `${entry.label}: ${entry.value} · ${t('node.totals.resourceKey', { key: entry.raw })}`
-            : `${entry.label}: ${entry.value}`}
-          data-ai-resource={entry.key}>
-          <span className="grid size-7 shrink-0 place-items-center text-ai-fg-secondary">
-            <Icon name={entry.icon} size={22} />
+          <span className="flex flex-col gap-0.5" data-ai-id={`node-detail:total-tip:${entry.key}`}>
+            <span className="font-medium text-ai-fg">{label}</span>
+            <span className="tabular-nums text-ai-fg-secondary">{value}</span>
+            <span className="break-all font-ai-mono text-[10px] text-ai-fg-muted">{raw}</span>
           </span>
-          <div className="min-w-0">
-            <dt className="truncate text-[11px] text-ai-fg-muted">{entry.label}</dt>
-            <dd className="mt-0.5 whitespace-nowrap text-lg font-semibold tabular-nums text-ai-fg"
-              data-ai-id={`node-detail:total:${entry.key}`}>
-              {entry.value}
-            </dd>
+        }>
+          <div
+            className="ai-spotlight flex min-w-0 cursor-default items-center gap-3 rounded-ai-md px-2 py-1.5 transition-colors duration-ai-fast hover:bg-ai-surface-2"
+            data-ai-resource={entry.key}>
+            <span className="grid size-7 shrink-0 place-items-center text-ai-fg-secondary">
+              <Icon name={entry.icon} size={22} />
+            </span>
+            <div className="min-w-0">
+              <dt className="truncate text-[11px] text-ai-fg-muted">{label}</dt>
+              <dd className="mt-0.5 whitespace-nowrap text-lg font-semibold tabular-nums text-ai-fg"
+                data-ai-id={`node-detail:total:${entry.key}`}>
+                {value}
+              </dd>
+            </div>
           </div>
-        </div>
-      ))}
+        </Tooltip>
+        );
+      })}
     </dl>
   </section>;
 }

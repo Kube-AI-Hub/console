@@ -662,7 +662,7 @@ sagesuite-demo -> control-plane, storage, worker
 **做法**：
 1. 增加第三类「其他」：不属于核心、也不属于任何已知加速卡的资源，按原值列出，`> 0` 才显示。
 2. **`rdma/` 前缀识别为 RDMA 类型**：标签统一为「RDMA 设备」，图标用 `network`。`rdma_shared_device_a` 是共享设备插件的实现细节，读者关心的是「有没有 fabric 设备」，不是索引号。其余未知资源保留原始键名，图标用中性的 `computing`。
-3. **tooltip 带原始资源名**：`RDMA 设备: 1 · 资源名 rdma/rdma_shared_device_a`。显示名是给人读的，原始键是给 `kubectl` 用的——运维排查时要能拿它去搜。只有显示名与键名不同才追加，否则是噪音。
+3. **tooltip 一律显示原始资源名**，三行：显示名 / 数值 / 原始键。**不按「显示名与键名是否相同」做条件**——读者看到「CPU 总量」时并不知道键就是 `cpu`，而 `cambricon.com/mlu370.smlu.vmemory` 更是从显示名推不出来的。显示名给人读，键给 `kubectl` 用。
 
 **顺带修掉一个真实缺陷**：原来的「非零」判断是 `Number(value) > 0`，而 `rdma/rdma_shared_device_a` 的值是 `1k`——`Number('1k')` 是 `NaN`，所以这一行即使被纳入也会被过滤掉。改用 `quantityToNumber` 解析 K8s quantity。这个 bug 只在带后缀的值上出现，而 RDMA 恰好都是。
 
@@ -674,3 +674,22 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若 `gpu.kinds` 开始收录 RDMA 类设备，把前缀判断换成查表，删掉特判。
 
 **验证**：`node-metric-blocks.test.tsx` 覆盖「无法命名的资源仍列出」「RDMA 显示为 RDMA 设备且图标为 `#icon-network`」「tooltip 含原始键」「`1k` 不被当作 0」。mlu370 `agent` / `a100-64` 实测：总量区块 8 格，末格为「RDMA 设备 1」，图标 `#icon-network`，tooltip 为 `RDMA 设备: 1 · 资源名 rdma/rdma_shared_device_a`；`host` / `njc-0f06-ai02-ds4` 的 `cambricon.com/real-mlu-counts 8` 以中性图标列出，tooltip 为原始键。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25 — 总量 tooltip 一律三行，含原始资源名（2026-11-20）
+
+**为什么**：NODES-24 的 tooltip 只在「显示名与键名不同」时才追加键名。这个条件判断错了：读者看到「CPU 总量」时并不知道键就是 `cpu`，而这正是他要输入 `kubectl` 的东西；「临时存储」对应 `ephemeral-storage` 也不是常识。条件省下的是几个字符，代价是读者在最常见的那几行上得不到键名。
+
+**做法**：
+1. tooltip 改为三行：**显示名 / 数值 / 原始键**。`totalTooltipLines()` 返回这三行，页面与测试共用同一份定义。
+2. 原始键用 `font-ai-mono` + `break-all`：`cambricon.com/mlu370.smlu.vmemory` 这类键很长，不换行会把 tooltip 撑宽。
+3. `nodeInfo.cardCount` / `gpuMemoryTotal` / 磁盘总量这三个非 capacity 来源的格子，第三行写**来源字段**（`status.nodeInfo.cardCount`、`node_disk_size_capacity`）——读者问「这个数从哪来」时，答案就是它能查的地方。
+4. 用 `Tooltip` 组件（Radix）替代原生 `title` 属性：原生 tooltip 不支持多行排版与等宽字体。
+
+**被否方案**：
+- 保留「不同才显示」的条件。见上。
+- 用 `\n` 塞进原生 `title`。浏览器对原生 tooltip 的换行支持不一致，且无法给键名用等宽字体。
+- 只在悬停显示名时用 `title`、键名放别处。一个数字的来源与身份应在同一处。
+
+**何时重新考虑**：若 tooltip 内容继续增长（比如加采集时间、单位说明），改为结构化卡片而不是继续加行。
+
+**验证**：`node-metric-blocks.test.tsx` 用 `totalTooltipLines()` 断言三行内容（含 `cpu` 这种「显示名与键名看似相同」的用例）；Radix portal 在 jsdom 下不打开，所以悬停行为在浏览器验证。mlu370 `agent` / `a100-64` 实测悬停 RDMA 格子，tooltip 为三行：`RDMA 设备` / `1` / `rdma/rdma_shared_device_a`。
