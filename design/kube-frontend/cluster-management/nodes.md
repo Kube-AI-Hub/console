@@ -737,3 +737,26 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若条件卡片的悬停与点击产生冲突（比如以后卡片本身可点进详情），需要把 tooltip 退回图标，避免「点一下既开 tooltip 又跳转」。
 
 **验证**：mlu370 `agent` / `a100-04` 实测：五个条件图标均 32px；卡片 `cursor: help`、类名含 `ai-spotlight`；从卡片右半部（远离图标）悬停仍能打开 tooltip，内容四行（名称 / 含义 / reason / 心跳）；分配表行含 `ai-spotlight`。console-next 339 passed，ai-kit 322 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28 — 表格行不能带定位类；条件卡图标居中（2026-11-20）
+
+**为什么**：两个可见缺陷，一个是我上一轮引入的。
+
+1. **分配表表头与行内容错位**：资源名落在「总量」列下，整行右移一列。根因是 `spotlightRows` 把 `.ai-spotlight` 加到了 `<tr>` 上，而这个类含 `position: relative`——`table-layout: auto` 依赖每一行都是普通表格行，行变成定位元素后浏览器不再对齐表头与表体，body 的首个单元格被推到第二列。实测 `td.offsetLeft` 从 0 变成 200（正好是资源列宽）。
+2. **条件卡图标顶端对齐**：图标是 32px，右侧文字是三行（名称、reason、时间），`items-start` 让图标吊在卡片上方，视觉重心偏了。
+
+**做法**：
+1. 行的悬停强调改用**首个单元格的 inset 阴影**（`[&>td:first-child]:shadow-[inset_2px_0_0_0_...]`），不引入任何定位上下文，因此不影响列宽。`spotlightRows` 保留，语义变成「加强行悬停」。
+2. 条件卡从 `items-start` 改 `items-center`，图标与文字块垂直居中对齐（实测两者中心偏差 0px）。
+3. **光标改回默认**：卡片是「会自我解释的只读信息」，不是控件；`cursor: help` 在多数人眼里读作「可以点」。
+
+**为什么用 inset 阴影而不是伪元素**：`<tr>` 上的 `::before` 需要 `position: relative` 才能定位，那正是问题本身。inset 阴影画在 `td` 上，`td` 本来就是普通表格单元格，无需定位。
+
+**被否方案**：
+- 行级 `::before` + `relative`。就是出问题的写法。
+- 给表格改成 `table-layout: fixed`。会改变所有表格的列宽行为，且需要为每一列指定宽度。
+- 去掉行悬停强调，只保留 `hover:bg`。可行但弱；用户要求「hover 有动效」。
+
+**何时重新考虑**：若将来 `Table` 需要整行高亮（例如选中整行时填充色），用背景色而不是定位元素——背景不参与布局。
+
+**验证**：`table-row-positioning.test.ts` 从源码层断言行的 className 字面量里不含 `ai-spotlight` / `relative` / `absolute` / `fixed`，且强调条确实画在 `td:first-child` 上（jsdom 不做表格布局，渲染测试抓不到这个 bug）。mlu370 `agent` / `a100-04` 实测：表头与行的列 x 坐标完全一致（523 / 723 / 845 / 983 / 1150），`firstTdOffsetLeft` 为 0；条件卡图标与文字块中心均 1031，偏差 0；卡片 `cursor: auto`。ai-kit 324 passed，console-next 339 passed。

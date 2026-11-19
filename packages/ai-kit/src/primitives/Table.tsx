@@ -218,15 +218,17 @@ export interface TableProps<T> {
    */
   sortFallback?: TableSortState;
   /**
-   * Give every row the pointer-following highlight.
+   * Strengthen the hover state of every row.
    *
    * Off by default: a dense data table with hundreds of rows should stay quiet, and
    * the plain `hover:bg` it already has is enough feedback there. A short table that
    * is read one row at a time — the node's resource allocation, where each row is a
-   * distinct fact — benefits from the same treatment the summary tiles use.
+   * distinct fact — benefits from an accent bar as well.
    *
-   * The highlight falls back to a centred glow when no pointer position has been
-   * written yet, so it works without wiring `onPointerMove`.
+   * Deliberately **not** `.ai-spotlight`: that class sets `position: relative`, and a
+   * positioned `<tr>` breaks `table-layout: auto` — the header and body columns stop
+   * lining up and every body cell shifts one column right. The bar is an inset shadow
+   * on the first cell, which cannot affect layout.
    */
   spotlightRows?: boolean;
   /** Called with the next sort. */
@@ -546,9 +548,17 @@ export function Table<T>({
                       'border-b border-ai-line transition-colors duration-ai-fast',
                       !isExpanded && 'last:border-b-0',
                       'hover:bg-ai-surface-2',
-                      // The pointer-following highlight the summary tiles use; the
-                      // glow falls back to centre until a pointer position is set.
-                      spotlightRows && 'ai-spotlight',
+                      /*
+                       * `spotlightRows` strengthens the hover state for short tables.
+                       *
+                       * Deliberately **not** `.ai-spotlight`: that class sets
+                       * `position: relative`, and a positioned `<tr>` breaks
+                       * `table-layout: auto` — the header and body columns stop lining
+                       * up and every body cell shifts one column right. The first cell
+                       * gets a left inset shadow instead, which needs no positioning
+                       * context and cannot affect column widths.
+                       */
+                      spotlightRows && '[&>td:first-child]:shadow-[inset_2px_0_0_0_transparent] [&>td:first-child]:transition-shadow [&>td:first-child]:duration-ai-fast hover:[&>td:first-child]:shadow-[inset_2px_0_0_0_rgb(var(--ai-accent))]',
                       onRowClick && 'cursor-pointer',
                       isSelected && 'bg-ai-accent/5',
                     )}

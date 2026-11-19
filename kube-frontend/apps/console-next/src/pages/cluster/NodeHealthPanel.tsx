@@ -64,8 +64,8 @@ export function NodeHealthPanel({ node, cluster }: { node: NodeDetail; cluster: 
          * made the tooltip hard to find: the icon looks decorative, so nothing suggests
          * it is interactive.
          *
-         * `cursor-help` goes on the card for the same reason: it is the cue that this
-         * surface explains itself on hover.
+         * The cursor stays default: the card is a readout that happens to explain
+         * itself, not a control, and `cursor-help` read as "click me" to most people.
          */
         return <Tooltip key={condition.type} content={
           <span className="flex max-w-64 flex-col gap-0.5" data-ai-id={`node-detail:condition-tip:${condition.type}`}>
@@ -75,7 +75,12 @@ export function NodeHealthPanel({ node, cluster }: { node: NodeDetail; cluster: 
             <span className="opacity-70">{`${t('node.health.heartbeat')}: ${formatTimestamp(condition.lastHeartbeatTime)}`}</span>
           </span>
         }>
-          <div className="ai-spotlight flex cursor-help items-start gap-3 rounded-ai-md border border-ai-line p-3 transition-colors duration-ai-fast hover:bg-ai-surface-2"
+          {/*
+            * `items-center` rather than `items-start`: the mark sits against a block of
+            * three text lines, and top-aligning it left the icon hanging above the
+            * visual centre of the card.
+            */}
+          <div className="ai-spotlight flex items-center gap-3 rounded-ai-md border border-ai-line p-3 transition-colors duration-ai-fast hover:bg-ai-surface-2"
             data-ai-id={`node-detail:condition:${condition.type}`} data-ai-tone={tone}>
             <span className="grid size-10 shrink-0 place-items-center rounded-ai-sm text-ai-fg-secondary"
               data-ai-id={`node-detail:condition-icon:${condition.type}`}>
