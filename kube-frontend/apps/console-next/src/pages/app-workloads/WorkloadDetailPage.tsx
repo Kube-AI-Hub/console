@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiButton, AiSurface, Badge, Button, Icon, Skeleton, cn } from '@kube-ai-hub/ui';
+import { AiButton, AiSurface, Badge, Button, Icon, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import {
   ApiError,
   objectEventsApi,
@@ -312,7 +312,9 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
   const tabs = React.useMemo(() => tabsFor(kind), [kind]);
   // If the route ever reuses this component for another kind, the remembered tab may
   // not exist there; falling back to the first tab keeps the panel rendered.
-  const active = tabs.includes(activeTab) ? activeTab : tabs[0];
+  // `tabsFor` always returns at least one tab, but the array type leaves `tabs[0]`
+  // possibly undefined; the fallback makes that explicit for the `Tabs` prop.
+  const active = tabs.includes(activeTab) ? activeTab : (tabs[0] ?? 'overview');
 
   /** The workload's derived status (running/stopped/…), not a raw API phase. */
   const workloadStatusLabel = (status: string): string => {
@@ -406,45 +408,23 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
           </header>
 
           {/*
-            * The tab bar. The ui package does not export a Tabs primitive yet, so the
-            * triggers are Buttons with the ARIA tab roles — a plain button element is
-            * forbidden here by the page contract, and this way the appearance stays
-            * the design system's.
+            * The shared `Tabs` primitive owns the strip, the panel gap and the focus
+            * behaviour. This page used to build its own tablist out of `Button`s,
+            * which is how its spacing and styles drifted from every other tabbed
+            * page.
             */}
-          <div role="tablist" aria-label={t(descriptor.titleKey)} className="flex flex-wrap gap-1 border-b border-ai-line">
-            {tabs.map((tab) => {
-              const selected = tab === active;
-              return (
-                <Button
-                  key={tab}
-                  role="tab"
-                  size="sm"
-                  variant="ghost"
-                  id={`workload-detail-tab-${tab}`}
-                  aria-selected={selected}
-                  aria-controls={`workload-detail-panel-${tab}`}
-                  data-ai-id={`workload-detail:tab-trigger:${tab}`}
-                  className={cn(
-                    'rounded-none border-b-2 px-3',
-                    selected ? 'border-ai-accent text-ai-accent' : 'border-transparent text-ai-fg-muted',
-                  )}
-                  onClick={() => setActiveTab(tab)}
-                >
-                  {t(TAB_LABEL_KEYS[tab])}
-                </Button>
-              );
-            })}
-          </div>
+          <Tabs
+            value={active}
+            onValueChange={(next) => setActiveTab(next as DetailTab)}
+            items={tabs.map((tab) => ({
+              value: tab,
+              label: t(TAB_LABEL_KEYS[tab]),
+              aiId: `workload-detail:tab-trigger:${tab}`,
+            }))}
+          >
 
           {/* 概览: what the object is and how it is configured. */}
-          {active === 'overview' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-overview"
-              aria-labelledby="workload-detail-tab-overview"
-              data-ai-id="workload-detail:tab:overview"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="overview" data-ai-id="workload-detail:tab:overview" className="flex flex-col gap-4">
               <section className="rounded-ai-md border border-ai-line p-4">
                 <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('workloads.detail.attributes')}</h2>
                 <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-[minmax(6rem,auto)_1fr]">
@@ -653,19 +633,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     ))}
                   </ul>
                 </section>
-              ) : null}
-            </div>
-          ) : null}
+              ) : null}</TabsContent>
 
           {/* 运行记录: a CronJob's history is the Jobs it created — the answer to "did it run, and did it work". */}
-          {active === 'runs' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-runs"
-              aria-labelledby="workload-detail-tab-runs"
-              data-ai-id="workload-detail:tab:runs"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="runs" data-ai-id="workload-detail:tab:runs" className="flex flex-col gap-4">
               <section className="rounded-ai-md border border-ai-line p-4" data-ai-id={`${kind}-detail:runs`}>
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -772,19 +743,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                   </div>
                 ) : null}
                 <MutationAlert error={runNow.error} />
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
 
           {/* 调度信息: why this pod is (or is not) on a node, and what its conditions say. */}
-          {active === 'schedule' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-schedule"
-              aria-labelledby="workload-detail-tab-schedule"
-              data-ai-id="workload-detail:tab:schedule"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="schedule" data-ai-id="workload-detail:tab:schedule" className="flex flex-col gap-4">
               <section className="rounded-ai-md border border-ai-line p-4" data-ai-id="pods-detail:schedule-result">
                 <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('workloads.pod.scheduleResult')}</h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -892,32 +854,14 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     );
                   })}
                 </ul>
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
 
           {/* 监控: CPU and memory over time, one panel shared by workloads and pods. */}
-          {active === 'monitor' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-monitor"
-              aria-labelledby="workload-detail-tab-monitor"
-              data-ai-id="workload-detail:tab:monitor"
-              className="flex flex-col gap-4"
-            >
-              <WorkloadMonitorPanel cluster={cluster} namespace={namespace} kind={kind} name={name} />
-            </div>
-          ) : null}
+          <TabsContent value="monitor" data-ai-id="workload-detail:tab:monitor" className="flex flex-col gap-4">
+              <WorkloadMonitorPanel cluster={cluster} namespace={namespace} kind={kind} name={name} /></TabsContent>
 
           {/* 关联容器组: the pods this workload actually runs. */}
-          {active === 'pods' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-pods"
-              aria-labelledby="workload-detail-tab-pods"
-              data-ai-id="workload-detail:tab:pods"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="pods" data-ai-id="workload-detail:tab:pods" className="flex flex-col gap-4">
               {pods.isPending ? <Skeleton className="h-24 w-full" /> : null}
               {(pods.data?.length ?? 0) > 0 ? (
                 <section className="rounded-ai-md border border-ai-line p-4" data-ai-id={`${kind}-detail:pods`}>
@@ -964,19 +908,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     </table>
                   </div>
                 </section>
-              ) : null}
-            </div>
-          ) : null}
+              ) : null}</TabsContent>
 
           {/* 修订版本: a Deployment keeps one ReplicaSet per revision; rolling back restores one. */}
-          {active === 'revisions' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-revisions"
-              aria-labelledby="workload-detail-tab-revisions"
-              data-ai-id="workload-detail:tab:revisions"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="revisions" data-ai-id="workload-detail:tab:revisions" className="flex flex-col gap-4">
               {revisions.isPending ? <Skeleton className="h-24 w-full" /> : null}
               {(revisions.data?.length ?? 0) > 0 ? (
                 <section className="rounded-ai-md border border-ai-line p-4" data-ai-id={`${kind}-detail:revisions`}>
@@ -1025,19 +960,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     </table>
                   </div>
                 </section>
-              ) : null}
-            </div>
-          ) : null}
+              ) : null}</TabsContent>
 
           {/* 容器: a pod's containers, each row the way into that container's page. */}
-          {active === 'containers' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-containers"
-              aria-labelledby="workload-detail-tab-containers"
-              data-ai-id="workload-detail:tab:containers"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="containers" data-ai-id="workload-detail:tab:containers" className="flex flex-col gap-4">
               <section className="rounded-ai-md border border-ai-line p-4" data-ai-id={`${kind}-detail:containers`}>
                 <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('workloads.detail.containers')}</h2>
                 <ul className="flex flex-col gap-2">
@@ -1053,19 +979,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     </li>
                   ))}
                 </ul>
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
 
           {/* 环境变量: what the containers actually see, valueFrom resolved. */}
-          {active === 'env' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-env"
-              aria-labelledby="workload-detail-tab-env"
-              data-ai-id="workload-detail:tab:env"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="env" data-ai-id="workload-detail:tab:env" className="flex flex-col gap-4">
               <section className="rounded-ai-md border border-ai-line p-4">
                 <h2 className="mb-1 text-sm font-medium text-ai-fg">{t('workloads.pod.envTitle')}</h2>
                 <p className="mb-3 text-[11px] text-ai-fg-muted">{t('workloads.pod.envHint')}</p>
@@ -1123,19 +1040,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     </details>
                   ))}
                 </div>
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
 
           {/* 事件: the events Kubernetes recorded against this object. */}
-          {active === 'events' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-events"
-              aria-labelledby="workload-detail-tab-events"
-              data-ai-id="workload-detail:tab:events"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="events" data-ai-id="workload-detail:tab:events" className="flex flex-col gap-4">
               <section className="rounded-ai-md border border-ai-line p-4" data-ai-id={`${kind}-detail:events`}>
                 <h2 className="mb-3 text-sm font-medium text-ai-fg">
                   {t('workloads.detail.events')} ({events.data?.length ?? 0})
@@ -1165,19 +1073,10 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     ))}
                   </ul>
                 ) : null}
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
 
           {/* 元数据: the labels and annotations a user put on the object. */}
-          {active === 'metadata' ? (
-            <div
-              role="tabpanel"
-              id="workload-detail-panel-metadata"
-              aria-labelledby="workload-detail-tab-metadata"
-              data-ai-id="workload-detail:tab:metadata"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="metadata" data-ai-id="workload-detail:tab:metadata" className="flex flex-col gap-4">
               <MetadataBlock
                 aiId={`${kind}-detail:labels`}
                 title={t('metadata.labels')}
@@ -1189,9 +1088,8 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                 title={t('metadata.annotations')}
                 entries={detail.annotations}
                 empty={t('metadata.noAnnotations')}
-              />
-            </div>
-          ) : null}
+              /></TabsContent>
+          </Tabs>
         </>
       ) : null}
 

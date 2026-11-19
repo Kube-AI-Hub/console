@@ -110,6 +110,11 @@ export const TabsContent = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
 >(function TabsContent({ className, ...props }, ref) {
+  /*
+   * `mt-4` is the gap under the strip. `forceMount` — which Radix already supports —
+   * lets a caller keep an expensive panel alive across tab switches; the panel then
+   * hides itself through the `hidden` attribute Radix sets on inactive content.
+   */
   return <TabsPrimitive.Content ref={ref} className={cn('mt-4', className)} {...props} />;
 });
 

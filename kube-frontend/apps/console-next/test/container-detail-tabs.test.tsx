@@ -133,12 +133,16 @@ afterEach(() => {
 
 describe('容器详情页签', () => {
   it('默认停在资源状态页签，镜像 ID 与生命周期都在这一屏', async () => {
-    const { view } = await mountReady();
+    const { view, calls } = await mountReady();
 
-    // 默认页签是资源状态，其余面板还没渲染（页签只切面板）。
+    // 默认页签是资源状态。其余面板由 Radix 预先挂载但带 `hidden`——这正是
+    // 「切页签不重建面板」的实现方式；数据请求仍由 `activeTab` 条件控制。
     expect(view.container.querySelector('[data-ai-id="container-detail:tab:resources"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-ai-id="container-detail:tab:env"]')).toBeNull();
-    expect(view.container.querySelector('[data-ai-id="container-detail:tab:monitor"]')).toBeNull();
+    expect(view.container.querySelector('[data-ai-id="container-detail:tab:resources"]')!.hasAttribute('hidden')).toBe(false);
+    expect(view.container.querySelector('[data-ai-id="container-detail:tab:env"]')!.hasAttribute('hidden')).toBe(true);
+    expect(view.container.querySelector('[data-ai-id="container-detail:tab:monitor"]')!.hasAttribute('hidden')).toBe(true);
+    // 未打开监控页签时不该有取数请求：查询由 `active` 控制，不靠「面板没渲染」。
+    expect(calls.filter((url) => url.pathname.endsWith('/containers/app'))).toHaveLength(0);
 
     // 镜像 ID 与镜像分开两行，值来自 status.containerStatuses[].imageID。
     expect(view.container.querySelector('[data-ai-id="container-detail:image-id"]')).toHaveTextContent('docker://sha256:9f2c4b1d');
@@ -164,8 +168,9 @@ describe('容器详情页签', () => {
 
     const panel = view.container.querySelector('[data-ai-id="container-detail:tab:env"]');
     expect(panel).not.toBeNull();
-    // 页签只切面板：资源状态面板让位给环境变量面板。
-    expect(view.container.querySelector('[data-ai-id="container-detail:tab:resources"]')).toBeNull();
+    // 页签只切面板：环境变量面板可见，资源状态面板转为 `hidden`。
+    expect(panel!.hasAttribute('hidden')).toBe(false);
+    expect(view.container.querySelector('[data-ai-id="container-detail:tab:resources"]')!.hasAttribute('hidden')).toBe(true);
     expect(panel).toHaveTextContent('容器 app');
 
     await waitFor(() => expect(view.container.querySelector('[data-ai-row="MODE"]')).not.toBeNull());

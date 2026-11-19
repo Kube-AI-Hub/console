@@ -26,6 +26,15 @@ export interface ContainerMonitorPanelProps {
   namespace: string;
   pod: string;
   container: string;
+  /**
+   * Whether this panel's tab is open.
+   *
+   * Radix keeps every tab panel mounted (inactive ones carry `hidden`), so "the
+   * panel is not rendered" no longer gates the request. Without this flag the range
+   * query would fire on page load for a tab the reader may never open; with it, the
+   * first visit starts the request and later visits reuse the window already loaded.
+   */
+  active?: boolean;
 }
 
 const WINDOWS = [
@@ -70,7 +79,7 @@ function formatMemory(bytes: number): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GiB`;
 }
 
-export function ContainerMonitorPanel({ cluster, namespace, pod, container }: ContainerMonitorPanelProps): React.ReactElement {
+export function ContainerMonitorPanel({ cluster, namespace, pod, container, active = true }: ContainerMonitorPanelProps): React.ReactElement {
   const t = useT();
   const [windowKey, setWindowKey] = React.useState<WindowKey>('1h');
   const window = WINDOWS.find((entry) => entry.key === windowKey) ?? WINDOWS[0];
@@ -92,6 +101,7 @@ export function ContainerMonitorPanel({ cluster, namespace, pod, container }: Co
 
   const trends = useQuery({
     queryKey: ['container-monitor', cluster, namespace, pod, container, windowKey, range.start, range.end],
+    enabled: active,
     queryFn: ({ signal }) =>
       rangeMetricsApi(apiClient).container({
         cluster,

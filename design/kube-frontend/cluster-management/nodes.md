@@ -594,3 +594,63 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若 hugepages 在多数节点上真的被使用（值非零），把它提升为总量区块的一项就有意义了。
 
 **验证**：`node-totals-panel.test.tsx` 断言分配表包含 `hugepages-1Gi` / `hugepages-2Mi` 且显示「大页内存 (1Gi)」，同时总量区块不含它们。mlu370 `host` / `njc-0f06-ai02-ds4` 实测分配表 16 行，其中「大页内存 (1Gi)」「大页内存 (2Mi)」四列均为 0.0 GiB；总量区块仍为 8 项。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23 — 指标区块：加速卡优先、图标定位、悬停解释（2026-11-20）
+
+**为什么**：资源总量与资源用量两块都是「一堆数字」。用量区块原来是 CPU、内存、GPU、显存、容器组、磁盘的顺序，且全是「标签 + 百分比」，没有图形标记，也没有悬停说明。三个问题：
+
+1. **GPU 排在第三、第四位**。这是智算管理平台，读者打开节点页十有八九是来看卡用了多少；把 CPU 放最前等于让最重要的信息排在背景信息之后。
+2. **六块纯文字卡片连成一片**。眼睛没有落点，找「显存」要从头读到尾。
+3. **只给百分比**。「43%」不说是相对什么，读者要自己回到别处找分母。
+
+**做法**：
+1. **排序写死在代码里**，GPU 用量 → GPU 显存 → CPU → 内存 → 容器组 → 磁盘。不随接口字段顺序变化——同一节点每次打开位置一致，跨节点比较也一致。
+2. **每块指标一个 `Icon`**：卡数 `gpu`、字节 `memory`/`storage`、核数 `cpu`、计数 `pod`。总量区块同样处理，加速卡的显存/核心子资源分别用 `memory`/`cpu`。
+3. **`StatisticItem.tooltip`**（新增字段）给出「名称：具体值（百分比）」。与 `selectHint` 分开：一个解释测量值，一个解释点击会做什么，可点项优先用 `tooltip`。
+4. **只读卡片也加悬停反馈**（`ai-spotlight` + `hover:bg-ai-surface-2`），但**不加** `cursor-pointer`、不加 `ai-lift`。点了不会发生任何事的卡片不能装作能点。
+5. 总量区块的每个格子改成「图标 + 标签 + 数值」横排，与用量卡片的形状一致，两块读起来是一套系统。
+
+**被否方案**：
+- 让 `StatisticsGroup` 自己决定排序。它不知道哪个指标对哪个页面最重要，排序是页面的产品判断。
+- 用 `emphasis` 把 GPU 数值放大而不调整顺序。放大解决「更醒目」，解决不了「要往下找」。
+- 只读卡片也加 `cursor-pointer` 以「统一交互感」。见上。
+- 给指标区块新写一套 hover 动画。`ai-lift` / `ai-spotlight` / `ai-pressable` 已在 `prefers-reduced-motion` 下关闭，另起一套要重复处理这件事。
+
+**何时重新考虑**：若出现「纯 CPU 节点」占多数、且读者在该页主要关心 CPU，可按节点类型调整顺序；但同一类型内仍须固定。
+
+**验证**：mlu370 `host` / `njc-0f06-ai02-ds4` 实测用量区块顺序为 `gpu → gpuMemory → cpu → memory → pods → disk`，6 个 `svg` 图标；总量区块 8 格、图标统一 22px、两行各 6/2；六条 tooltip 文案形如「GPU 显存用量：0.0 GiB / 182.5 GiB（0%）」。产品设计原则写入 `docs/SDD.md` §2「指标区块：优先、有标记、可解释」与 `docs/constitution.md` 的 UI 原则。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22 — 自建页签全部改用共享 `Tabs`（2026-11-20）
+
+**为什么**：NODES-21 把面板间距放进 `TabsContent` 后，我按 `role="tablist"` 扫全仓，发现 4 个页面绕过了共享控件、自己用 `Button` 拼了一套：
+
+| 页面 | 自建原因（注释里写的） |
+| --- | --- |
+| `ContainerDetailPage` | 「ui 包没有导出 Tabs 原语」 |
+| `WorkloadDetailPage` | 同上 |
+| `RoleDetailPage` | 未写原因 |
+| `ClusterRoleDetailPage` | 未写原因 |
+
+那句注释在写下时就已过期——`Tabs` 早已导出。代价是真实的：这四处的标签栏用 `flex flex-wrap gap-1`（共享控件是 `flex gap-1`）、高亮用 `border-b-2`（共享控件是 `::after` 伪元素下划线）、面板间距各自 `mt-4` 或没有，于是同一产品里出现了两种页签样式。
+
+**做法**：四处全部改为 `<Tabs items={…}><TabsContent …/></Tabs>`，删掉各自的 `Button` 拼装。
+
+**为什么 `Tabs` 的 `aiId` 承载 `data-ai-id`**：`TabItem.aiId` 渲染到触发器上，页面原有的 `container-detail:tab-trigger:<name>` / `workload-detail:tab-trigger:<name>` 句柄因此保持不变，E2E 与单测不需要改选择器。
+
+**面板句柄要跟着搬**：`<div role="tabpanel" data-ai-id="…:tab:<name>">` 换成 `TabsContent` 时，`data-ai-id` 必须显式带上，否则 `querySelector` 找不到面板。第一版漏了，`container-detail-tabs` 的 4 条用例立刻失败——这正是这类机械替换值得有测试的原因。
+
+**Radix 的挂载语义改变了懒加载的实现方式**：自建版本用「不渲染」来省请求；Radix 保留所有面板、非活动的加 `hidden`。所以：
+
+- `ContainerDetailPage` 的 `envQuery` 增加 `enabled: Boolean(podDetail) && activeTab === 'env'`；
+- `ContainerMonitorPanel` 增加 `active` prop，`useQuery` 用它做 `enabled`。
+
+**为什么不用 `forceMount` 保住「首次访问才挂载」**：试过 `{visited ? <TabsContent forceMount> : null}`，结果监控查询发了**两次**——`visited` 翻转时 Radix 挂载、卸载、再挂载，`range.start/end` 由 `Date.now()` 派生，两次挂载得到两个查询键。把 `enabled` 交给查询本身是稳定的做法，也不再需要 `monitorVisited` 这个状态。
+
+**被否方案**：
+- 保留四处自建，只补 `mt-4`。样式分叉会留在产品里，下一次改页签还要改四处。
+- 给 `Tabs` 加 `variant` 让自建样式成为第二种合法外观。两种外观没有语义差别，只是历史遗留。
+- 用 `forceMount` + 条件包裹。见上：重复请求。
+
+**何时重新考虑**：若某个页签需要与共享控件显著不同的外观（例如顶部分段控件），那应是一个新原语，而不是给 `Tabs` 加开关。
+
+**验证**：`container-detail-tabs.test.tsx` 6 条全过（含「未打开监控页签时零请求」「切走再切回只请求一次」）；`tabs-panel-spacing.test.tsx` 覆盖间距与覆盖规则。mlu370 实测：集群角色详情两个页签切换正常、间距 16px；工作负载详情 6 个页签、可见面板 `workload-detail:tab:overview`、切到「事件」显示空态、间距 16px。全仓 `role="tablist"` 只剩注释里的文字。ai-kit 322 passed、console-next 334 passed。

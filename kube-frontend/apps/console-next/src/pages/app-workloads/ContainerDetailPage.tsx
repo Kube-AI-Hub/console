@@ -12,7 +12,7 @@ import {
   type WorkloadDetail,
 } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiSurface, Button, Skeleton, cn } from '@kube-ai-hub/ui';
+import { AiSurface, Button, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import { useT, type LocaleKey } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -130,14 +130,6 @@ export function ContainerDetailPage({ workspace, cluster, namespace, pod, contai
 
   const state = query.isPending ? 'loading' : query.isError ? 'error' : 'ready';
   const [activeTab, setActiveTab] = React.useState<ContainerTab>('resources');
-  /*
-   * The monitor panel is mounted on first visit and then kept mounted (hidden while
-   * another tab is active). Its range is resolved from `Date.now()` when the window is
-   * chosen, so unmounting it and mounting it again would produce a different query key
-   * and a second request for the same chart — and would also forget which window the
-   * reader picked. Hidden panels are the ordinary ARIA tabs pattern.
-   */
-  const [monitorVisited, setMonitorVisited] = React.useState(false);
   const [logsOpen, setLogsOpen] = React.useState(false);
 
   const view = query.data ? containerView(query.data, container) : undefined;
@@ -162,7 +154,13 @@ export function ContainerDetailPage({ workspace, cluster, namespace, pod, contai
         signal,
       });
     },
-    enabled: Boolean(podDetail),
+    /*
+     * Only while the 环境变量 tab is open. Radix keeps every panel mounted (inactive
+     * ones carry `hidden`), so "the panel is not rendered" no longer gates the
+     * request — the tab has to say so itself, or opening this page would resolve
+     * every container's environment before the reader asks for it.
+     */
+    enabled: Boolean(podDetail) && activeTab === 'env',
   });
 
   /*
@@ -199,46 +197,21 @@ export function ContainerDetailPage({ workspace, cluster, namespace, pod, contai
       {view ? (
         <React.Fragment>
           {/*
-            * The tab bar. The ui package exports no Tabs primitive, so the triggers are
-            * Buttons carrying the ARIA tab roles — a bare `button` element is forbidden on
-            * this page, and this way the appearance stays the design system's.
+            * The shared `Tabs` primitive. This page used to build its own tablist out
+            * of `Button`s, which is how its strip styles and panel spacing drifted
+            * from every other tabbed page.
             */}
-          <div role="tablist" aria-label={view.name || container} className="flex flex-wrap gap-1 border-b border-ai-line">
-            {CONTAINER_TABS.map((tab) => {
-              const selected = tab === activeTab;
-              return (
-                <Button
-                  key={tab}
-                  role="tab"
-                  size="sm"
-                  variant="ghost"
-                  id={`container-detail-tab-${tab}`}
-                  aria-selected={selected}
-                  aria-controls={`container-detail-panel-${tab}`}
-                  data-ai-id={`container-detail:tab-trigger:${tab}`}
-                  className={cn(
-                    'rounded-none border-b-2 px-3',
-                    selected ? 'border-ai-accent text-ai-accent' : 'border-transparent text-ai-fg-muted',
-                  )}
-                  onClick={() => {
-                    setActiveTab(tab);
-                    if (tab === 'monitor') setMonitorVisited(true);
-                  }}
-                >
-                  {t(TAB_LABEL_KEYS[tab])}
-                </Button>
-              );
-            })}
-          </div>
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) => setActiveTab(next as ContainerTab)}
+            items={CONTAINER_TABS.map((tab) => ({
+              value: tab,
+              label: t(TAB_LABEL_KEYS[tab]),
+              aiId: `container-detail:tab-trigger:${tab}`,
+            }))}
+          >
 
-          {activeTab === 'resources' ? (
-            <div
-              role="tabpanel"
-              id="container-detail-panel-resources"
-              aria-labelledby="container-detail-tab-resources"
-              data-ai-id="container-detail:tab:resources"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="resources" data-ai-id="container-detail:tab:resources" className="flex flex-col gap-4">
               <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="container-detail:basic">
                 <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('platform.user.detail.basic')}</h2>
                 <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -355,37 +328,23 @@ export function ContainerDetailPage({ workspace, cluster, namespace, pod, contai
                     })}
                   </ul>
                 </section>
-              ) : null}
-            </div>
-          ) : null}
+              ) : null}</TabsContent>
 
           {/*
-            * 监控: mounted only once the tab is opened, so a reader who never looks at the
-            * charts costs no range query; kept mounted afterwards so returning to the tab
-            * neither re-requests the same window nor resets the chosen one.
+            * 监控: a plain panel. Radix keeps every panel mounted and hides the inactive
+            * ones, so switching away and back reuses the loaded window without any
+            * `forceMount` gymnastics; the range query itself is gated on the tab being
+            * open (see `ContainerMonitorPanel`), so a reader who never looks at the
+            * charts costs no request.
             */}
-          {monitorVisited ? (
-            <div
-              role="tabpanel"
-              id="container-detail-panel-monitor"
-              aria-labelledby="container-detail-tab-monitor"
-              data-ai-id="container-detail:tab:monitor"
-              hidden={activeTab !== 'monitor'}
-            >
-              <div className="flex flex-col gap-4">
-                <ContainerMonitorPanel cluster={cluster} namespace={namespace} pod={pod} container={container} />
-              </div>
+          <TabsContent value="monitor" data-ai-id="container-detail:tab:monitor">
+            <div className="flex flex-col gap-4">
+              <ContainerMonitorPanel cluster={cluster} namespace={namespace} pod={pod} container={container}
+                active={activeTab === 'monitor'} />
             </div>
-          ) : null}
+          </TabsContent>
 
-          {activeTab === 'env' ? (
-            <div
-              role="tabpanel"
-              id="container-detail-panel-env"
-              aria-labelledby="container-detail-tab-env"
-              data-ai-id="container-detail:tab:env"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="env" data-ai-id="container-detail:tab:env" className="flex flex-col gap-4">
               <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="container-detail:env">
                 <h2 className="mb-1 text-sm font-medium text-ai-fg">{t('workloads.pod.envTitle')}</h2>
                 <p className="mb-3 text-xs text-ai-fg-muted">{t('workloads.pod.envHint')}</p>
@@ -417,18 +376,9 @@ export function ContainerDetailPage({ workspace, cluster, namespace, pod, contai
                     </ul>
                   </div>
                 ) : null}
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
 
-          {activeTab === 'logs' ? (
-            <div
-              role="tabpanel"
-              id="container-detail-panel-logs"
-              aria-labelledby="container-detail-tab-logs"
-              data-ai-id="container-detail:tab:logs"
-              className="flex flex-col gap-4"
-            >
+          <TabsContent value="logs" data-ai-id="container-detail:tab:logs" className="flex flex-col gap-4">
               {/*
                 * The block is the old one (one button that opens the log console); only the
                 * heading is new, because a whole tab of one button needs to say what it is.
@@ -440,9 +390,8 @@ export function ContainerDetailPage({ workspace, cluster, namespace, pod, contai
                   {t('console.logs.open')}
                 </Button>
                 {logsOpen ? <ContainerLogsDialog target={{ cluster, namespace, pod, container }} onClose={() => setLogsOpen(false)} /> : null}
-              </section>
-            </div>
-          ) : null}
+              </section></TabsContent>
+          </Tabs>
 
           {/*
             * The terminal stays outside the tabs: it is a session the reader opened, and

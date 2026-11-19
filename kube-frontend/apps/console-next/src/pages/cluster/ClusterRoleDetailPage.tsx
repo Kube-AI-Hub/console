@@ -2,8 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { clusterRolesForClusterApi } from '@kube-ai-hub/api-client';
-import { AiSurface, Badge, Button, Skeleton, cn } from '@kube-ai-hub/ui';
-import { actionProps } from '@kube-ai-hub/ai-surface';
+import { AiSurface, Badge, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -71,36 +70,27 @@ export function ClusterRoleDetailPage({ cluster, name }: ClusterRoleDetailPagePr
         </dl>
       </div>
 
-      <div className="mt-5 flex gap-1 border-b border-ai-line" role="tablist">
-        <Button
-          size="sm"
-          variant="ghost"
-          role="tab"
-          aria-selected={tab === 'rules'}
-          className={cn('rounded-none border-b-2', tab === 'rules' ? 'border-ai-accent text-ai-accent' : 'border-transparent')}
-          {...actionProps('cluster-role-detail:tab:rules')}
-          onClick={() => setTab('rules')}
-        >
-          {t('cluster.roles.tab.rules')} ({role.data?.ruleCount ?? 0})
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          role="tab"
-          aria-selected={tab === 'users'}
-          className={cn('rounded-none border-b-2', tab === 'users' ? 'border-ai-accent text-ai-accent' : 'border-transparent')}
-          {...actionProps('cluster-role-detail:tab:users')}
-          onClick={() => setTab('users')}
-        >
-          {t('cluster.roles.tab.users')} ({users.data?.length ?? 0})
-        </Button>
-      </div>
-
-      {state === 'loading' ? <Skeleton className="mt-4 h-24 w-full" /> : null}
-
-      {state === 'ready' && tab === 'rules' ? (
-        role.data && role.data.rules.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
+      {/*
+        * The shared `Tabs` primitive, not a hand-built tablist.
+        *
+        * This page used to render its own `role="tablist"` out of `Button`s, which
+        * meant its strip, its panel gap and its focus behaviour were maintained
+        * separately from every other tabbed page. The primitive owns all three.
+        */}
+      <Tabs
+        className="mt-5"
+        value={tab}
+        onValueChange={(next) => setTab(next as 'rules' | 'users')}
+        items={[
+          { value: 'rules', label: `${t('cluster.roles.tab.rules')} (${role.data?.ruleCount ?? 0})`,
+            aiId: 'cluster-role-detail:tab:rules' },
+          { value: 'users', label: `${t('cluster.roles.tab.users')} (${users.data?.length ?? 0})`,
+            aiId: 'cluster-role-detail:tab:users' },
+        ]}
+      >
+        <TabsContent value="rules" className="overflow-x-auto">
+          {state === 'loading' ? <Skeleton className="h-24 w-full" /> : null}
+          {state === 'ready' && role.data && role.data.rules.length > 0 ? (
             <table className="w-full min-w-[640px] border-collapse text-xs" data-ai-id="cluster-role-detail:rules">
               <thead>
                 <tr className="border-b border-ai-line text-left text-ai-fg-muted">
@@ -121,23 +111,19 @@ export function ClusterRoleDetailPage({ cluster, name }: ClusterRoleDetailPagePr
                 ))}
               </tbody>
             </table>
-          </div>
-        ) : (
-          <p className="mt-6 text-xs text-ai-fg-muted" data-ai-id="cluster-role-detail:rules-empty">
-            {t('cluster.roles.rulesEmpty')}
-          </p>
-        )
-      ) : null}
-
-      {state === 'ready' && tab === 'users' ? (
-        users.isPending ? <Skeleton className="mt-4 h-24 w-full" /> : null
-      ) : null}
-      {state === 'ready' && tab === 'users' && users.isError ? (
-        <ResourceErrorPanel error={users.error} onRetry={() => void users.refetch()} retryAiId="cluster-role-detail:users-retry" />
-      ) : null}
-      {state === 'ready' && tab === 'users' && users.data ? (
-        users.data.length > 0 ? (
-          <div className="mt-4 overflow-x-auto">
+          ) : null}
+          {state === 'ready' && (!role.data || role.data.rules.length === 0) ? (
+            <p className="text-xs text-ai-fg-muted" data-ai-id="cluster-role-detail:rules-empty">
+              {t('cluster.roles.rulesEmpty')}
+            </p>
+          ) : null}
+        </TabsContent>
+        <TabsContent value="users" className="overflow-x-auto">
+          {users.isPending ? <Skeleton className="h-24 w-full" /> : null}
+          {users.isError ? (
+            <ResourceErrorPanel error={users.error} onRetry={() => void users.refetch()} retryAiId="cluster-role-detail:users-retry" />
+          ) : null}
+          {users.data && users.data.length > 0 ? (
             <table className="w-full min-w-[560px] border-collapse text-xs" data-ai-id="cluster-role-detail:users">
               <thead>
                 <tr className="border-b border-ai-line text-left text-ai-fg-muted">
@@ -156,13 +142,14 @@ export function ClusterRoleDetailPage({ cluster, name }: ClusterRoleDetailPagePr
                 ))}
               </tbody>
             </table>
-          </div>
-        ) : (
-          <p className="mt-6 text-xs text-ai-fg-muted" data-ai-id="cluster-role-detail:users-empty">
-            {t('cluster.roles.usersEmpty')}
-          </p>
-        )
-      ) : null}
+          ) : null}
+          {users.data && users.data.length === 0 ? (
+            <p className="text-xs text-ai-fg-muted" data-ai-id="cluster-role-detail:users-empty">
+              {t('cluster.roles.usersEmpty')}
+            </p>
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </AiSurface>
   );
 }

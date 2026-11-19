@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { rolesApi, type RoleDetail, type RoleRule } from '@kube-ai-hub/api-client';
-import { AiSurface, Button, Skeleton, cn } from '@kube-ai-hub/ui';
+import { AiSurface, Button, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -150,40 +150,30 @@ export function RoleDetailPage({ workspace, cluster, namespace, name }: RoleDeta
             </dl>
           </section>
 
-          <div role="tablist" aria-label={t('settings.roles.title')} className="flex flex-wrap gap-1 border-b border-ai-line">
-            {(['rules', 'users'] as const).map((tab) => {
-              const selected = tab === activeTab;
-              return (
-                <Button
-                  key={tab}
-                  role="tab"
-                  size="sm"
-                  variant="ghost"
-                  aria-selected={selected}
-                  data-ai-id={`project-role-detail:tab:${tab}`}
-                  className={cn(
-                    'rounded-none border-b-2 px-3',
-                    selected ? 'border-ai-accent text-ai-accent' : 'border-transparent text-ai-fg-muted',
-                  )}
-                  onClick={() => setActiveTab(tab)}
-                >
-                  {t(TAB_LABEL_KEYS[tab])}
-                  <span className="ml-1 tabular-nums text-[11px] text-ai-fg-faint">
-                    {tab === 'rules' ? (role.rules ?? []).length : subjects.length}
-                  </span>
-                </Button>
-              );
-            })}
-          </div>
-
-          {activeTab === 'rules' ? <RulesTable rules={role.rules ?? []} /> : (
-            <UsersTable
-              subjects={subjects}
-              pending={bindingsQuery.isPending}
-              failed={bindingsQuery.isError}
-              onRetry={() => void bindingsQuery.refetch()}
-            />
-          )}
+          {/* The shared `Tabs` primitive: one strip, one panel gap, one focus
+              behaviour for every tabbed page. This page used to build its own. */}
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) => setActiveTab(next as 'rules' | 'users')}
+            items={(['rules', 'users'] as const).map((tab) => ({
+              value: tab,
+              label: t(TAB_LABEL_KEYS[tab]),
+              count: tab === 'rules' ? (role.rules ?? []).length : subjects.length,
+              aiId: `project-role-detail:tab:${tab}`,
+            }))}
+          >
+            <TabsContent value="rules">
+              <RulesTable rules={role.rules ?? []} />
+            </TabsContent>
+            <TabsContent value="users">
+              <UsersTable
+                subjects={subjects}
+                pending={bindingsQuery.isPending}
+                failed={bindingsQuery.isError}
+                onRetry={() => void bindingsQuery.refetch()}
+              />
+            </TabsContent>
+          </Tabs>
         </React.Fragment>
       ) : null}
     </AiSurface>
