@@ -81,10 +81,34 @@ export interface StatisticsGroupProps extends React.HTMLAttributes<HTMLDListElem
 export function StatisticsGroup({ items, unknownLabel, className, ...attributes }: StatisticsGroupProps): React.ReactElement {
   const runs = groupRuns(items);
   return <DefinitionListProvider value>
-    <dl className={cn('flex flex-wrap gap-x-8 gap-y-3 rounded-ai-lg border border-ai-line bg-ai-surface-1 px-4 py-3', className)} {...attributes}>
+    <dl className={cn(
+      'flex flex-wrap gap-x-8 gap-y-3 rounded-ai-lg border border-ai-line bg-ai-surface-1 px-4 py-3',
+      /*
+       * `[&>div]:w-auto`: the band decides its members' width, not the tile.
+       *
+       * Every tile wraps itself in `h-full w-full` so it fills a grid cell on the
+       * overview. Here the band is a wrapping flex row, where `width: 100%` is not a
+       * fill instruction but a demand for a whole line: three counts stacked 822px
+       * wide, and the vendor group shoved onto a row of its own — a 432px-tall band
+       * that should have been 154px.
+       *
+       * Overriding it at the container keeps `MetricCard` unaware of where it is
+       * mounted: a tile that filled a grid cell still fills a grid cell, and one
+       * placed in a row sizes to its own content.
+       */
+      '[&>div]:w-auto',
+      className)} {...attributes}>
       {runs.map((run, index) => run.group === undefined
         ? run.items.map((item) => <StatisticTile key={item.key} item={item} unknownLabel={unknownLabel} />)
         : <div key={run.group} className={cn('flex flex-wrap items-center gap-x-8 gap-y-3',
+          /*
+           * The same width override as the `<dl>`, for the tiles inside this run.
+           *
+           * A grouped run is a flex row of its own, so its members need the rule too
+           * — without it each vendor tile claimed the full 370px of the run and the
+           * three stacked vertically inside a 403px column.
+           */
+          '[&>div]:w-auto',
           // A rule between runs, never before the first one.
           index > 0 && 'border-l border-ai-line pl-8')}
           data-stat-group={run.group}

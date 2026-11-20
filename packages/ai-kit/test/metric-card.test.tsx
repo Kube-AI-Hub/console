@@ -84,6 +84,32 @@ describe('MetricCard', () => {
     expect(tile.className).toContain('border-ai-accent');
   });
 
+  it('sizes band members to their content, not to a full row', () => {
+    /*
+     * `MetricCard` wraps itself in `h-full w-full` so it fills a grid cell on the
+     * overview. Inside `StatisticsGroup` that same declaration means "claim a whole
+     * line", because the band is a wrapping flex row rather than a grid.
+     *
+     * Measured before the fix: three counts stacked 822px wide and the vendor run
+     * pushed onto a row of its own — a 432px band that should have been 154px. The
+     * override belongs on the container, so a tile still fills a grid cell elsewhere.
+     *
+     * jsdom has no layout engine, so this pins the class contract; the browser check
+     * covers the pixels.
+     */
+    const { container } = render(
+      <StatisticsGroup unknownLabel="-" items={[
+        { key: 'total', label: '集群节点', value: 3 },
+        { key: 'nvidia', label: '英伟达', value: 1, group: 'vendors' },
+      ]} />,
+    );
+    const dl = container.querySelector('dl')!;
+    expect(dl.className).toContain('[&>div]:w-auto');
+    // The grouped run is a flex row of its own, so it needs the rule too.
+    const run = container.querySelector('[data-stat-group="vendors"]')!;
+    expect(run.className).toContain('[&>div]:w-auto');
+  });
+
   it('keeps a clickable tile inside a group as phrasing content', () => {
     // A <button> may only hold phrasing content, so a control uses spans even in a
     // dl and carries an aria-label instead — a <dt> inside a button is invalid HTML.

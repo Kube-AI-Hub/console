@@ -871,3 +871,15 @@ sagesuite-demo -> control-plane, storage, worker
 **为什么不复用 `Tabs`**：`Tabs` 输出的是 `role="tab"` + `aria-controls` + 面板 `role="tabpanel"` 的完整语义，而这六张卡同时还承载图标、环图和三组数字，放进 tablist 会让读屏把每个数字念成 tab 名。现在用 `aria-pressed`（切换按钮语义）表达选中，`aria-label` 只念资源名，不念会随轮询变化的数值。
 
 **验证**：5178 实测六卡 `358×109` 等大、选中卡 `aria-pressed="true"` 且底色 `accent/25`、hover 时 `accent/30`；点 CPU 后仅它 `pressed`、图表标题变为「CPU · 使用率趋势」。ai-kit 365 passed，console-next 339 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-34 — 指标带的宽度由容器决定（2026-11-20）
+
+**为什么**：`MetricCard` 的包裹层带 `h-full w-full`，为的是在概览页的网格里撑满单元格。`StatisticsGroup` 的 `<dl>` 是 `flex flex-wrap` 而不是网格，同一个 `w-full` 在这里不是「填充」而是「独占一整行」——三个计数各占 822px 纵向堆叠，厂商分组被挤到自己一行，154px 的带子撑成 432px。
+
+**做法**：修在容器上，`StatisticsGroup` 给 `<dl>` 和每个分组 `div` 加 `[&>div]:w-auto`。`MetricCard` 保持原样：它在网格里该撑满就撑满，被放进行里时由行决定宽度。
+
+**被否方案**：在 `MetricCard` 里读 `InDefinitionList` context 来切换 `w-full`。那是让组件感知自己被挂载在哪里——同一个 tile 在 `<dl>` 外仍然会错，而且把布局环境的知识塞进了展示组件。
+
+**注意**：分组 `div` 也是 `<dl>` 的直属子元素，会被 `[&>div]:w-auto` 命中。这里正好需要（它本来就该按内容宽度），但若将来给分组加 `w-full`，会与本规则冲突。
+
+**验证**：5174 实测 `<dl>` 高 154px、三个计数同一行（`y=165`，118/142/128px）、厂商三项同一行（`y=235`，94/106/106px）；概览页仍 `266×110` 等大平铺。ai-kit 366 passed，console-next 339 passed。
