@@ -179,7 +179,13 @@ export function MetricCard({
   const text = (
     <div className="min-w-0 flex-1">
       <div className={status === undefined ? undefined : 'flex items-center justify-between gap-2'}>
-        <Label className={cn('block min-w-0 truncate text-xs text-ai-fg-muted', variant === 'figure' && 'text-[11px]')}>{label}</Label>
+        {/*
+          * The selected tile's name lifts to full-strength ink. A tab's active label is
+          * the one a reader is meant to be reading; leaving it at `fg-muted` made the
+          * chosen card's heading look disabled next to the border that says it is on.
+          */}
+        <Label className={cn('block min-w-0 truncate text-xs text-ai-fg-muted',
+          variant === 'figure' && 'text-[11px]', selected && 'text-ai-fg')}>{label}</Label>
         {status}
       </div>
       <Value
@@ -190,7 +196,11 @@ export function MetricCard({
          * reader's eye landed on the name instead of the number.
          */
         className={cn('block tabular-nums', variant === 'figure' ? 'mt-1 text-xl' : 'mt-1 text-lg',
-          emphasis ? 'text-2xl font-semibold' : 'font-semibold', VALUE_TONE[tone])}
+          emphasis ? 'text-2xl font-semibold' : 'font-semibold',
+          // The selected tile's number takes the accent: it is the figure the chart
+          // below is drawing, and the tint alone did not separate it from its
+          // neighbours' values.
+          selected && tone === 'neutral' ? 'text-ai-accent' : VALUE_TONE[tone])}
         {...(statKey ? { 'data-stat-key': statKey, 'data-ai-state': state } : {})}
         {...(valueField ? { 'data-ai-field': valueField } : {})}>
         {rendered}
@@ -254,12 +264,21 @@ export function MetricCard({
     interactive && !selected && 'border-ai-line bg-ai-surface-2',
     interactive && (selected
       /*
-       * Two cues: the accent border and a tinted background. A left inset bar was
-       * tried as a third and dropped — `ai-lift` already owns `box-shadow`, so the
-       * bar never painted. The border plus the tint is enough to answer "which one is
-       * driving the chart below" from across the page.
+       * A tab that is also a card.
+       *
+       * These tiles choose what the chart below plots, so the selected one has to be
+       * unmistakable from across the page — the old `bg-ai-accent/10` over `surface-2`
+       * moved the fill by three RGB points (61,73,139 → 58,65,132) and read as no
+       * change at all. Three cues now: the accent border, a much denser tint, and an
+       * inset top highlight that makes the tile look pressed into the panel.
+       *
+       * `hover:bg-ai-accent/20` is not decoration: `HOVER_CLASS` carries an
+       * unconditional `hover:bg-ai-surface-2`, whose specificity (0,2,0) beats a plain
+       * `bg-ai-accent/10` (0,1,0). Hovering the selected tile therefore repainted it
+       * with the *unselected* fill — the one moment a reader is most likely to be
+       * looking at it.
        */
-      ? 'border-ai-accent bg-ai-accent/10'
+      ? 'border-ai-accent bg-ai-accent/25 shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-ai-accent/30'
       : 'border-transparent'),
     interactive && 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring',
     className,

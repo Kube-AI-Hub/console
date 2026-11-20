@@ -61,6 +61,29 @@ describe('MetricCard', () => {
     expect(grouped.querySelector('dd')).not.toBeNull();
   });
 
+  it('keeps the selected tile selected while it is hovered', () => {
+    /*
+     * The selected tile is a tab: it says which series the chart below is drawing.
+     *
+     * `HOVER_CLASS` carries an unconditional `hover:bg-ai-surface-2`, and in the
+     * compiled sheet that rule outranks the plain `bg-ai-accent/*` the selected state
+     * used to set. Hovering the selected tile therefore repainted it with the
+     * *unselected* fill — the card went grey at the exact moment a reader pointed at
+     * it. The selected branch has to carry its own hover colour to win.
+     *
+     * jsdom applies no Tailwind, so this asserts the class contract rather than a
+     * computed colour; the browser check covers the pixels.
+     */
+    const { container } = render(<MetricCard label="GPU 显存用量" value="43%" onSelect={() => {}} selected />);
+    const tile = container.querySelector('button')!;
+    expect(tile.className).toContain('bg-ai-accent/25');
+    // A hover rule of its own, so the shared `hover:bg-ai-surface-2` cannot win.
+    expect(tile.className).toContain('hover:bg-ai-accent/30');
+    expect(tile.className).not.toContain('hover:bg-ai-surface-2');
+    // And the name/value lift to full-strength ink, so the chosen tab reads as chosen.
+    expect(tile.className).toContain('border-ai-accent');
+  });
+
   it('keeps a clickable tile inside a group as phrasing content', () => {
     // A <button> may only hold phrasing content, so a control uses spans even in a
     // dl and carries an aria-label instead — a <dt> inside a button is invalid HTML.

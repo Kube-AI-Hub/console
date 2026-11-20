@@ -859,3 +859,15 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若某个资源有四项以上事实，单行列宽会不够；届时改为两行或缩短标签，而不是继续挤。
 
 **验证**：mlu370 / dev 实测 GPU 卡三项 `y` 坐标一致（同一行），列宽各 49px 且无截断；ai-kit 332 passed，console-next 339 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-33 — 指标卡兼作 Tab 时的选中态（2026-11-20）
+
+**为什么**：概览页的六张资源卡选择下方趋势图绘制哪条曲线，本质是 Tab。原选中态只有 `bg-ai-accent/10`，叠在 `surface-2` 上只让底色移动了 3 个 RGB 点（`61,73,139 → 58,65,132`），读者看不出哪张卡被选中。
+
+**做法**：三处线索同时给——`border-ai-accent` 边框、`bg-ai-accent/25` 底色、`shadow-[inset_0_1px_0_...]` 顶部内高光；选中卡的名称从 `fg-muted` 提到 `fg`，数值（中性 tone 时）转为 `text-ai-accent`。
+
+**一个必须记住的坑**：`HOVER_CLASS` 里的 `hover:bg-ai-surface-2` 特异性是 `(0,2,0)`，高于普通 `bg-ai-accent/10` 的 `(0,1,0)`。hover 选中的卡时，底色会被改回**未选中**的填充——读者正盯着它的时候，它变成了灰色。所以选中分支必须自带 `hover:bg-ai-accent/30` 才能压过。用 `CSS.forcePseudoState` 强制 hover 实测：`accent/30`，不再回退。
+
+**为什么不复用 `Tabs`**：`Tabs` 输出的是 `role="tab"` + `aria-controls` + 面板 `role="tabpanel"` 的完整语义，而这六张卡同时还承载图标、环图和三组数字，放进 tablist 会让读屏把每个数字念成 tab 名。现在用 `aria-pressed`（切换按钮语义）表达选中，`aria-label` 只念资源名，不念会随轮询变化的数值。
+
+**验证**：5178 实测六卡 `358×109` 等大、选中卡 `aria-pressed="true"` 且底色 `accent/25`、hover 时 `accent/30`；点 CPU 后仅它 `pressed`、图表标题变为「CPU · 使用率趋势」。ai-kit 365 passed，console-next 339 passed。
