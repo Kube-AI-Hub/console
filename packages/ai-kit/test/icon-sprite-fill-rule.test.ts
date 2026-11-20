@@ -178,6 +178,107 @@ describe('sprite carved icons', () => {
   });
 });
 
+describe('sprite path data integrity', () => {
+  it('no symbol contains a coordinate that failed to parse', () => {
+    // A re-winding pass once read arc flags with a number tokenizer: in
+    // `a2 2 0 01-2 2` the `01` is two flags, and reading it as the number 1
+    // shifted every later argument, so `d` came out as `MNaN 30LNaN 33...`.
+    // The glyph then rendered as a solid blob, and nothing caught it because
+    // the file was still valid TypeScript.
+    const broken = allSymbols()
+      .filter(({ body }) => /\bNaN\b|\bundefined\b|\bInfinity\b/.test(body))
+      .map(({ name }) => name);
+    expect(broken, 'symbols whose path data did not survive a rewrite').toEqual([]);
+  });
+
+  it('every path is a sequence of well-formed commands and numbers', () => {
+    // Guards the same class of bug from the other direction: whatever produced
+    // the `d`, it has to parse as SVG path data. Command letters must be known
+    // and every command must be followed by the right number of arguments.
+    //
+    // The scanner walks characters instead of splitting on numbers, because SVG
+    // packs arc flags together: `a2 2 0 01-2 2` is large-arc 0, sweep 1, then
+    // `-2 2`. A number-first tokenizer reads `01` as one number, which is the
+    // exact mistake that produced the broken sprite.
+    const argumentCount: Record<string, number> = {
+      M: 2,
+      L: 2,
+      H: 1,
+      V: 1,
+      C: 6,
+      S: 4,
+      Q: 4,
+      T: 2,
+      A: 7,
+      Z: 0,
+    };
+    const offenders: string[] = [];
+
+    for (const { name, body } of allSymbols()) {
+      for (const tag of body.matchAll(/<path\b[^>]*>/g)) {
+        const d = tag[0].match(/\sd="([^"]+)"/)?.[1];
+        if (!d) continue;
+        const problem = validatePathData(d, argumentCount);
+        if (problem) offenders.push(`${name}: ${problem}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Walk SVG path data the way a renderer does and report the first structural
+ * problem, or `null` when the path is well formed.
+ */
+function validatePathData(d: string, argumentCount: Record<string, number>): string | null {
+  let pos = 0;
+  let command = '';
+  const skip = () => {
+    while (pos < d.length && /[\s,]/.test(d[pos])) pos += 1;
+  };
+
+  const number = () => {
+    skip();
+    const match = /^[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/.exec(d.slice(pos));
+    if (!match) return `expected a number at offset ${pos}`;
+    pos += match[0].length;
+    return null;
+  };
+
+  const flag = () => {
+    skip();
+    if (d[pos] === '0' || d[pos] === '1') {
+      pos += 1;
+      return null;
+    }
+    return `expected an arc flag at offset ${pos}`;
+  };
+
+  while (pos < d.length) {
+    skip();
+    if (pos >= d.length) break;
+    if (/[a-zA-Z]/.test(d[pos])) command = d[pos++];
+    if (!command) return 'path data does not start with a command';
+
+    const upper = command.toUpperCase();
+    if (!(upper in argumentCount)) return `unknown command ${command}`;
+    if (upper === 'Z') {
+      command = '';
+      continue;
+    }
+
+    // One group of arguments. Extra groups after `M` are implicit `L`s.
+    for (let i = 0; i < argumentCount[upper]; i += 1) {
+      const isArc = upper === 'A';
+      const isFlag = isArc && (i === 3 || i === 4);
+      const problem = isFlag ? flag() : number();
+      if (problem) return `${command} ${problem}`;
+    }
+    if (upper === 'M') command = command === 'M' ? 'L' : 'l';
+  }
+  return null;
+}
+
 type Point = [number, number];
 
 /**
