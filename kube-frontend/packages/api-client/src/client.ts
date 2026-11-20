@@ -26,6 +26,16 @@ export interface RequestOptions {
    */
   contentType?: string;
   /**
+   * Send this request without the stored bearer token.
+   *
+   * `login` is the one caller that must set it. The client attaches the token to
+   * every request, and ks-apiserver validates a presented token *before* it reads
+   * the body — so a stale token from another cluster turned a sign-in attempt into
+   * `401 Unauthorized: signature is invalid` and the password was never checked.
+   * The reader saw a signature complaint on a form they had filled in correctly.
+   */
+  anonymous?: boolean;
+  /**
    * Extra request headers, merged after the defaults.
    *
    * ks-apiserver's `x-check-exist` is the reason this exists: the console's own
@@ -106,7 +116,7 @@ export function createClient(options: ClientOptions = {}): ApiClient {
 
     const url = resolveUrl(path, init.query);
 
-    const headers: Record<string, string> = { Accept: init.responseType === 'text' ? '*/*' : 'application/json', ...authHeaders() };
+    const headers: Record<string, string> = { Accept: init.responseType === 'text' ? '*/*' : 'application/json', ...(init.anonymous ? {} : authHeaders()) };
     if (init.body !== undefined) headers['Content-Type'] = init.contentType ?? 'application/json';
     /*
      * Caller headers come last, except the two the client owns.

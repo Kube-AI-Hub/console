@@ -24,7 +24,7 @@ import { safeReturnPath } from '@/routes/kube-frontend.login';
  */
 export function LoginPage(): React.ReactElement {
   const t = useT();
-  const { signIn } = useAuth();
+  const { signIn, clear } = useAuth();
   const [username, setUsername] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
@@ -53,6 +53,13 @@ export function LoginPage(): React.ReactElement {
       navigateAfterLogin();
     } catch (cause) {
       setError(phraseLoginError(cause, t));
+      /*
+       * A rejected sign-in means whatever token was stored is not usable here, so
+       * it is dropped. Without this the stale value survives the failed attempt and
+       * the next one carries it again — the reader retries a correct password and
+       * keeps hitting the same rejection, with no way to clear it from the form.
+       */
+      clear();
       // Cleared on a credential failure: retyping is the next attempt, and
       // leaving a wrong value in place invites re-submitting it.
       setPassword('');

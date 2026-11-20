@@ -105,7 +105,16 @@ export function sessionApi(client: Client): SessionApi {
   return {
     async login(input) {
       try {
-        return await client.request<Session>(LOGIN_PATH, { method: 'POST', body: input });
+        /*
+         * `anonymous`: sign-in must not carry a token.
+         *
+         * A leftover token from another cluster makes ks-apiserver reject the
+         * request with `401 Unauthorized: signature is invalid` before it ever
+         * looks at the credentials — so a correct password reported a signature
+         * error. The form is asking to *establish* a session; presenting the old
+         * one is exactly wrong.
+         */
+        return await client.request<Session>(LOGIN_PATH, { method: 'POST', body: input, anonymous: true });
       } catch (cause) {
         throw asLoginError(cause);
       }

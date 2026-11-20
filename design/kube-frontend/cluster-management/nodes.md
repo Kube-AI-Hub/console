@@ -883,3 +883,13 @@ sagesuite-demo -> control-plane, storage, worker
 **注意**：分组 `div` 也是 `<dl>` 的直属子元素，会被 `[&>div]:w-auto` 命中。这里正好需要（它本来就该按内容宽度），但若将来给分组加 `w-full`，会与本规则冲突。
 
 **验证**：5174 实测 `<dl>` 高 154px、三个计数同一行（`y=165`，118/142/128px）、厂商三项同一行（`y=235`，94/106/106px）；概览页仍 `266×110` 等大平铺。ai-kit 366 passed，console-next 339 passed。
+
+### GOT-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-03 — 登录请求不能带 token（2026-11-20）
+
+**现象**：登录页提示 `Unauthorized: signature is invalid`，密码正确也一样。
+
+**原因**：`api-client` 的 `request()` 给**每个**请求都附加 `Authorization`，登录也在内。ks-apiserver 先校验 token、再读请求体，于是一个别的集群签发的残留 token 让登录直接 401，密码根本没被检查。跨集群才会触发——同一个集群的 token 验签通过，所以本地 `ka.watering.ai` 复现不出来；用 A100 的 token 打 B200 的登录接口，稳定复现 401。
+
+**做法**：`RequestOptions.anonymous`，登录传 `true`。另在登录失败时 `clear()` 本地 token，否则失效值会一直留着，读者反复重试同一个密码。
+
+**为什么不让调用方传 `headers: { Authorization: '' }`**：`request()` 显式丢弃调用方的 `authorization`/`accept`（防止页面冒充别的会话），这条路是堵死的，只能加一个由 client 自己遵守的开关。
