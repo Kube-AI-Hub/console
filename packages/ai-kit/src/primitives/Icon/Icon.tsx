@@ -48,6 +48,31 @@ function ensureSprite(): Promise<void> {
   return spritePromise;
 }
 
+/**
+ * Swap in a freshly edited sprite during development.
+ *
+ * `ensureSprite` injects once per document and the id check then short-circuits
+ * every later call, so a hot update to `sprite.ts` leaves the *old* symbols in
+ * place: the gallery keeps drawing the previous artwork and an icon fix looks
+ * like it did not apply. Vite reports the edited module here, and replacing the
+ * injected sprite with the new markup makes the change visible without a reload.
+ */
+if (import.meta.hot) {
+  import.meta.hot.accept('./sprite', (module) => {
+    if (!module) return;
+    document.getElementById(SPRITE_ID)?.remove();
+    spritePromise = null;
+    const container = document.createElement('div');
+    container.innerHTML = module.SVG_SPRITE;
+    const svg = container.querySelector('svg');
+    if (!svg) return;
+    svg.id = SPRITE_ID;
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    document.body.insertBefore(svg, document.body.firstChild);
+  });
+}
+
 export interface IconProps extends Omit<React.SVGProps<SVGSVGElement>, 'name'> {
   name: IconName;
   /** Pixel size for both axes; defaults to the inherited font size. */
