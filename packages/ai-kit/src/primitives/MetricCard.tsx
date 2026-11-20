@@ -196,8 +196,17 @@ export function MetricCard({
         {rendered}
       </Value>
       {facts !== undefined && facts.length > 0 ? (
-        /* Two columns: the old console's 已使用 / 已分配 / 总计, side by side. */
-        <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
+        /*
+         * One column per fact, not a fixed two.
+         *
+         * A three-fact resource (已使用 / 已分配 / 总计) in a two-column grid wrapped
+         * the third onto its own row, so GPU showed two figures on one line and a
+         * stray 总量 below — which reads as a different layout from the two-fact
+         * cards beside it. `auto-fit` with a floor keeps every fact on one row while
+         * still wrapping if the card is too narrow to hold them.
+         */
+        <dl className="mt-1 grid gap-x-3 gap-y-0.5"
+          style={{ gridTemplateColumns: `repeat(${facts.length}, minmax(0, 1fr))` }}>
           {facts.map((fact, index) => <div key={fact.field ?? index} className="min-w-0">
             <dt className="truncate text-[10px] text-ai-fg-muted">{fact.label}</dt>
             {/*

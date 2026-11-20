@@ -845,3 +845,17 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若卡片需要表达「已选中但不可点」等更复杂的状态，再引入显式的 `state` 枚举，而不是继续叠加视觉类。
 
 **验证**：mlu370 / dev 实测六张卡全部 `266×144`（修复前 166–202 × 106/140），主值 20px；点击后选中卡 `bg=oklab(…/0.1)`、`border=rgb(169,129,248)`、`aria-pressed=true`，未选中卡 `bg=rgb(58,73,143)`、`border=transparent`。ai-kit 332 passed，console-next 339 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-32 — facts 的列数按项数决定（2026-11-20）
+
+**为什么**：`facts` 用 `grid-cols-2`，但资源携带的项数不同——GPU / CPU / 内存是三项（已使用 / 已分配 / 总计），容器组 / 磁盘是两项。三项塞进两列时第三项换行，卡片里出现「两项一行 + 一项单独一行」，与旁边两项的卡读起来是两种布局。
+
+**做法**：`gridTemplateColumns: repeat(${facts.length}, minmax(0, 1fr))`——有几项就几列，每列等宽。实测三项时列宽 49px，`已使用`（10px 字号）恰好放得下，`scrollWidth` 与 `clientWidth` 相等，没有截断。
+
+**被否方案**：
+- 固定三列。两项的资源会留一个空列，看起来像缺了一项。
+- 让标签换行（去掉 `truncate` / `nowrap`）。`已使用` 折成两行会让三个格子的高度不齐。
+
+**何时重新考虑**：若某个资源有四项以上事实，单行列宽会不够；届时改为两行或缩短标签，而不是继续挤。
+
+**验证**：mlu370 / dev 实测 GPU 卡三项 `y` 坐标一致（同一行），列宽各 49px 且无截断；ai-kit 332 passed，console-next 339 passed。
