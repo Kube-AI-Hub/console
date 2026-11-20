@@ -55,7 +55,14 @@ describe('overview dashboard', () => {
     await userEvent.click(view.container.querySelector('[data-ai-id="overview:usage-memory"] [data-ai-field="used"]')!);
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('metrics_filter')).toBe('cluster_memory_usage_wo_cache$|cluster_memory_total$'));
     expect(screen.getByRole('button', { name: '内存' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.keyDown(screen.getByRole('button', { name: 'CPU' }), { key: ' ' });
+    /*
+     * `userEvent` rather than `fireEvent.keyDown`: these tiles are native `<button>`s
+     * now, so the browser turns Enter/Space into a click. jsdom does not synthesise
+     * that from a bare keydown, and the old `Card` had to wire `onKeyDown` by hand —
+     * the point of using a real button is that the behaviour comes for free, so the
+     * test has to drive it the way a browser does.
+     */
+    await userEvent.type(screen.getByRole('button', { name: 'CPU' }), '{Enter}');
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('metrics_filter')).toBe('cluster_cpu_usage$|cluster_cpu_total$'));
     /*
      * The window control is the shared `TimeRangePicker`: open it and pick the

@@ -47,6 +47,15 @@ export interface MetricCardProps {
   detail?: React.ReactNode;
   /** A third line, e.g. `已分配 7 卡`. */
   allocation?: React.ReactNode;
+  /**
+   * Named facts laid out as a grid, each `[label, value]`.
+   *
+   * The overview's resource cards show 已使用 / 已分配 / 总计 as separate labelled
+   * figures, the way the old console does. Squeezing them into one `detail` line made
+   * the card a sentence to read rather than a row of numbers to compare — and
+   * comparing two resources is what the grid of cards is for.
+   */
+  facts?: Array<{ label: React.ReactNode; value: React.ReactNode; field?: string }>;
   /** The mark in the leading slot. Ignored when `figure` is given. */
   icon?: React.ReactNode;
   /** A chart in the leading slot — a ring or a bar. */
@@ -55,6 +64,8 @@ export interface MetricCardProps {
   state?: MetricState;
   /** Shown in place of the value when the state is `unknown` or `error`. */
   unknownLabel?: string;
+  /** Automation handle for the value itself (`data-ai-field`), e.g. `ratio`. */
+  valueField?: string;
   variant?: MetricVariant;
   /** Draws the value larger, for the tile a reader should look at first. */
   emphasis?: boolean;
@@ -127,8 +138,8 @@ const HOVER_CLASS: Record<MetricHover, string> = {
 };
 
 export function MetricCard({
-  label, value, detail, allocation, icon, figure,
-  tone = 'neutral', state = 'ready', unknownLabel = '-', variant = 'tile', emphasis = false,
+  label, value, detail, allocation, facts, icon, figure,
+  tone = 'neutral', state = 'ready', unknownLabel = '-', valueField, variant = 'tile', emphasis = false,
   onSelect, selected = false, tooltip, status, hover, ariaLabel, className,
   'data-ai-id': aiId, 'data-stat-key': statKey, 'data-ai-resource': resource,
 }: MetricCardProps): React.ReactElement {
@@ -172,11 +183,33 @@ export function MetricCard({
         {status}
       </div>
       <Value
-        className={cn('block tabular-nums', variant === 'figure' ? 'mt-1 text-base' : 'mt-1 text-lg',
+        /*
+         * The value is the tile's subject: 20px on a figure tile, 18px on a plain one,
+         * and 24px when the host marks it as the one to look at first. The old 16px
+         * was smaller than the label above it in every practical comparison — the
+         * reader's eye landed on the name instead of the number.
+         */
+        className={cn('block tabular-nums', variant === 'figure' ? 'mt-1 text-xl' : 'mt-1 text-lg',
           emphasis ? 'text-2xl font-semibold' : 'font-semibold', VALUE_TONE[tone])}
-        {...(statKey ? { 'data-stat-key': statKey, 'data-ai-state': state } : {})}>
+        {...(statKey ? { 'data-stat-key': statKey, 'data-ai-state': state } : {})}
+        {...(valueField ? { 'data-ai-field': valueField } : {})}>
         {rendered}
       </Value>
+      {facts !== undefined && facts.length > 0 ? (
+        /* Two columns: the old console's 已使用 / 已分配 / 总计, side by side. */
+        <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
+          {facts.map((fact, index) => <div key={fact.field ?? index} className="min-w-0">
+            <dt className="truncate text-[10px] text-ai-fg-muted">{fact.label}</dt>
+            {/*
+              * `field` is the automation handle (`used` / `total` / `allocated`). It is
+              * part of the contract the overview's tests and the E2E suite read, so it
+              * has to survive the move into a shared component.
+              */}
+            <dd className="whitespace-nowrap text-[11px] font-medium tabular-nums text-ai-fg-secondary"
+              {...(fact.field ? { 'data-ai-field': fact.field } : {})}>{fact.value}</dd>
+          </div>)}
+        </dl>
+      ) : null}
       {detail != null ? <span className="block truncate text-[11px] text-ai-fg-secondary">{detail}</span> : null}
       {allocation != null ? <span className="block truncate text-[11px] text-ai-fg-muted">{allocation}</span> : null}
     </div>
@@ -195,11 +228,30 @@ export function MetricCard({
   );
 
   const shell = cn(
-    'flex min-w-0 gap-3 rounded-ai-md px-2 py-1',
-    variant === 'figure' ? 'items-start' : 'items-center',
+    'flex h-full w-full min-w-0 gap-3 rounded-ai-md px-2 py-1',
+    /*
+     * Centre in both variants. `figure` used to be `items-start`, which was right
+     * while the card shrank to its content; now that a grid row stretches every card
+     * to the tallest, top-aligned content hangs in a cell with empty space below it.
+     */
+    'items-center',
     HOVER_CLASS[reaction],
     interactive && 'ai-lift ai-pressable cursor-pointer border text-left',
-    interactive && (selected ? 'border-ai-accent bg-ai-accent/5' : 'border-transparent'),
+    /*
+     * The default surface lives here, not in the host's `className`: the selected
+     * state changes `bg` and `border`, and a host-supplied class at the end of `cn()`
+     * silently wins over both — clicking a card left every card looking identical.
+     */
+    interactive && !selected && 'border-ai-line bg-ai-surface-2',
+    interactive && (selected
+      /*
+       * Two cues: the accent border and a tinted background. A left inset bar was
+       * tried as a third and dropped — `ai-lift` already owns `box-shadow`, so the
+       * bar never painted. The border plus the tint is enough to answer "which one is
+       * driving the chart below" from across the page.
+       */
+      ? 'border-ai-accent bg-ai-accent/10'
+      : 'border-transparent'),
     interactive && 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring',
     className,
   );
@@ -246,7 +298,13 @@ export function MetricCard({
    * package's React 18 typings, and the wrapper is what the overview's resource cards
    * already do — so the two clickable surfaces end up with the same shape.
    */
-  return <div ref={node} onPointerMove={onPointerMove} className="min-w-0">{wrapped}</div>;
+  /*
+   * `h-full w-full` on both layers: a tile inside a grid or flex row must fill its
+   * cell, otherwise it shrinks to its text and a band of cards ends up with six
+   * different widths and two different heights — which is exactly what the overview's
+   * resource grid looked like.
+   */
+  return <div ref={node} onPointerMove={onPointerMove} className="h-full min-w-0 w-full">{wrapped}</div>;
 }
 
 /**

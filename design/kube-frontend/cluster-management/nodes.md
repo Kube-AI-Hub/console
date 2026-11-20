@@ -816,3 +816,32 @@ sagesuite-demo -> control-plane, storage, worker
 **何时重新考虑**：若 `Tooltip` 需要支持多子元素触发器，应显式要求调用方传一个包裹元素，而不是让组件去猜。
 
 **验证**：Storybook `Components/MetricCard` 的 `with tooltip` 实测悬停弹出三行内容（`MLU370 - Cambricon/寒武纪` / `8` / `cambricon.com/mlu370`）；`metric-card.test.tsx` 新增一条断言「承载 tile 类名的元素本身就是 tooltip trigger（`data-state` 存在且是元素节点）」，因为 jsdom 打不开 Radix portal，只能验结构。ai-kit 332 passed，console-next 339 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-31 — 指标卡撑满单元格；选中态不能被宿主 className 覆盖（2026-11-20）
+
+**为什么**：概览的「集群资源总量与用量」六张卡尺寸各不相同——宽 166/177/186/201/202px，高 106 与 140 两种。而且点选一张卡后，**六张卡看起来完全一样**，读者无法知道下方趋势图正在看哪个资源。
+
+三个独立原因：
+
+1. `MetricCard` 的两层容器都只有 `min-w-0`，在 grid 里按内容收缩而不是填满单元格；`figure` 变体的内容是 `items-start`，卡片拉高后内容吊在顶部。
+2. 资源有不同的 facts 数量（GPU 有已使用/已分配/总计，容器组只有两项），grid 未设 `auto-rows-fr`，于是同一行出现两种高度。
+3. **选中态被宿主覆盖**：`ResourceMetricCard` 传了 `className="border-ai-line bg-ai-surface-2 p-3"`，而 `cn()` 里 `className` 在最后——它把选中态的 `bg-ai-accent/10` 和 `border-ai-accent` 都盖掉了。实测点击前后六张卡的 `bg` 与 `border` 完全相同。
+
+**做法**：
+1. 两层容器加 `h-full w-full`；`figure` 变体的对齐从 `items-start` 改为 `items-center`（卡片撑满后顶部对齐会留下大片空白）。
+2. grid 加 `auto-rows-fr`，同一行的卡片等高。
+3. **默认表面移进 `MetricCard`**（`border-ai-line bg-ai-surface-2`），宿主只传 padding。凡是「选中态会改的属性」，都不能由宿主在 `className` 里声明——`cn()` 的后者胜出，这个顺序会让选中态静默失效。
+4. 选中态用 accent 描边 + 10% accent 背景。曾试过再加一条左侧 inset 阴影，但 `ai-lift` 已经占用 `box-shadow`，那条从未绘制出来，遂删除而不是留一个不生效的声明。
+5. `figure` 变体的主值从 16px 提到 20px——它比上方的名称还小，读者的视线落在名字而不是数字上。
+6. 概览卡补回 `ariaLabel`（资源名，不含数值）：这组卡是下方趋势图的 tab，读屏用户不该因为一次数据刷新就听到不同的按钮名。
+
+**为什么 `facts` 要成为独立槽位**：把 `已使用 / 已分配 / 总计` 挤进一行 `detail` 会变成一句话（`已使用 118.1GiB · 总量 276.4GiB`），而六张卡并排的意义正是**比较**——三个带标签的格子让两行的数字能直接对位，老 console 也是这么排的。
+
+**被否方案**：
+- 让宿主继续传 `bg`/`border`，选中态用 `!important`。会在别处埋下同类的覆盖问题。
+- 固定每张卡的 facts 数量（缺的补空）。信息量不同的卡硬凑成一样，是为了对齐而撒谎。
+- 把 tab 语义做成真正的 `role="tablist"`。这组卡同时承载数值，纯 tab 会丢掉读屏对数值的播报；`aria-pressed` 的按钮更贴合「既是读数又是开关」。
+
+**何时重新考虑**：若卡片需要表达「已选中但不可点」等更复杂的状态，再引入显式的 `state` 枚举，而不是继续叠加视觉类。
+
+**验证**：mlu370 / dev 实测六张卡全部 `266×144`（修复前 166–202 × 106/140），主值 20px；点击后选中卡 `bg=oklab(…/0.1)`、`border=rgb(169,129,248)`、`aria-pressed=true`，未选中卡 `bg=rgb(58,73,143)`、`border=transparent`。ai-kit 332 passed，console-next 339 passed。

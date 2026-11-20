@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiSurface, Badge, Empty, Icon, Skeleton } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Empty, Icon, MetricCard, Skeleton } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { DefinitionRow } from '@/components/resource/DefinitionRow';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -197,25 +197,19 @@ export function GatewayDetailPage({ cluster, name }: GatewayDetailPageProps): Re
             <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('cluster.clusterGateways.detail.monitoring')}</h2>
             {monitoring ? (
               monitoring.available ? (
-                <div className="flex flex-wrap gap-6">
-                  <div data-ai-id="gateway-detail:monitor-cpu">
-                    <p className="text-[11px] text-ai-fg-muted">{t('cluster.clusterGateways.detail.cpu')}</p>
-                    <p className="mt-1 text-lg font-medium tabular-nums text-ai-fg">{monitoring.cpuCores.toFixed(3)}</p>
-                  </div>
-                  <div data-ai-id="gateway-detail:monitor-memory">
-                    <p className="text-[11px] text-ai-fg-muted">{t('cluster.clusterGateways.detail.memory')}</p>
-                    <p className="mt-1 text-lg font-medium tabular-nums text-ai-fg">{formatBytes(monitoring.memoryBytes)}</p>
-                  </div>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+                  <MetricCard label={t('cluster.clusterGateways.detail.cpu')} value={monitoring.cpuCores.toFixed(3)}
+                    icon={<Icon name="cpu" size={28} />} data-ai-id="gateway-detail:monitor-cpu" />
+                  <MetricCard label={t('cluster.clusterGateways.detail.memory')} value={formatBytes(monitoring.memoryBytes)}
+                    icon={<Icon name="memory" size={28} />} data-ai-id="gateway-detail:monitor-memory" />
                   {monitoring.ingressAvailable ? (
                     <>
-                      <div data-ai-id="gateway-detail:monitor-requests">
-                        <p className="text-[11px] text-ai-fg-muted">{t('cluster.clusterGateways.detail.requestRate')}</p>
-                        <p className="mt-1 text-lg font-medium tabular-nums text-ai-fg">{monitoring.requestRate.toFixed(2)}/s</p>
-                      </div>
-                      <div data-ai-id="gateway-detail:monitor-errors">
-                        <p className="text-[11px] text-ai-fg-muted">{t('cluster.clusterGateways.detail.errorRate')}</p>
-                        <p className="mt-1 text-lg font-medium tabular-nums text-ai-fg">{monitoring.errorRate.toFixed(2)}/s</p>
-                      </div>
+                      <MetricCard label={t('cluster.clusterGateways.detail.requestRate')} value={`${monitoring.requestRate.toFixed(2)}/s`}
+                        icon={<Icon name="network" size={28} />} data-ai-id="gateway-detail:monitor-requests" />
+                      <MetricCard label={t('cluster.clusterGateways.detail.errorRate')} value={`${monitoring.errorRate.toFixed(2)}/s`}
+                        icon={<Icon name="error" size={28} />}
+                        tone={monitoring.errorRate > 0 ? 'warning' : 'neutral'}
+                        data-ai-id="gateway-detail:monitor-errors" />
                     </>
                   ) : (
                     <p className="self-center text-xs text-ai-fg-muted" data-ai-id="gateway-detail:monitor-ingress-unavailable">

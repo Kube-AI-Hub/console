@@ -47,7 +47,14 @@ describe('overview completion', () => {
     const view = mount(<ClusterOverviewPage cluster="host" />);
     await waitFor(() => expect(view.container.querySelector('[data-ai-id="overview:usage-gpu"] [data-ai-field="used"]')).toHaveTextContent('1.91 卡'));
     expect(view.container.querySelector('[data-ai-id="overview:usage-gpu"] [data-ai-field="total"]')).toHaveTextContent('15 卡');
-    expect(view.container.querySelector('[data-ai-id="overview:usage-gpu"]')).toHaveTextContent('已分配 6 卡');
+    /*
+     * 已使用 / 已分配 / 总计 are three labelled cells now, not one sentence — the old
+     * console lays them out the same way, and comparing two cards is easier when the
+     * labels line up. The assertion therefore reads the `allocated` field rather than
+     * a contiguous string.
+     */
+    const gpuAllocated = view.container.querySelector('[data-ai-id="overview:usage-gpu"] [data-ai-field="allocated"]');
+    expect(gpuAllocated).toHaveTextContent('6 卡');
     expect(view.container.querySelector('[data-ai-id="overview:usage-gpu"]')).toHaveTextContent('13%');
     expect(view.container.querySelector('[data-ai-id="overview:usage-gpu-memory"]')).toHaveTextContent('0%');
     expect(view.container.querySelector('[data-ai-id="overview:usage-disk"]')).toHaveTextContent('1.0GiB');
@@ -78,11 +85,21 @@ describe('overview completion', () => {
     const sidebar = view.container.querySelector('[data-ai-id="overview:identity-column"]')!;
     expect(sidebar.querySelector('[data-ai-id="overview:basic"]')?.nextElementSibling).toHaveAttribute('data-ai-id', 'overview:kubernetes-status');
     expect(view.container.querySelector('[data-ai-id="overview:usage-gpu"]')).not.toHaveTextContent('GPU 利用率');
-    expect(view.container.querySelector('[data-ai-id="overview:usage-disk"] [data-ai-field="allocated"]')).toBeEmptyDOMElement();
-    // The six resource cards keep the five-field grid; the node block is a separate block
-    // beside the ranking and publishes its own four facts.
-    for (const row of view.container.querySelectorAll('[data-ai-id="overview:usage"] [data-ai-id^="overview:usage-"]')) {
-      expect(row.querySelectorAll('[data-ai-field]')).toHaveLength(5);
+    /*
+     * Disk has no allocation concept, so the card omits the cell entirely rather
+     * than printing a dash. `toBeEmptyDOMElement` expected an empty node; there is no
+     * node at all now, which is the stronger statement.
+     */
+    expect(view.container.querySelector('[data-ai-id="overview:usage-disk"] [data-ai-field="allocated"]')).toBeNull();
+    /*
+     * The card publishes `used` / `total` / `ratio` (+ `allocated` where the resource
+     * has one). The label is a `<dt>`, not a `data-ai-field` — the old grid stamped a
+     * `name` field on a plain `<div>`, which the shared tile does not do.
+     */
+    for (const card of view.container.querySelectorAll('[data-ai-id="overview:usage"] [data-ai-id^="overview:usage-"]')) {
+      for (const field of ['used', 'total', 'ratio']) {
+        expect(card.querySelector(`[data-ai-field="${field}"]`)).not.toBeNull();
+      }
     }
     for (const field of ['used', 'total', 'ratio', 'allocated']) {
       expect(view.container.querySelector(`[data-ai-id="overview:usage-nodes"] [data-ai-field="${field}"]`)).not.toBeNull();

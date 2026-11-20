@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { clusterMetricsApi, rangeMetricsApi, type ClusterUsage, type MetricSeries } from '@kube-ai-hub/api-client';
-import { Card, Icon, MetricRing, Panel, Progress, Skeleton, cn, useSpotlight } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, MetricRing, Panel, Progress, Skeleton } from '@kube-ai-hub/ui';
 import {
   ChartPanel,
   presetRange,
@@ -10,7 +10,6 @@ import {
   type ChartPanelLabels,
   type TimeRange,
 } from '@kube-ai-hub/ui/charts';
-import { actionProps } from '@kube-ai-hub/ai-surface';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import {
@@ -75,45 +74,46 @@ function ResourceMetricCard({ entry, data, active, onSelect }: {
   onSelect: () => void;
 }): React.ReactElement {
   const t = useT();
-  const spotlight = useSpotlight<HTMLDivElement>();
-  const description = React.useId();
   const ratio = overviewRatio(data[entry.used], data[entry.total]);
   const allocated = 'allocated' in entry ? formatOverviewValue(data[entry.allocated], entry.unit, t('node.list.cards')) : undefined;
-  return <div ref={spotlight.ref} className="min-w-0">
-    <Card interactive {...actionProps(`overview:usage-${entry.key}`)}
-      role="button" tabIndex={0}
-      aria-label={t(entry.label)} aria-describedby={description}
-      aria-pressed={active}
-      onPointerMove={spotlight.onPointerMove}
-      onClick={onSelect}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(); }
-      }}
-      className={cn('relative grid min-w-0 gap-1 rounded-ai-md p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring',
-        'grid-rows-[1.75rem_2.75rem_1.25rem_1.25rem]',
-        active ? 'border-ai-accent/50 bg-ai-accent/5' : 'border-ai-line bg-ai-surface-2')}>
-      <div className="flex items-center text-sm font-medium text-ai-fg" data-ai-field="name"
-        {...actionProps(`overview:select-resource:${entry.key}`)}>{t(entry.label)}</div>
-      <dl id={description} className="contents">
-        <div className="grid grid-cols-2 gap-2 pr-16">
-          <div><dt className="text-[10px] text-ai-fg-secondary">{t('cluster.overview.used')}</dt>
-            <dd className="mt-1 whitespace-nowrap text-base font-semibold tabular-nums" data-ai-field="used">{formatOverviewValue(data[entry.used], entry.unit, t('node.list.cards'))}</dd></div>
-          <div><dt className="text-[10px] text-ai-fg-secondary">{t('cluster.overview.total')}</dt>
-            <dd className="mt-1 whitespace-nowrap text-base font-semibold tabular-nums" data-ai-field="total">{formatOverviewValue(data[entry.total], entry.unit, t('node.list.cards'))}</dd></div>
-        </div>
-        <div className="flex items-center gap-2 text-xs text-ai-fg-secondary">
-          {t('cluster.overview.usageRate')}<span className="font-medium tabular-nums text-ai-fg" data-ai-field="ratio">{ratio === undefined ? '-' : `${Math.round(ratio * 100)}%`}</span>
-        </div>
-        <div className="text-xs text-ai-fg-secondary" data-ai-field="allocated">
-          {allocated !== undefined ? <>{t('cluster.overview.allocated')} <span className="tabular-nums text-ai-fg">{allocated}</span></> : null}
-        </div>
-      </dl>
-      <MetricRing value={ratio === undefined ? undefined : ratio * 100} aria-label={t(entry.label)}
-        tone={'health' in entry ? ratio === 1 ? 'success' : 'warning' : 'auto'} className="absolute right-3 top-11 size-14">
-        <Icon name={entry.icon} size={22} />
-      </MetricRing>
-    </Card>
-  </div>;
+  const percent = ratio === undefined ? '-' : `${Math.round(ratio * 100)}%`;
+  /*
+   * 已使用 / 已分配 / 总计 as labelled figures, the way the old console lays them out.
+   *
+   * One sentence (`已使用 118.1GiB · 总量 276.4GiB`) reads as prose; three labelled
+   * cells let a reader compare two cards without parsing either. The allocation row is
+   * omitted for resources that have no such concept rather than printed as a dash.
+   */
+  const facts = [
+    { field: 'used', label: t('cluster.overview.used'), value: formatOverviewValue(data[entry.used], entry.unit, t('node.list.cards')) },
+    ...(allocated === undefined ? [] : [{ field: 'allocated', label: t('cluster.overview.allocated'), value: allocated }]),
+    { field: 'total', label: t('cluster.overview.total'), value: formatOverviewValue(data[entry.total], entry.unit, t('node.list.cards')) },
+  ];
+  return <MetricCard
+    variant="figure"
+    label={t(entry.label)}
+    value={percent}
+    valueField="ratio"
+    facts={facts}
+    figure={<MetricRing value={ratio === undefined ? undefined : ratio * 100} aria-label={t(entry.label)}
+      tone={'health' in entry ? ratio === 1 ? 'success' : 'warning' : 'auto'} className="size-14">
+      <Icon name={entry.icon} size={22} />
+    </MetricRing>}
+    onSelect={onSelect}
+    selected={active}
+    /*
+     * The name is the resource, not `内存: 4%`. These tiles are a tab strip for the
+     * chart below: a screen reader should hear the same name before and after a
+     * refresh, and a name that carries a number changes on every poll.
+     */
+    ariaLabel={t(entry.label)}
+    data-ai-id={`overview:usage-${entry.key}`}
+    /*
+     * No `bg-` or `border-` here: the selected state changes both, and a trailing
+     * className in `cn()` overrides the variant — which is why clicking a card used
+     * to leave every card looking identical.
+     */
+    className="p-3" />;
 }
 
 /**
@@ -312,7 +312,15 @@ export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
     {usage.isError ? <p role="alert" data-ai-id="overview:no-metrics" className="mb-3 text-sm text-ai-warning">
       {t('cluster.overview.noMetrics')}{usage.data ? ` · ${t('cluster.overview.staleValues')}` : ''}
     </p> : null}
-    {usage.isPending ? <Skeleton className="h-72" /> : usage.data ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {/*
+      * `auto-rows-fr` so every card in a row is the same height.
+      *
+      * Resources have different numbers of facts — GPU has 已使用/已分配/总计, 容器组
+      * only 已使用/总计 — and a grid that sizes each cell to its content produced two
+      * heights (106px and 140px) side by side, which reads as a broken layout rather
+      * than as cards that happen to carry different amounts of detail.
+      */}
+    {usage.isPending ? <Skeleton className="h-72" /> : usage.data ? <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {resources.map((entry) => <ResourceMetricCard key={entry.key} entry={entry} data={usage.data}
         active={entry.key === resource.key} onSelect={() => setSelected(entry.key)} />)}
     </div> : null}
