@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { membersApi, projectInfoApi, rolesApi, serviceAccountsApi } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiButton, AiSurface, Badge, Skeleton } from '@kube-ai-hub/ui';
+import { AiButton, AiSurface, Badge, Icon, MetricCard, Skeleton, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -33,20 +33,36 @@ function StatCard({
   pending,
   failed,
   total,
+  icon,
 }: {
   label: string;
   aiId: string;
   pending: boolean;
   failed: boolean;
   total: number | undefined;
+  icon: IconName;
 }): React.ReactElement {
+  /*
+   * A thin adapter, not a second tile implementation.
+   *
+   * This page had its own `StatCard` — 11px label over a 16px number in a bordered
+   * box — which is `MetricCard` minus the icon, the loading skeleton and the
+   * unreported state. Keeping the adapter means the three call sites stay unchanged
+   * while the tile itself comes from the shared primitive.
+   */
   return (
-    <div className="rounded-ai-md border border-ai-line p-3">
-      <span className="block text-[11px] text-ai-fg-muted">{label}</span>
-      <span className="mt-1 block text-base font-semibold tabular-nums text-ai-fg" data-ai-id={aiId}>
-        {pending ? <Skeleton className="h-5 w-10" /> : failed || total === undefined ? '-' : total}
-      </span>
-    </div>
+    <MetricCard
+      label={label}
+      value={total ?? 0}
+      icon={<Icon name={icon} size={18} />}
+      emphasis
+      hover="none"
+      valueField="total"
+      state={pending ? 'loading' : failed || total === undefined ? 'unknown' : 'ready'}
+      unknownLabel="-"
+      className="border border-ai-line"
+      data-ai-id={aiId}
+    />
   );
 }
 
@@ -127,6 +143,7 @@ export function ProjectInfoPage({ cluster, namespace }: ProjectInfoPageProps): R
                 pending={memberCount.isPending}
                 failed={memberCount.isError}
                 total={memberCount.data?.total}
+                icon="user-profile"
               />
               <StatCard
                 label={t('settings.baseInfo.statRoles')}
@@ -134,6 +151,7 @@ export function ProjectInfoPage({ cluster, namespace }: ProjectInfoPageProps): R
                 pending={roleCount.isPending}
                 failed={roleCount.isError}
                 total={roleCount.data?.total}
+                icon="role"
               />
               <StatCard
                 label={t('settings.baseInfo.statServiceAccounts')}
@@ -141,6 +159,7 @@ export function ProjectInfoPage({ cluster, namespace }: ProjectInfoPageProps): R
                 pending={serviceAccountCount.isPending}
                 failed={serviceAccountCount.isError}
                 total={serviceAccountCount.data?.total}
+                icon="key"
               />
             </div>
           </section>

@@ -8,7 +8,7 @@ import {
   type ProjectInfo,
   type WorkloadRankMetric,
 } from '@kube-ai-hub/api-client';
-import { AiButton, AiSurface, Skeleton, Tabs, TabsContent, type TrendPoint } from '@kube-ai-hub/ui';
+import { AiButton, AiSurface, Icon, Skeleton, StatisticsGroup, Tabs, TabsContent, type IconName, type TrendPoint } from '@kube-ai-hub/ui';
 import {
   ChartPanel,
   presetRange,
@@ -161,27 +161,28 @@ export function ProjectOverviewPage({ workspace, cluster, namespace }: ProjectOv
               </p>
             ) : null}
             {usage.isSuccess && Object.keys(usageValues).length > 0 ? (
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {USAGE_ITEMS.map((item) => {
+              /*
+               * `StatisticsGroup`: same tiles as the cluster pages.
+               *
+               * The band was a hand-built `<dl>` with 11px labels and a `used / hard`
+               * line — the shape `MetricCard` already draws, minus the icon and the
+               * hover treatment. The `data-ai-id` on each value is kept: the automation
+               * asserts a number, and the label and hard limit are context around it.
+               */
+              <StatisticsGroup
+                unknownLabel={t('project.overview.usage.empty')}
+                className="border-0 bg-transparent px-0 py-0"
+                items={USAGE_ITEMS.map((item) => {
                   const row = usageRow(item, usageValues, project?.quota ?? []);
-                  return (
-                    <div key={item.key} className="rounded-ai-md border border-ai-line p-3">
-                      <dt className="text-[11px] text-ai-fg-muted">{t(item.labelKey)}</dt>
-                      <dd className="mt-1 flex items-baseline gap-1">
-                        {/* The handle sits on the used value, not the card: automation asserts a
-                            number, and the label/hard limit are context around it. */}
-                        <span
-                          className="truncate text-base font-semibold tabular-nums text-ai-fg"
-                          data-ai-id={`project-overview:usage:${item.key}`}
-                        >
-                          {row.used ?? '-'}
-                        </span>
-                        {row.hard ? <span className="truncate text-[11px] text-ai-fg-faint">/ {row.hard}</span> : null}
-                      </dd>
-                    </div>
-                  );
+                  return {
+                    key: item.key,
+                    label: t(item.labelKey),
+                    icon: <Icon name={USAGE_ICON[item.key]} size={18} />,
+                    value: <span data-ai-id={`project-overview:usage:${item.key}`}>{row.used ?? '-'}</span>,
+                    ...(row.hard ? { description: `/ ${row.hard}` } : {}),
+                  };
                 })}
-              </dl>
+              />
             ) : null}
           </section>
 
@@ -598,6 +599,14 @@ const USAGE_ITEMS = [
 
 /** Every metric the card asks for, in one round trip. */
 const USAGE_METRICS = Array.from(new Set(USAGE_ITEMS.flatMap((item) => [...item.metrics])));
+
+/** A glyph per usage row, so the band is scannable rather than a list of words. */
+const USAGE_ICON: Record<(typeof USAGE_ITEMS)[number]['key'], IconName> = {
+  cpu: 'cpu',
+  memory: 'memory',
+  storage: 'storage',
+  pods: 'pod',
+};
 
 /** One usage number, in the unit its row is read in. */
 function formatUsageNumber(value: number, kind: 'cpu' | 'bytes' | 'count'): string {

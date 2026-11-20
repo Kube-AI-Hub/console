@@ -8,7 +8,7 @@ import {
   type WorkspaceClusterSummary,
   type WorkspaceProjectRankMetric,
 } from '@kube-ai-hub/api-client';
-import { AiSurface, Badge, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Icon, MetricCard, Skeleton, StatisticsGroup, Tabs, TabsContent, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -130,24 +130,45 @@ export function WorkspaceOverviewPage({ workspace }: WorkspaceOverviewPageProps)
             <WorkspaceUsageSection workspace={workspace} />
             <WorkspaceRankingSection workspace={workspace} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="workspace-overview:projects">
-                <h2 className="mb-1 text-sm font-medium text-ai-fg">{t('workspace.overview.projects')}</h2>
-                <p className="text-2xl font-semibold tabular-nums text-ai-fg" data-ai-id="workspace-overview:project-count">
-                  {projects.data?.length ?? 0}
-                </p>
-                <a className="text-xs text-ai-link hover:underline" href={`/kube-frontend/workspaces/${encodeURIComponent(workspace)}/projects`}>
+              {/*
+                * Counts as `MetricCard`s, like every other summary in the product.
+                *
+                * These were two hand-built `<section>`s: an `h2` at 14px above a 24px
+                * number, a shape found nowhere else. `MetricCard` gives them the same
+                * label/value hierarchy, the same unreported state, and the same hover
+                * treatment as the cluster pages — and the link moves below the figure
+                * as the card's action rather than sitting inside the number block.
+                */}
+              <div className="rounded-ai-md border border-ai-line bg-ai-surface-1 p-3" data-ai-id="workspace-overview:projects">
+                <MetricCard
+                  label={t('workspace.overview.projects')}
+                  value={projects.data?.length ?? 0}
+                  icon={<Icon name="project" size={20} />}
+                  emphasis
+                  hover="none"
+                  valueField="total"
+                  state={projects.isPending ? 'loading' : projects.isError ? 'unknown' : 'ready'}
+                  unknownLabel={t('workspace.overview.usage.unavailable')}
+                />
+                <a className="mt-2 inline-block text-xs text-ai-link hover:underline" href={`/kube-frontend/workspaces/${encodeURIComponent(workspace)}/projects`}>
                   {t('workspace.overview.viewProjects')}
                 </a>
-              </section>
-              <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="workspace-overview:members">
-                <h2 className="mb-1 text-sm font-medium text-ai-fg">{t('workspace.overview.members')}</h2>
-                <p className="text-2xl font-semibold tabular-nums text-ai-fg" data-ai-id="workspace-overview:member-count">
-                  {members.data?.length ?? 0}
-                </p>
-                <a className="text-xs text-ai-link hover:underline" href={`/kube-frontend/workspaces/${encodeURIComponent(workspace)}/members`}>
+              </div>
+              <div className="rounded-ai-md border border-ai-line bg-ai-surface-1 p-3" data-ai-id="workspace-overview:members">
+                <MetricCard
+                  label={t('workspace.overview.members')}
+                  value={members.data?.length ?? 0}
+                  icon={<Icon name="user-profile" size={20} />}
+                  emphasis
+                  hover="none"
+                  valueField="total"
+                  state={members.isPending ? 'loading' : members.isError ? 'unknown' : 'ready'}
+                  unknownLabel={t('workspace.overview.usage.unavailable')}
+                />
+                <a className="mt-2 inline-block text-xs text-ai-link hover:underline" href={`/kube-frontend/workspaces/${encodeURIComponent(workspace)}/members`}>
                   {t('workspace.overview.viewMembers')}
                 </a>
-              </section>
+              </div>
             </div>
           </TabsContent>
           <TabsContent value="clusters">
@@ -169,6 +190,14 @@ export function WorkspaceOverviewPage({ workspace }: WorkspaceOverviewPageProps)
  * (probed — the series is not returned), and printing a 0 for it would claim "nothing stored"
  * rather than "not measured".
  */
+/** A glyph per workspace usage row, so the band is scannable rather than a list of words. */
+const USAGE_ICON: Record<string, IconName> = {
+  cpu: 'cpu',
+  memory: 'memory',
+  pods: 'pod',
+  network: 'network',
+};
+
 function WorkspaceUsageSection({ workspace }: { workspace: string }): React.ReactElement {
   const t = useT();
   const usage = useQuery({
@@ -200,16 +229,25 @@ function WorkspaceUsageSection({ workspace }: { workspace: string }): React.Reac
         </p>
       ) : null}
       {usage.isSuccess ? (
-        <dl className="grid grid-cols-2 gap-3 text-xs lg:grid-cols-4" data-ai-id="workspace-overview:usage:list">
-          {rows.map((row) => (
-            <div key={row.key} className="flex flex-col gap-1 rounded-ai-md border border-ai-line px-3 py-2" data-ai-row={row.key}>
-              <dt className="text-ai-fg-muted">{row.label}</dt>
-              <dd className="tabular-nums text-ai-fg" data-ai-id={`workspace-overview:usage:${row.key}`}>
-                {row.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        /*
+         * `StatisticsGroup` rather than a hand-built `<dl>`.
+         *
+         * The band was already a definition list with `dt`/`dd`, so it read correctly
+         * to a screen reader — but it had no icons, no unreported state, and a
+         * different tile shape from every other summary in the product. Sharing the
+         * primitive is what keeps a metric looking like a metric.
+         */
+        <StatisticsGroup
+          unknownLabel={t('workspace.overview.usage.unavailable')}
+          className="border-0 bg-transparent px-0 py-0"
+          data-ai-id="workspace-overview:usage:list"
+          items={rows.map((row) => ({
+            key: row.key,
+            label: row.label,
+            value: row.value,
+            icon: <Icon name={USAGE_ICON[row.key] ?? 'computing'} size={18} />,
+          }))}
+        />
       ) : null}
     </section>
   );

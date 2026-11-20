@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiButton, AiSurface, Badge, Button, Icon, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
+import { AiButton, AiSurface, Badge, Button, Icon, MetricCard, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import {
   ApiError,
   objectEventsApi,
@@ -832,24 +832,35 @@ export function WorkloadDetailPage({ descriptor, workspace, cluster, namespace, 
                     const condition = scheduling?.conditions.find((entry) => entry.type === type);
                     if (!condition) return null;
                     const met = condition.status === 'True';
+                    /*
+                     * `MetricCard` with the verdict in `status` and the explanation in
+                     * `detail`.
+                     *
+                     * A condition has no number to show, so the tile's subject is its
+                     * name and its qualifier is the badge — exactly what the shared
+                     * card's `status` slot is for. The reason/message/timestamp lines
+                     * become the `detail` sentence, which keeps the card height driven
+                     * by content instead of by a bespoke `<li>`.
+                     */
+                    const detail = [
+                      condition.reason ? t('workloads.pod.conditionReason', { value: condition.reason }) : '',
+                      condition.message ? t('workloads.pod.conditionMessage', { value: condition.message }) : '',
+                      condition.lastTransitionTime ? t('workloads.pod.conditionUpdated', { value: formatTimestamp(condition.lastTransitionTime) }) : '',
+                    ].filter(Boolean).join(' · ');
                     return (
-                      <li key={type} className="flex flex-col gap-1 rounded-ai-sm border border-ai-line p-2" data-ai-id={`pods-detail:condition:${type}`}>
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-ai-fg">{t(`workloads.pod.condition.${type}` as never)}</span>
-                          <Badge tone={met ? 'success' : 'warning'}>{met ? t('workloads.pod.conditionTrue') : t('workloads.pod.conditionFalse')}</Badge>
-                        </span>
-                        <span className="text-ai-fg-muted">{t(`workloads.pod.condition.${type}.desc` as never)}</span>
-                        {condition.reason ? (
-                          <span className="text-ai-fg-muted">{t('workloads.pod.conditionReason', { value: condition.reason })}</span>
-                        ) : null}
-                        {condition.message ? (
-                          <span className="text-ai-fg-muted">{t('workloads.pod.conditionMessage', { value: condition.message })}</span>
-                        ) : null}
-                        {condition.lastTransitionTime ? (
-                          <span className="text-[11px] text-ai-fg-muted">
-                            {t('workloads.pod.conditionUpdated', { value: formatTimestamp(condition.lastTransitionTime) })}
-                          </span>
-                        ) : null}
+                      <li key={type} data-ai-id={`pods-detail:condition:${type}`}>
+                        <MetricCard
+                          label={t(`workloads.pod.condition.${type}` as never)}
+                          /* The figure slot holds the verdict, not the prose: a `value` is
+                             rendered at 20px, which turned a one-line description into a
+                             headline. The description and its reason belong in `detail`. */
+                          value={met ? t('workloads.pod.conditionTrue') : t('workloads.pod.conditionFalse')}
+                          tone={met ? 'success' : 'warning'}
+                          icon={<Icon name={met ? 'success' : 'exclamation'} size={18} />}
+                          hover="none"
+                          detail={[t(`workloads.pod.condition.${type}.desc` as never), detail].filter(Boolean).join(' · ')}
+                          className="border border-ai-line px-2.5 py-2"
+                        />
                       </li>
                     );
                   })}

@@ -292,6 +292,12 @@ python3 prd/tools/cleanup_test_objects.py --apply  # 真的删
    但**没有** `cursor-pointer`、没有抬升——点了不会发生任何事的卡片不能装作能点。
 4. **动效复用既有原语。** 悬停高光 `ai-spotlight`、抬升 `ai-lift`（仅可点击项）、按下 `ai-pressable`。
    三者都在 `prefers-reduced-motion` 下自动关闭，不需要页面另写判断。不要为指标区块新造动画。
+5. **指标块只有一个实现。** 带标签和数值的方块一律用 `MetricCard`（`variant="tile" | "figure"`），
+   成组的指标带用 `StatisticsGroup`。**不要为某个页面另写 `StatCard` / `SummaryCard` / 手搓 `<div>` 方块**——
+   这类局部组件 2026-11 前散落在 11 个文件里，同一个「标签 + 数字」有 11px/16px、18px/20px 等四五种字号，
+   悬停与未知态各写一套。局部适配层可以保留（把已有的 props 转给 `MetricCard`），但不得重新实现方块本身。
+   指标块兼作 Tab（点选切换下方图表）时，用 `MetricCard` 的 `onSelect` / `selected`，
+   不要用 `<Button>` 行加左边框——那会造出第四种「选中」样式。
 
 **未知资源照列，不猜名字。** 区块里出现的资源若是产品没见过的（`rdma/…`、第三方设备插件的键），按原键列出而不是隐藏——隐藏等于替读者判断「这不重要」。能给类型的给类型（`rdma/` 前缀是确定的，用 RDMA 名称与网络图标），给不了类型的保留原键、用中性图标。tooltip 里始终带原始键名：显示名给人读，键名给 `kubectl` 用。
 

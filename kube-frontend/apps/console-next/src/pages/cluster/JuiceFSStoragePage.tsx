@@ -7,10 +7,13 @@ import {
   Badge,
   Button,
   Empty,
+  Icon,
+  MetricCard,
   ResourceList,
   Skeleton,
   Tabs,
   TabsContent,
+  type IconName,
   type ListSchema,
 } from '@kube-ai-hub/ui';
 import { useColumnVisibility } from '@/components/resource/useColumnVisibility';
@@ -338,10 +341,10 @@ function UsageTab({
   return (
     <div data-ai-id="cluster-juicefs:usage" className="flex flex-col gap-4 pt-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <SummaryCard label={t('cluster.juicefs.card.volumes')} value={String(summary?.volumeCount ?? rows.length)} />
-        <SummaryCard label={t('cluster.juicefs.card.capacity')} value={formatBytes(capacity)} />
-        <SummaryCard label={t('cluster.juicefs.card.used')} value={formatBytes(used)} />
-        <SummaryCard label={t('cluster.juicefs.card.maxUsage')} value={maxUsage.toFixed(1) + '%'} />
+        <SummaryCard icon="storage" label={t('cluster.juicefs.card.volumes')} value={String(summary?.volumeCount ?? rows.length)} />
+        <SummaryCard icon="ssd" label={t('cluster.juicefs.card.capacity')} value={formatBytes(capacity)} />
+        <SummaryCard icon="database" label={t('cluster.juicefs.card.used')} value={formatBytes(used)} />
+        <SummaryCard icon="proportion" label={t('cluster.juicefs.card.maxUsage')} value={maxUsage.toFixed(1) + '%'} />
       </div>
 
       {storageNodes.length > 0 ? (
@@ -401,12 +404,16 @@ function UsageTab({
   );
 }
 
-function SummaryCard({ label, value }: { label: string; value: string }): React.ReactElement {
+function SummaryCard({ label, value, icon }: { label: string; value: string; icon: IconName }): React.ReactElement {
   return (
-    <div className="flex flex-col gap-1 rounded-ai-md border border-ai-line p-3">
-      <span className="text-[11px] text-ai-fg-muted">{label}</span>
-      <span className="text-base font-semibold tabular-nums text-ai-fg">{value}</span>
-    </div>
+    <MetricCard
+      label={label}
+      value={value}
+      icon={<Icon name={icon} size={18} />}
+      emphasis
+      hover="none"
+      className="border border-ai-line"
+    />
   );
 }
 

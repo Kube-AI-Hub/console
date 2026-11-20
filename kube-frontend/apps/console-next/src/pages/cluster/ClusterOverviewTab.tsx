@@ -1,8 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { rangeMetricsApi, type MetricSeries } from '@kube-ai-hub/api-client';
-import { actionProps } from '@kube-ai-hub/ai-surface';
-import { Button, Skeleton, TREND_SERIES_COLORS, cn } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, Skeleton, TREND_SERIES_COLORS, type IconName } from '@kube-ai-hub/ui';
 import { ChartPanel, type TimeRange } from '@kube-ai-hub/ui/charts';
 import type { LocaleKey } from '@kube-ai-hub/locales';
 import { useT } from '@/i18n';
@@ -90,6 +89,17 @@ const OVERVIEW_METRICS = Array.from(
     ...RDMA_BLOCK_METRICS,
   ]),
 );
+
+/** A glyph per usage row, so a column of seven figures stays scannable. */
+const USAGE_ICON: Record<string, IconName> = {
+  gpuMemory: 'gpu',
+  gpu: 'gpu',
+  gpuAllocated: 'gpu',
+  cpu: 'cpu',
+  memory: 'memory',
+  disk: 'storage',
+  pods: 'pod',
+};
 
 const USAGE_CHART_ID = 'cluster-monitor:overview:usage-chart';
 
@@ -301,38 +311,52 @@ export function ClusterOverviewTab({
         ) : null}
         {state === 'ready' || state === 'empty' ? (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-            {/* ---- The seven current values; a row selects the chart. -------- */}
-            <ul className="flex flex-col gap-0.5 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-1.5" data-ai-id="cluster-monitor:overview:usage">
+            {/* ---- The seven current values; a card selects the chart. -------- */}
+            {/*
+              * `MetricCard` with `onSelect`, the same control the cluster overview's
+              * resource cards use.
+              *
+              * These were `<Button variant="ghost">` rows with a left border for the
+              * selected state — a fourth way of drawing "this tile drives the chart
+              * below". The shared card brings the accent border, the tinted fill, the
+              * per-resource glyph and a stable `aria-pressed`, so the two pages that
+              * offer the same choice now look and behave the same.
+              */}
+            <div className="flex flex-col gap-1.5 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-1.5" data-ai-id="cluster-monitor:overview:usage">
               {USAGE.map((spec) => {
                 const pair = currentValues.get(spec.key);
                 const active = spec.key === selected;
                 return (
-                  <li key={spec.key}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      block
-                      aria-pressed={active}
-                      className={cn(
-                        'justify-between gap-2 px-2 text-left',
-                        active && 'border-l-2 border-l-ai-accent bg-ai-accent/10 text-ai-fg',
-                      )}
-                      data-ai-state={pair ? 'ready' : 'empty'}
-                      {...actionProps(`cluster-monitor:overview:usage:${spec.key}`)}
-                      onClick={() => setSelected(spec.key)}
-                    >
-                      <span className="min-w-0 truncate text-xs text-ai-fg-secondary">{t(spec.labelKey)}</span>
-                      <span
-                        className="shrink-0 text-xs font-medium tabular-nums text-ai-fg"
-                        data-ai-id={`cluster-monitor:overview:usage:${spec.key}:value`}
-                      >
-                        {pair ? formatUsagePair(pair, spec.unit) : '-'}
-                      </span>
-                    </Button>
-                  </li>
+                  <MetricCard
+                    key={spec.key}
+                    label={t(spec.labelKey)}
+                    icon={<Icon name={USAGE_ICON[spec.key] ?? 'computing'} size={18} />}
+                    /*
+                     * The `:value` handle stays on the figure itself.
+                     *
+                     * It is the automation contract this page has always published —
+                     * `cluster-monitor:overview:usage:<key>:value` — and moving it up to
+                     * the tile would make every existing check assert against a node
+                     * that also contains the label and the icon.
+                     */
+                    value={<span data-ai-id={`cluster-monitor:overview:usage:${spec.key}:value`}>
+                      {pair ? formatUsagePair(pair, spec.unit) : '-'}
+                    </span>}
+                    /*
+                     * No `state="unknown"`: it would replace this subtree with a bare
+                     * dash and drop the `:value` handle the page's checks read. The dash
+                     * is already the value, and the tooltip that explains it rides on
+                     * the card's own label.
+                     */
+                    selected={active}
+                    onSelect={() => setSelected(spec.key)}
+                    ariaLabel={t(spec.labelKey)}
+                    data-ai-id={`cluster-monitor:overview:usage:${spec.key}`}
+                    className="px-2 py-1.5"
+                  />
                 );
               })}
-            </ul>
+            </div>
 
             {/* ---- The main chart: the selected row's trend. ----------------- */}
             {/*

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ApiError, clusterApi, clusterStatusApi, type ClusterModule } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiButton, Badge, Panel, Skeleton, TREND_SERIES_COLORS } from '@kube-ai-hub/ui';
+import { AiButton, Badge, MetricCard, Panel, Skeleton, TREND_SERIES_COLORS } from '@kube-ai-hub/ui';
 /*
  * DonutChart lives on a subpath, not the barrel: it carries recharts, whose React
  * resolves from ai-kit's own install. Re-exporting it from the barrel pulled that
@@ -397,7 +397,7 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
             <div className="flex flex-1 flex-col gap-4">
               <section className="flex flex-col gap-2">
                 <h4 className="text-xs font-medium text-ai-fg-muted">{t('cluster.monitor.status.serviceTitle')}</h4>
-                <ul className="grid grid-cols-3 gap-2">
+                <ul className="grid auto-rows-fr grid-cols-3 gap-2">
                   {SERVICE_COMPONENTS.map((spec) => (
                     <ServiceTile
                       key={spec.namespace}
@@ -409,7 +409,7 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
               </section>
               <section className="flex flex-col gap-2 border-t border-ai-line pt-3">
                 <h4 className="text-xs font-medium text-ai-fg-muted">{t('cluster.monitor.status.coreTitle')}</h4>
-                <ul className="grid grid-cols-3 gap-2">
+                <ul className="grid auto-rows-fr grid-cols-3 gap-2">
                   {CORE_COMPONENTS.map((core) => (
                     <CoreTile
                       key={core.key}
@@ -553,29 +553,39 @@ function ServiceTile({
           ? t('cluster.monitor.status.healthy')
           : t('cluster.monitor.status.unhealthy');
   return (
-    <li
-      className="flex min-w-0 flex-col gap-1 rounded-ai-md border border-ai-line/60 bg-ai-surface-2/40 px-2.5 py-2"
-      data-ai-id={'cluster-monitor:status:components:service:' + spec.namespace}
+    <li data-ai-id={'cluster-monitor:status:components:service:' + spec.namespace}
       data-ai-status={status.state}
-      title={status.state === 'not-installed' ? t('cluster.monitor.status.notInstalledHint') : undefined}
-    >
-      <span className="min-w-0 truncate text-xs text-ai-fg-muted" title={label}>
-        {label}
-      </span>
-      <span className="flex items-center justify-between gap-1">
-        {/*
-         * A healthy tile prints the ratio alone: '12/12 正常' restates the same fact
-         * twice. An unhealthy or absent tile keeps the text badge, because there the
-         * number is the count and the badge is the verdict -- colour alone would not
-         * survive a greyscale screenshot or a screen reader.
-         */}
-        {status.healthy !== undefined && status.total !== undefined ? (
-          <span className="text-sm font-medium tabular-nums text-ai-fg" title={t('cluster.monitor.status.healthy')}>
-            {status.healthy}/{status.total}
-          </span>
-        ) : null}
-        {status.state === 'healthy' ? null : <Badge tone={SERVICE_TONE[status.state]}>{text}</Badge>}
-      </span>
+      title={status.state === 'not-installed' ? t('cluster.monitor.status.notInstalledHint') : undefined}>
+      {/*
+        * `MetricCard` with the verdict in its `status` slot.
+        *
+        * The tile was a local two-line box: a muted label over `12/12` plus a badge.
+        * That is the shared card's shape — label, figure, status pill — so the status
+        * band now matches the resource band above it instead of being the one place
+        * with its own tile.
+        *
+        * A healthy tile still prints the ratio alone: '12/12 正常' restates the same
+        * fact twice. An unhealthy or absent tile keeps the text badge, because there
+        * the number is the count and the badge is the verdict — colour alone would not
+        * survive a greyscale screenshot or a screen reader.
+        */}
+      <MetricCard
+        label={label}
+        /*
+         * No icon here, unlike the other bands.
+         *
+         * These tiles sit three to a 400px row, so a 40px mark plus a badge leaves the
+         * label about 60px — it truncated and the badge wrapped onto a second line,
+         * making a 102px tile out of a 62px one. The status band's job is the ratio and
+         * the verdict; the glyph only competed with them for width.
+         */
+        value={status.healthy !== undefined && status.total !== undefined ? `${status.healthy}/${status.total}` : '-'}
+        state={status.healthy !== undefined ? 'ready' : 'unknown'}
+        unknownLabel={text}
+        hover="none"
+        status={status.state === 'healthy' ? undefined : <Badge tone={SERVICE_TONE[status.state]}>{text}</Badge>}
+        className="border border-ai-line/60 bg-ai-surface-2/40 px-2.5 py-2"
+      />
     </li>
   );
 }

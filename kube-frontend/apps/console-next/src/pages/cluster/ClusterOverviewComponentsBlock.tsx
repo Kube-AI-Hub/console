@@ -1,6 +1,5 @@
 import * as React from 'react';
-import { actionProps } from '@kube-ai-hub/ai-surface';
-import { Button, TREND_SERIES_COLORS, type TrendSeries } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, TREND_SERIES_COLORS, type TrendSeries } from '@kube-ai-hub/ui';
 import { ChartSkeleton, TimeSeriesChart } from '@kube-ai-hub/ui/charts';
 import type { LocaleKey } from '@kube-ai-hub/locales';
 import { useT } from '@/i18n';
@@ -80,7 +79,7 @@ export function ClusterOverviewComponentsBlock({
         <p className="text-xs text-ai-fg-muted">{t('cluster.monitor.overview.componentsHint')}</p>
       </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-        <ul className="flex flex-col gap-0.5 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-1.5" data-ai-id="cluster-monitor:overview:components:tabs">
+        <div className="flex flex-col gap-1.5 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-1.5" data-ai-id="cluster-monitor:overview:components:tabs">
           {COMPONENTS_TABS.map((entry) => {
             const source = entry.component === 'apiserver' ? apiserver.data : scheduler.data;
             const entryCharts = toComponentCharts(entry.component, source ?? [], t);
@@ -89,32 +88,22 @@ export function ClusterOverviewComponentsBlock({
             const active = entry.key === selected;
             const latest = entryLines[0]?.points[entryLines[0].points.length - 1]?.value;
             return (
-              <li key={entry.key}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  block
-                  aria-pressed={active}
-                  className={
-                    'justify-between gap-2 px-2 text-left' +
-                    (active ? ' border-l-2 border-l-ai-accent bg-ai-accent/10 text-ai-fg' : '')
-                  }
-                  data-ai-state={entryLines.length > 0 ? 'ready' : 'empty'}
-                  {...actionProps(`cluster-monitor:overview:components:tab:${entry.key}`)}
-                  onClick={() => setSelected(entry.key)}
-                >
-                  <span className="min-w-0 truncate text-xs text-ai-fg-secondary">{t(entry.labelKey)}</span>
-                  <span
-                    className="shrink-0 text-xs font-medium tabular-nums text-ai-fg"
-                    data-ai-id={`cluster-monitor:overview:components:tab:${entry.key}:value`}
-                  >
-                    {latest === undefined ? '-' : formatComponentValue(latest, entryChart?.kind ?? 'perSecond', units)}
-                  </span>
-                </Button>
-              </li>
+              <MetricCard
+                key={entry.key}
+                label={t(entry.labelKey)}
+                icon={<Icon name={entry.component === 'apiserver' ? 'api' : 'scheduler'} size={18} />}
+                value={latest === undefined ? '-' : formatComponentValue(latest, entryChart?.kind ?? 'perSecond', units)}
+                state={entryLines.length > 0 ? 'ready' : 'unknown'}
+                unknownLabel={t('cluster.overview.noMetrics')}
+                selected={active}
+                onSelect={() => setSelected(entry.key)}
+                ariaLabel={t(entry.labelKey)}
+                data-ai-id={`cluster-monitor:overview:components:tab:${entry.key}`}
+                className="px-2 py-1.5"
+              />
             );
           })}
-        </ul>
+        </div>
 
         <section
           className="flex min-w-0 flex-col gap-2 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4"

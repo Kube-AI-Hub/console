@@ -2,8 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { MetricSeries } from '@kube-ai-hub/api-client';
 import { rdmaPortsApi } from '@kube-ai-hub/api-client';
-import { actionProps } from '@kube-ai-hub/ai-surface';
-import { Button, TREND_SERIES_COLORS, type TrendSeries } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, TREND_SERIES_COLORS, type IconName, type TrendSeries } from '@kube-ai-hub/ui';
 import { TimeSeriesChart } from '@kube-ai-hub/ui/charts';
 import type { LocaleKey } from '@kube-ai-hub/locales';
 import { api as apiClient } from '@/api';
@@ -30,6 +29,14 @@ export interface RdmaTabSpec {
   lines: Array<{ metric: string; labelKey: LocaleKey; scale?: number }>;
   kind: 'percent' | 'count' | 'rate';
 }
+
+/** A glyph per RDMA tab: health is a check, ports a link, throughput a trend, errors a warning. */
+const RDMA_ICON: Record<RdmaTabSpec['key'], IconName> = {
+  health: 'success',
+  ports: 'network-port',
+  throughput: 'linechart',
+  errors: 'error',
+};
 
 export const RDMA_TABS: readonly RdmaTabSpec[] = [
   {
@@ -160,39 +167,31 @@ export function ClusterOverviewRdmaBlock({
         <p className="text-xs text-ai-fg-muted">{t('cluster.monitor.overview.rdmaHint')}</p>
       </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-        <ul className="flex flex-col gap-0.5 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-1.5" data-ai-id="cluster-monitor:overview:rdma:tabs">
+        <div className="flex flex-col gap-1.5 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-1.5" data-ai-id="cluster-monitor:overview:rdma:tabs">
           {RDMA_TABS.map((entry) => {
             const entryLines = toSeries(t, entry, seriesByName);
             const active = entry.key === selected;
+            const latest = entryLines.length === 0
+              ? '-'
+              : entryLines.map((line) => formatValue(line.points[line.points.length - 1]!.value, entry.kind)).join(' / ');
             return (
-              <li key={entry.key}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  block
-                  aria-pressed={active}
-                  className={
-                    'justify-between gap-2 px-2 text-left' +
-                    (active ? ' border-l-2 border-l-ai-accent bg-ai-accent/10 text-ai-fg' : '')
-                  }
-                  data-ai-state={entryLines.length > 0 ? 'ready' : 'empty'}
-                  {...actionProps(`cluster-monitor:overview:rdma:tab:${entry.key}`)}
-                  onClick={() => setSelected(entry.key)}
-                >
-                  <span className="min-w-0 truncate text-xs text-ai-fg-secondary">{t(entry.labelKey)}</span>
-                  <span
-                    className="shrink-0 text-xs font-medium tabular-nums text-ai-fg"
-                    data-ai-id={`cluster-monitor:overview:rdma:tab:${entry.key}:value`}
-                  >
-                    {entryLines.length === 0
-                      ? '-'
-                      : entryLines.map((line) => formatValue(line.points[line.points.length - 1]!.value, entry.kind)).join(' / ')}
-                  </span>
-                </Button>
-              </li>
+              <MetricCard
+                key={entry.key}
+                label={t(entry.labelKey)}
+                icon={<Icon name={RDMA_ICON[entry.key]} size={18} />}
+                /* The `:value` handle stays on the figure: it is this block's published
+                   automation contract. No `state="unknown"`, which would replace the
+                   subtree with a bare dash and drop the handle. */
+                value={<span data-ai-id={`cluster-monitor:overview:rdma:tab:${entry.key}:value`}>{latest}</span>}
+                selected={active}
+                onSelect={() => setSelected(entry.key)}
+                ariaLabel={t(entry.labelKey)}
+                data-ai-id={`cluster-monitor:overview:rdma:tab:${entry.key}`}
+                className="px-2 py-1.5"
+              />
             );
           })}
-        </ul>
+        </div>
 
         <section
           className="flex min-w-0 flex-col gap-2 rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4"
