@@ -17,6 +17,8 @@ function mount(element: React.ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <I18nProvider locale="zh">{element}</I18nProvider></QueryClientProvider>);
 }
+/** The last listing read — what the toolbar controls and the metric tiles both drive. */
+const lastListCall = (calls: URL[]) => [...calls].reverse().find((url) => !url.pathname.endsWith('/stats'));
 describe('GPU pages', () => {
   it('keeps global statistics while filtering and paginates via shared controls', async () => {
     const calls: URL[] = [];
@@ -30,6 +32,12 @@ describe('GPU pages', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: '下一页' }));
     await waitFor(() => expect(calls.some((url) => url.searchParams.get('page') === '2')).toBe(true));
+    /*
+     * The model filter now lives in the 型号 column header, so the field's own filter
+     * sits where the field is. Opening the header's filter chip is part of the
+     * interaction a reader performs; the toolbar keeps only the UUID search.
+     */
+    await user.click(document.querySelector<HTMLElement>('[data-ai-id="cluster-gpus:filter:model"]')!);
     await user.type(screen.getByRole('textbox', { name: '型号' }), 'B200');
     await user.type(screen.getByRole('searchbox', { name: '按完整 GPU UUID 搜索' }), 'GPU-x');
     await waitFor(() => expect(calls.some((url) => url.searchParams.get('uuid') === 'GPU-x' && url.searchParams.get('type') === 'B200' && url.searchParams.get('page') === '1')).toBe(true));
@@ -44,8 +52,67 @@ describe('GPU pages', () => {
     expect(
       statsCalls.every((url) => ['type', 'uuid', 'page', 'limit'].every((key) => !url.searchParams.has(key))),
     ).toBe(true);
-    expect(screen.getByText('英伟达')).toBeInTheDocument();
     expect(screen.getByText('独占')).toBeInTheDocument();
+    // The vendor name appears twice now — once in the table's 厂商 cell, once as the
+    // accessible name of the model tile's mark — so assert the cell, not the text.
+    expect(document.querySelector('[data-ai-row="GPU-x"] [title="nvidia"]')).not.toBeNull();
+  });
+
+  /**
+   * The metric tiles are shortcuts for the header filters.
+   *
+   * Same rule as the node band: a click applies the filter, a second click removes
+   * it, and the total clears everything. Health stays a readout — the endpoint can
+   * filter by status, but on an all-healthy fleet that entrance would never change
+   * the list, so it is not offered.
+   */
+  it('filters by model from a metric tile, and clears from the total', async () => {
+    const calls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input)); calls.push(url);
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 3, healthy: 3, 'nvidia-B200': 2, 'cambricon-MLU370': 1 })
+        : Response.json({ items: [raw], totalItems: 3 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
+
+    // One tile per vendor-model pair, labelled with both so a mixed fleet is readable.
+    const b200 = await screen.findByRole('button', { name: /英伟达 B200/ });
+    expect(b200).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(b200);
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.get('type')).toBe('B200'));
+    expect(b200).toHaveAttribute('aria-pressed', 'true');
+
+    // A second click is the way back.
+    await userEvent.click(b200);
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.has('type')).toBe(false));
+    expect(b200).toHaveAttribute('aria-pressed', 'false');
+
+    // And the total clears whatever is applied.
+    await userEvent.click(await screen.findByRole('button', { name: /英伟达 B200/ }));
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.get('type')).toBe('B200'));
+    await userEvent.click(screen.getByRole('button', { name: /^显卡: 3$/ }));
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.has('type')).toBe(false));
+  });
+
+  it('keeps the health tile a readout, not a control', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 3, healthy: 2, 'nvidia-B200': 3 })
+        : Response.json({ items: [raw], totalItems: 3 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
+
+    // No button carries the health name: a control here would filter to the list the
+    // reader is already looking at whenever the fleet is fully healthy.
+    expect(screen.queryByRole('button', { name: /健康比例/ })).toBeNull();
+    expect(document.querySelector('[data-stat-key="health"]')?.tagName).not.toBe('BUTTON');
+    // The counts live inside the ring, the percentage in the value column.
+    expect(document.querySelector('[data-ai-id="cluster-gpus:health-ratio"]')).toHaveTextContent('2/3');
   });
   it('shows real zero utilization and converts monitoring bytes to GiB, not MiB', async () => {
     const at = Math.floor(Date.now() / 1000) - 30;

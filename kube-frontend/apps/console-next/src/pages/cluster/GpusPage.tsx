@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { gpusApi, type GpuDevice, type GpuSortKey } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiSurface, Badge, MetricCell, ResourceList, StatisticsGroup, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Icon, MetricCell, MetricRing, ResourceList, StatisticsGroup, cn, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -11,6 +11,21 @@ import { formatGpuMemory, formatGpuUsage, gpuHealthTone } from './gpuFormat';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { GPU_VENDOR_LABEL_KEYS, vendorKey } from './gpuVendors';
 import { GPU_MODES } from './gpuModeConfig';
+import { VendorIcon } from './VendorIcon';
+
+/**
+ * Text size for the health ring's centre label.
+ *
+ * Same reasoning as the node band: `8/8` fits a 40px ring at 11px, but `100/128`
+ * measures wider than the ring and spills outside the arc. Stepping the size down
+ * keeps the counts inside the circle at any fleet size.
+ */
+function healthRatioLabelSize(healthy: number | undefined, total: number | undefined): string {
+  const label = `${healthy ?? 0}/${total ?? 0}`;
+  if (label.length >= 7) return 'text-[9px]';
+  if (label.length >= 5) return 'text-[10px]';
+  return 'text-[11px]';
+}
 
 /**
  * 集群显卡.
@@ -90,13 +105,19 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
         'data-ai-id': `cluster-gpus:row:${row.uuid}`,
       }),
       search: { placeholder: t('gpu.list.uuidSearch'), aiId: 'cluster-gpus:search' },
+      /*
+       * Filters that belong to a field are rendered in that field's header, not in the
+       * toolbar — the same split the node list uses. The toolbar keeps only the
+       * controls that are not a field: the UUID search and the node label selector,
+       * which locates rows rather than narrowing a column's values.
+       */
       filters: [
-        { key: 'nodeName', type: 'text', title: t('cluster.gpu.column.node'), aiId: 'cluster-gpus:filter:node' },
+        { key: 'nodeName', column: 'nodeName', type: 'text', title: t('cluster.gpu.column.node'), aiId: 'cluster-gpus:filter:node' },
         { key: 'labelSelector', type: 'text', title: t('gpu.list.nodeLabels'), aiId: 'cluster-gpus:filter:labels' },
-        { key: 'type', type: 'text', title: t('cluster.gpu.column.model'), aiId: 'cluster-gpus:filter:model' },
-        { key: 'vendor', title: t('cluster.gpu.column.vendor'), allLabel: `${t('node.filter.all')} ${t('cluster.gpu.column.vendor')}`, aiId: 'cluster-gpus:filter:vendor',
+        { key: 'type', column: 'type', type: 'text', title: t('cluster.gpu.column.model'), aiId: 'cluster-gpus:filter:model' },
+        { key: 'vendor', column: 'deviceVendor', title: t('cluster.gpu.column.vendor'), allLabel: `${t('node.filter.all')} ${t('cluster.gpu.column.vendor')}`, aiId: 'cluster-gpus:filter:vendor',
           options: Object.keys(GPU_VENDOR_LABEL_KEYS).filter((key) => key !== 'CPU').map((key) => ({ value: key, label: vendorLabel(key) })) },
-        { key: 'status', title: t('cluster.column.status'), allLabel: `${t('node.filter.all')} ${t('cluster.column.status')}`, aiId: 'cluster-gpus:filter:status', options: [
+        { key: 'status', column: 'health', title: t('cluster.column.status'), allLabel: `${t('node.filter.all')} ${t('cluster.column.status')}`, aiId: 'cluster-gpus:filter:status', options: [
           { value: 'healthy', label: t('cluster.gpu.healthy') }, { value: 'unhealthy', label: t('cluster.gpu.unhealthy') }] },
       ],
       columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'cluster-gpus:columns' },
@@ -213,12 +234,89 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
 
   const health = stats.data;
   const percent = health && health.total > 0 ? `${Math.round((health.healthy / health.total) * 100)}%` : '-';
+  const healthRatio = health && health.total > 0 ? health.healthy / health.total : undefined;
+  const statState = stats.isPending ? 'loading' : stats.isError ? 'error' : 'ready';
+  /*
+   * A tile click sets the same filter the header control sets.
+   *
+   * `applied` rather than `filters`: a click is a finished decision, and routing it
+   * through the 250ms debounce would leave the tile's pressed state lagging behind
+   * the pointer by a quarter second. The debounce exists for typing, not for a click.
+   */
+  const applyNow = (patch: Record<string, string>): void => {
+    const next = { ...filters, ...patch };
+    setFilters(next);
+    setApplied(next);
+    list.setPage(1);
+  };
+  /*
+   * Model tiles filter by `type`, which is what the API matches (substring,
+   * case-insensitive). Two vendors can ship a card with the same model name — the
+   * node page showed 昆仑芯 A100_80G next to 昇腾 A100_80G — so clicking one model
+   * also matches the other vendor's card of that name. Accepted: the alternative is a
+   * compound vendor+model filter the listing endpoint does not offer, and the model
+   * name is what the tile shows.
+   */
+  const toggleModel = (model: string): void => {
+    applyNow({ type: applied.type === model ? '' : model });
+  };
+  const noFilters = !applied.type && !applied.vendor && !applied.status
+    && !applied.nodeName && !applied.labelSelector && !list.search;
+  const healthTooltip = health
+    ? t('cluster.gpu.summary', { healthy: health.healthy, total: health.total })
+    : undefined;
+  const hasModels = (health?.byModel.length ?? 0) > 0;
   const summary: StatisticItem[] = [
-    { key: 'total', label: t('cluster.gpu.title'), value: health?.total, state: stats.isPending ? 'loading' : stats.isError ? 'error' : 'ready' },
-    { key: 'health', label: t('cluster.gpu.health'), value: percent, description: health ? t('cluster.gpu.summary', { healthy: health.healthy, total: health.total }) : '',
-      state: stats.isPending ? 'loading' : stats.isError ? 'error' : 'ready' },
-    ...(health?.byModel ?? []).map((entry) => ({ key: `${entry.vendor}-${entry.model}`,
-      label: `${vendorLabel(entry.vendor)} ${entry.model}`, value: entry.count })),
+    /*
+     * "GPUs" clears everything: it is the total, so its own filter is the absence of
+     * filters. It stays clickable because a reader who narrowed the list by clicking a
+     * model needs one obvious way back to the whole fleet.
+     */
+    { key: 'total', label: t('cluster.gpu.title'), value: health?.total, state: statState,
+      icon: <Icon name="gpu" size={40} />,
+      onSelect: () => applyNow({ type: '', vendor: '', status: '', nodeName: '', labelSelector: '' }),
+      selected: noFilters, selectHint: t('gpu.stats.filterHint') },
+    /*
+     * Health is a readout, not a control.
+     *
+     * The endpoint does accept `status=healthy|unhealthy`, so a click could filter —
+     * but the tile means "how much of the fleet is healthy", and on a cluster where
+     * everything is healthy that click would filter to the same list. An entrance that
+     * never changes the answer is worse than no entrance. The node band's health tile
+     * is read-only for the same reason.
+     *
+     * The ring is the leading visual and the text column keeps the name and the
+     * percentage, so every tile in the band reads "mark or chart, then label, then
+     * value". The counts go inside the ring; the tooltip restates them in words.
+     */
+    { key: 'health', label: t('cluster.gpu.health'), value: percent, state: statState,
+      tone: healthRatio === 1 ? 'success' : healthRatio === undefined ? 'neutral' : 'warning',
+      ...(healthTooltip ? { tooltip: healthTooltip } : {}),
+      icon: healthRatio === undefined ? <Icon name="gpu" size={40} /> :
+        <MetricRing value={healthRatio * 100} tone={healthRatio === 1 ? 'success' : 'warning'} className="size-10"
+          aria-label={healthTooltip}>
+          <span className={cn('font-semibold tabular-nums', healthRatioLabelSize(health?.healthy, health?.total))}
+            data-ai-id="cluster-gpus:health-ratio">
+            {health ? `${health.healthy}/${health.total}` : '-'}
+          </span>
+        </MetricRing> },
+    /*
+     * One tile per vendor-model pair, each with its vendor's mark.
+     *
+     * This is what makes a mixed fleet readable: three accelerators are three glyphs of
+     * different shapes, not three identical numbers under three unfamiliar names.
+     *
+     * Grouped, because these count a different thing from the two tiles before them:
+     * those answer "how many cards, and are they well", these answer "of which model".
+     */
+    ...(health?.byModel ?? []).map((entry) => ({
+      key: `${entry.vendor}-${entry.model}`, label: `${vendorLabel(entry.vendor)} ${entry.model}`,
+      value: entry.count, icon: <VendorIcon vendor={entry.vendor} size={40} />,
+      onSelect: () => toggleModel(entry.model),
+      selected: applied.type === entry.model,
+      selectHint: t('gpu.stats.filterHint'),
+      ...(hasModels ? { group: 'models', groupLabel: t('gpu.stats.models') } : {}),
+    })),
   ];
 
   return (
