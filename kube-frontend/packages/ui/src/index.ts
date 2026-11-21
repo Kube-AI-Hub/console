@@ -79,6 +79,14 @@ export {
   useTheme,
   themeBootstrapScript,
   Tooltip,
+  /*
+   * `Popover` is the click-to-open sibling of `Tooltip`, and it is re-exported for the
+   * same reason: a page that needs a scrollable panel of its own (the node list's
+   * overflow labels) should not hand-roll Radix, and `Tooltip trigger="click"` caps at
+   * `max-w-xs` with tooltip padding — fine for a sentence, wrong for a list.
+   */
+  Popover,
+  Tag,
   Modal,
   /*
    * `YamlEditor` is deliberately not re-exported.

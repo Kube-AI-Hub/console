@@ -1,0 +1,28 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点列表 · 标签列只显示运维分类标签并折叠
+entry_url: "{BASE_URL}/kube-frontend/clusters/agent/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+story:
+- US6
+product: 运维分类标签可见，平台与驱动标签不占位。
+preconditions:
+- 集群 `agent` 的节点带有业务标签（如 `lubricant-demo/node-purpose`、`vgpu`）与大量系统标签
+steps:
+- 打开节点列表，定位「标签」列
+- 读取每个单元格的文本与其中的徽标
+- 打开「显示列」，隐藏再恢复「标签」列
+- 在 1024px 与 1280px 两个宽度下检查该列
+expected:
+- 单元格只出现业务标签，不出现 `kubernetes.io/`、`feature.node.kubernetes.io/`、`nvidia.com/` 等前缀
+- "`xpu`、`xpu-vendor`、`xpu-model` 不出现（算力卡类型列已展示）"
+- 业务标签超过三个时折叠为「+N」，按钮可访问名为「还有 {N} 个标签」；点击后浮层逐行列出全部标签
+- 没有业务标签的节点显示「-」
+- 隐藏后不再出现，恢复后重新出现；1024px 以下该列自动收起

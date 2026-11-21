@@ -634,7 +634,7 @@ export { nodeTerminalPath, openNodeTerminalSession } from './node-terminal';
 export type { NodeTerminalOptions, NodeTerminalTarget } from './node-terminal';
 export { nodeResourcesApi } from './node-resources';
 export type { NodePodContainer, NodePodRow, NodePodUsage } from './node-resources';
-export { nodeListApi, toNodeMetrics, NODE_LIST_METRICS } from './node-list';
+export { nodeListApi, toNodeMetrics, NODE_LIST_METRICS, labelSelectorFor } from './node-list';
 export type { NodeListParams, NodeListStats, NodeMetricValues } from './node-list';
 export { nodeInsightsApi, rdmaPortsApi, NODE_INSIGHT_METRICS } from './node-insights';
 export type { RdmaPortRow } from './node-insights';

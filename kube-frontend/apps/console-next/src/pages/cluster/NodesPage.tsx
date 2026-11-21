@@ -14,12 +14,13 @@ import { GPU_MODES } from './gpuModeConfig';
 import { GPU_VENDOR_LABEL_KEYS, vendorKey } from './gpuVendors';
 import { formatGpuMemory } from './gpuFormat';
 import { roleLabel, roleLabels } from './nodeRoles';
-import { friendlyName } from './nodeLabels';
+import { classificationFacets, friendlyName } from './nodeLabels';
+import { NodeLabelChips } from './NodeLabelChips';
 import { taintValueText } from './nodeTaints';
 import { GpuModeDialog } from './GpuModeDialog';
 import { NodeJoinDialog } from './NodeJoinDialog';
 import { NodeTaintsBulkDialog } from './NodeTaintsBulkDialog';
-import { hasPendingMode, timeOffsets, useNodeRoles, useNodesList, useNodesMetrics, useNodesStats, useNodesTime } from './nodeListQueries';
+import { hasPendingMode, timeOffsets, useNodeFacets, useNodeRoles, useNodesList, useNodesMetrics, useNodesStats, useNodesTime } from './nodeListQueries';
 import { VendorIcon } from './VendorIcon';
 
 /**
@@ -73,6 +74,7 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
     cluster, page: list.page, pageSize: list.pageSize, sortBy: list.sortBy, order: list.order,
     keyword: list.search, status: filters.status ?? '', role: filters.role ?? '',
     deviceVendors: (filters.vendor ?? '').split(',').filter(Boolean), xpuModel: model,
+    labels: (filters.labels ?? '').split(',').filter(Boolean),
   });
   const rows = nodes.data?.items ?? [];
   const names = React.useMemo(() => rows.map((row) => row.name), [nodes.data?.items]);
@@ -81,6 +83,12 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
   const offsets = React.useMemo(() => timeOffsets(time.data ?? {}), [time.data]);
   const { stats, controlPlane } = useNodesStats(cluster);
   const roles = useNodeRoles(cluster);
+  /*
+   * Label options come from the cluster, like roles: an operator can label a machine
+   * with anything, and a fixed list would leave their label unreachable from the
+   * dropdown. One read serves both the role and the label dropdowns.
+   */
+  const facets = useNodeFacets(cluster);
   const refresh = () => { void nodes.refetch(); void metrics.refetch(); void time.refetch(); void stats.refetch(); void controlPlane.refetch(); };
   const invalidate = () => {
     for (const key of ['node-list', 'node-list-stats', 'node-list-control-plane', 'node-list-metrics', 'node-list-time', 'node-detail', 'node-taints-bulk', 'cluster']) {
@@ -170,7 +178,7 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
     setFilters(reconcile(next));
     list.setPage(1);
   };
-  const noFilters = !filters.status && !filters.role && !filters.vendor && !filters.model && !list.search;
+  const noFilters = !filters.status && !filters.role && !filters.vendor && !filters.model && !filters.labels && !list.search;
   const hasVendors = (stats.data?.vendors?.length ?? 0) > 0;
   const summary: StatisticItem[] = [
     /*
@@ -391,6 +399,17 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
         */}
       <VendorIcon vendor={row.gpuVendor || 'CPU'} size={18} decorative className="text-ai-fg-secondary" />
       <MetricCell value={vendorName(row.gpuVendor || 'CPU')} detail={row.gpuModel || '-'} /></span> },
+    /*
+     * The operator's own labels, folded.
+     *
+     * A GPU node carries 44–47 labels and all but a handful come from Kubernetes or a
+     * device plugin; those are hardware facts and already answered by the columns to
+     * the left. What is left is how a person classified the machine — the pool, the
+     * purpose, whether vGPU is on — which is what this column and the filter above it
+     * are for.
+     */
+    { key: 'labels', title: t('node.list.labels'), hideable: true, width: 220, hideBelow: 'lg',
+      render: (row: NodeSummary) => <NodeLabelChips labels={row.labels} name={row.name} /> },
     { key: 'mode', title: t('node.detail.gpuMode'), hideable: true, width: 130, render: (row) => {
       const definition = GPU_MODES[row.gpuVendor?.toLowerCase() ?? '']?.find((entry) => entry.value === row.gpuMode);
       const current = definition ? t(definition.labelKey) : row.gpuMode || '-';
@@ -444,6 +463,25 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
        */
       vendorFilter,
       { key: 'model', title: t('node.filter.model'), type: 'text', aiId: 'nodes:filter:model' },
+      /*
+       * Labels in the toolbar, not on the label column's header.
+       *
+       * The same selection decides which rows are listed *and* which rows the bulk
+       * action will act on, so it is a page-level narrowing rather than "filter this
+       * column". Options come from the cluster: an operator can label a machine with
+       * anything, and a fixed list would leave their own label unreachable.
+       */
+      { key: 'labels', title: t('node.filter.labels'), allLabel: t('node.filter.all'),
+        aiId: 'nodes:filter:labels', searchable: true, multiple: true,
+        emptyText: t('node.list.noLabels'),
+        options: classificationFacets(facets.data?.labels ?? []).map(({ key, value, count }) => ({
+          value: `${key}=${value}`,
+          // Readable name first when we have one, then the value — and the raw pair
+          // as the hint, because that is what `kubectl get -l` takes.
+          label: `${friendlyName(key) ?? key}${value === '' ? '' : `=${value}`}`,
+          hint: `${key}=${value}`,
+          keywords: `${key} ${value} ${count}`,
+        })) },
     ],
     columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'nodes:columns' },
     refresh: { label: t('common.refresh'), aiId: 'nodes:refresh', busy: nodes.isFetching },

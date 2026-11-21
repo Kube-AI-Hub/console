@@ -12,7 +12,7 @@ export function hasPendingMode(node: NodeSummary, now = Date.now()): boolean {
 export function useNodesList(params: NodeListParams) {
   return useQuery({
     queryKey: ['node-list', params.cluster, params.page, params.pageSize, params.sortBy, params.order,
-      params.keyword, params.status, params.role, params.deviceVendors, params.xpuModel],
+      params.keyword, params.status, params.role, params.deviceVendors, params.xpuModel, params.labels],
     queryFn: ({ signal }) => nodeListApi(api).list({ ...params, signal }),
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === params.cluster ? previous : undefined,
     refetchInterval: (query) => query.state.data?.items.some((node) => hasPendingMode(node)) ? 3000 : false,
@@ -48,6 +48,18 @@ export function useNodesTime(cluster: string) {
 export function useNodeRoles(cluster: string) {
   return useQuery({ queryKey: ['node-list-roles', cluster], retry: false, staleTime: 60_000,
     queryFn: ({ signal }) => nodeListApi(api).roles({ cluster, signal }) });
+}
+
+/**
+ * The filter options a cluster's nodes imply: roles and label pairs, from one read.
+ *
+ * Separate cache key from `useNodeRoles` on purpose — that one returns a different
+ * shape, and sharing the key would let one query's data be read as the other's. The
+ * roles query stays for callers that only need roles; this one is for the toolbar.
+ */
+export function useNodeFacets(cluster: string) {
+  return useQuery({ queryKey: ['node-list-facets', cluster], retry: false, staleTime: 60_000,
+    queryFn: ({ signal }) => nodeListApi(api).facets({ cluster, signal }) });
 }
 
 export function timeOffsets(values: Record<string, NodeMetricValues>): Record<string, { offset: number | undefined; synced: boolean | undefined }> {

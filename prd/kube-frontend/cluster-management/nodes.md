@@ -91,9 +91,16 @@
 
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24** — 已知节点属于成员集群（例如 `agent`），当在节点详情或列表里增删污点并提交，则请求发往该成员集群的 core 组成员形态 `/api/clusters/<cluster>/v1/nodes/<name>`（host 集群仍为 `/api/v1/nodes/<name>`），携带该节点自己的 `resourceVersion` 做 merge patch，成功后节点 `spec.taints` 与提交内容一致、提示更新数量并刷新。控制台服务端把 `/kube-frontend/api/clusters/...` 与 `/kube-frontend/api/v1/...` 一样转发给 ks-apiserver，不落到前端静态资源或 SPA 外壳——否则浏览器会把 `index.html` 当 JSON 解析并报「Not Found」，而服务端其实能完成这次写入。写入失败时按节点名列出真实原因，不再出现「成员集群的节点无法从控制台写入」这类平台限制提示，因为该限制不存在。
 
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25** — 已知节点带有几十个标签（`agent` 集群每节点 44–47 个），其中绝大多数由 Kubernetes、Node Feature Discovery 或设备插件写入，当浏览节点列表的「标签」列，则**只显示运维分类用的标签**：`kubernetes.io/`、`beta.kubernetes.io/`、`k8s.io/`、`feature.node.kubernetes.io/`、`node.kubernetes.io/`、`node-role.kubernetes.io/`、`topology.kubernetes.io/`、`volume.kubernetes.io/` 以及各加速卡厂商前缀（`nvidia.com/`、`amd.com/`、`huawei.com/`、`cambricon.com/`、`mthreads.com/`、`metax-tech.com/`）一律不显示；`xpu` / `xpu-vendor` / `xpu-model` 也不显示，因为「算力卡类型」列已经给出同一事实。其余标签（如 `vgpu=off`、`lubricant-demo/node-purpose=flash-next-training`）按原始键值显示。最多显示三个，超出折叠为「+N」按钮，按钮的可访问名为「还有 {N} 个标签」；点击后浮层**逐行列出全部**分类标签（包括已显示的那三个），每行是原始键（等宽字体）加值，面板内容超过可视高度时可滚动。一个分类标签都没有的节点显示「-」而不是空白单元格。列默认可见但可隐藏，并在 1024px 以下自动收起。
+
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26** — 已知节点列表的工具条有「标签」筛选，当打开它，则选项来自该集群实际存在的分类标签键值对（与角色筛选一样按集群发现，不是固定清单），按有多少节点使用排序，可输入键名或值缩小范围，可多选。选择后的查询参数为 Kubernetes 标签选择器：**同一个键的多个值为 OR、不同键之间为 AND**，同一个键写成 `key in (v1,v2)` 而不是重复 `key=v1,key=v2`（后者是 AND，永远查不到）。例如同时选 `vgpu=off` 与 `vxpu=off` 得到 `…,vgpu in (off),vxpu in (off)`。筛选条件变化时回到第一页，并与「集群节点 / 控制平面节点 / 厂商」统计项互不覆盖：统计项点击按既有规则改写 role 与 vendor，标签条件保留。筛选后「全选」勾选的是**当前页**的行，选中的行数显示在批量操作旁；批量编辑污点等既有操作只作用于被选中的节点。清空标签筛选后列表恢复未过滤状态。
+
+
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22** — 已知节点因污点处于「无法调度」状态，当悬停状态徽标，则浮层逐条列出这些污点，每条分三部分：可读名（Kubernetes 内置键才有，未知键不臆造）与原始键、值（若为空则不显示该行）、Effect（中文说明 + 原始值）。原始键与原始值以等宽小字保留，因为那是 `kubectl describe` 打印、也是读者要粘走的内容；每条与节点「元数据」页签的污点行同一形态，两处描述同一个对象的方式一致。多条污点之间用分隔线分开，不挤成一段。浮层是反色面板（深色主题下浅底、浅色主题下深底），因此内容**不得自行指定前景色**：可读行继承面板的反色墨水，次要信息（原始键、原始值、字段名）用不透明度降级而不是另一个前景 token；实测对比度不低于 4.5:1（mlu370 实测 13.83:1）。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16** — 已知节点上运行着容器组，当打开节点详情「容器组」页签，则列表显示名称、项目、状态、容器组 IP、CPU、内存、容器七列。状态列为徽标加 kubectl 原因副行，原因与阶段不同时才显示（例如 `CrashLoopBackOff`）；容器组 IP 取 `status.podIP`，未上报显示 `-`。CPU 与内存取该节点容器组的当前监控值：CPU 低于 1 核按毫核显示，内存按 B/KiB/MiB/GiB 显示；某容器组没有该指标时显示 `-` 而不是 0（未采集与空闲是两件事），监控接口整体失败时列表照常可用，并在表格上方说明监控不可用。容器列显示「就绪数/总数」，点击打开容器列表弹窗，逐容器列出名称、镜像、就绪状态、重启次数以及 CPU 与内存的请求和上限；未声明资源显示 `-`，初始化容器排在最前并标注。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16** — 已知节点上运行着容器组，当打开节点详情「容器组」页签，则列表按旧卡片的阅读顺序显示十列：名称、项目、状态、容器组 IP、GPU 用量、GPU 显存用量、CPU、内存、容器、创建时间。状态列为徽标加 kubectl 原因副行，原因与阶段不同时才显示（例如 `CrashLoopBackOff`）；阶段取客户端的 `running` / `waiting` / `terminated` 词表并翻译，不输出英文枚举。容器组 IP 取 `status.podIP`，未上报显示 `-`；`k8s.v1.cni.cncf.io/networks-status` 里的其余地址不新增列，而是以「+N」徽标承载，悬停逐条列出，主地址单元格的文本仍是主 IP 本身（不含徽标）。GPU 用量以卡数显示（可带小数）、GPU 显存按 B/KiB/MiB/GiB 显示；CPU 低于 1 核按毫核、内存按 B/KiB/MiB/GiB；某个容器组没有该指标时显示 `-` 而不是 0（未采集与空闲是两件事），监控接口整体失败时列表照常可用，并在表格上方说明四个指标都不可用。容器列显示「就绪数/总数」，初始化容器按其 `initContainerStatuses` 的 `terminated.exitCode === 0` 计为就绪（不再永远显示未就绪），点击打开容器列表弹窗。创建时间列对运行中/已完成的容器组显示 `YYYY-MM-DD HH:mm:ss`，对未运行的容器组显示其原因——这与旧卡片一致：运行中的原因恒为「运行中」，重复状态列；未运行的才是读者要的答案。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25** — 已知节点详情「容器组」页签有监控数据，当浏览列表，则 GPU 用量、GPU 显存用量、CPU、内存四个指标单元格各自在数值下方带一条该容器组的迷你趋势，四条曲线共用页签顶部唯一一套时间范围控件（最近 1 小时 / 6 小时 / 24 小时，默认 1 小时），行内不再出现第二个时间选择器。趋势只读取当前页可见的容器组（`resources_filter` 限定到本页），不按整节点拉取；某容器组在某指标上没有序列时该格不画曲线、也不画零值直线（未上报不是 0）。切换时间范围即换一次读取，查询键包含窗口起止与步长，同一选择不会因为渲染次数变化而重复请求。趋势读取失败与当前值读取失败合并为同一句「监控不可用」，列表与已加载的当前值仍然保留；失败时不显示时间范围控件（没有曲线可选窗口）。首个时间范围在切换节点时回到 1 小时。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26** — 已知节点详情「容器组」页签打开容器列表弹窗，当浏览某个容器组，则逐容器列出名称、镜像、状态、重启次数、端口、CPU 请求/上限、内存请求/上限与行操作。名称链到该容器自己的详情页（项目控制台的 `/pods/<pod>/containers/<container>`）；状态列在就绪徽标下补该容器自身的状态（运行中 / 等待中 / 已终止，或等待/终止的原始原因如 `CrashLoopBackOff`；`terminated` 且退出码 0 显示「已完成」），因为徽标只说「就绪/未就绪」，回答不了「为什么在重启」。端口按 `containerPort/protocol` 逗号连接，未声明显示 `-`。探针与生命周期各以一个可悬停的标签承载，浮层逐条列出处理器（`GET /health on port 8080 (HTTP)`、`Open socket on port 9000 (TCP)`、exec 命令）以及探针的初始延迟与超时。行操作提供「日志」（打开该容器的日志控制台）与「终端」（仅对 `running` 容器出现，其他状态不提供会必然失败的入口）。未声明资源显示 `-`，初始化容器排在最前并标注。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20** — 已知节点详情的「容器组」与「事件」页签都带搜索框，当在任一搜索框输入关键字，则出现带无障碍名称的清除按钮（中文「清除按名称搜索」/英文 Clear search by name），点击后输入框清空、按钮消失、列表恢复未过滤状态；清除按钮的可访问名随语言切换器变化，不固定为组件内置文案。两个页签的搜索框与页面级搜索框（如节点列表）使用同一个搜索组件，视觉与交互一致；其余列表页同样不出现「有搜索框但无法一键清空」的情况。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21** — 已知节点详情「事件」页签的原因列显示 Kubernetes 的原始原因（如 `BackOff`、`FailedScheduling`），当该原因在内置目录中，则单元格分两行：第一行是中文说明（如「反复重启，正在退避重试」），第二行是原始原因（等宽小字）；原始原因始终可见，不藏在 tooltip 里，因为它正是读者要粘进 `kubectl describe` 和搜索的内容。目录中没有的原因只显示原始原因本身，不臆造说明。原因匹配区分大小写（Kubernetes 原因是 CamelCase 标识符，不是散文）；目录与查找表必须一一对应，任一侧缺项时契约测试失败。目录至少覆盖 Kubernetes 为容器组定义的全部原因（容器等待、容器终止、Pod 级原因，见后端 pod 状态模型）以及节点页会遇到的调度、存储、控制器、服务与节点生命周期原因，不以下列观测到的那批为上限——只覆盖当前集群出现的十几个原因，下一个新原因就又会裸露。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22** — 已知节点详情「事件」页签的每一行都来自 Kubernetes 事件对象，当浏览列表，则状态列把事件的 `type` 显示为读者语言（`Normal` → 正常、`Warning` → 一般告警），不是原始枚举；`Warning` 用警示色、`Normal` 用常规色，两者不共用文案——事件的「一般告警」与节点条件的「告警」是不同概念，不能合并成一张表。已发生时间列同时回答「最近一次何时」与「持续多久、多频繁」：只发生一次时显示相对时间（如「3 分钟前」），重复发生时在同一格内追加一段（如「42 秒前（近 3 天发生 9 次）」），括号里的跨度按该事件首次发生到现在计算；次数不再单列，因为孤立的「× 9」说明不了这九次是发生在一天内还是一个月内。绝对时间放在单元格的 title 里，读者需要精确时刻时仍能取到。整张表不出现英文枚举（原因列的原始 token 除外，那是刻意保留的可检索值）。
@@ -168,10 +175,14 @@ flowchart LR
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-11`
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-12`
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-13`
+- `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`
+- `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25`
+- `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26`
 
 ## 功能需求
 
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-01** — 列表展示五列，状态取自 Ready 条件。
+- **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-02** — 节点详情「容器组」页签按旧卡片的十列与四条行内趋势呈现，容器列表弹窗保留旧容器行的端口、探针、生命周期与日志/终端入口。
 
 ## 成功标准
 

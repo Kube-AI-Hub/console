@@ -115,6 +115,81 @@ export function friendlyName(key: string): string | undefined {
 }
 
 /**
+ * Prefixes written by Kubernetes, the device plugins and the node feature discovery
+ * agents — hardware and platform facts, not how an operator classifies a machine.
+ *
+ * The node list shows only *classification* labels: a node carries 44–47 labels on a
+ * GPU cluster and all but a handful come from here. Printing them would make the
+ * column a wall of `feature.node.kubernetes.io/pci-10de.present`, and the one label
+ * the operator actually wrote would be lost in it.
+ *
+ * This list is the single place to extend: a new accelerator vendor adds one entry,
+ * and the tests pin every prefix so a typo cannot silently let 40 labels through.
+ */
+const SYSTEM_PREFIXES = [
+  'kubernetes.io/',
+  'beta.kubernetes.io/',
+  'k8s.io/',
+  'feature.node.kubernetes.io/',
+  'node.kubernetes.io/',
+  'node-role.kubernetes.io/',
+  'topology.kubernetes.io/',
+  'volume.kubernetes.io/',
+  'nvidia.com/',
+  'amd.com/',
+  'huawei.com/',
+  'cambricon.com/',
+  'mthreads.com/',
+  'metax-tech.com/',
+];
+
+/**
+ * Keys already answered by a dedicated column, so the label column does not repeat them.
+ *
+ * `xpu-vendor` / `xpu-model` / `xpu` feed the compute-card column; `vgpu` and `vxpu`
+ * stay, because they say whether virtualisation is on, which is a classification an
+ * operator sets rather than a property the driver reports.
+ */
+const SHOWN_ELSEWHERE = new Set(['xpu', 'xpu-model', 'xpu-vendor']);
+
+/**
+ * Whether a label is an operator's classification rather than a platform fact.
+ *
+ * Deliberately a deny-list: an unknown key is *kept*, because a label nobody
+ * anticipated is far more likely to be an operator's own than a new system prefix.
+ * The failure mode is then "one extra chip", not "the label the reader needed is
+ * invisible".
+ */
+export function isClassificationLabel(key: string): boolean {
+  const trimmed = key.trim();
+  if (SHOWN_ELSEWHERE.has(trimmed)) return false;
+  return !SYSTEM_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+}
+
+/** Every classification label on a node, sorted by key for a stable column. */
+export function classificationLabels(labels: Record<string, string>): Array<[string, string]> {
+  return Object.entries(labels)
+    .filter(([key]) => isClassificationLabel(key))
+    .sort(([a], [b]) => a.localeCompare(b));
+}
+
+/**
+ * Narrow the cluster's label pairs to the ones worth offering as filter options.
+ *
+ * The API reports every pair it saw; this drops the platform prefixes and the keys a
+ * dedicated column already shows. Counts ride along so the dropdown can be ordered by
+ * how common a label is — the pool that 200 machines share is more useful at the top
+ * than the one that appears once.
+ */
+export function classificationFacets(
+  pairs: ReadonlyArray<{ key: string; value: string; count: number }>,
+): Array<{ key: string; value: string; count: number }> {
+  return pairs
+    .filter((entry) => isClassificationLabel(entry.key))
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key) || a.value.localeCompare(b.value));
+}
+
+/**
  * Keys whose value is a bare flag (`true`, `false`, or empty).
  *
  * Shown as a state word instead of `=true`: on a role label the empty value means

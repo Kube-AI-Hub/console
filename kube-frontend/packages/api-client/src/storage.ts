@@ -370,6 +370,16 @@ export interface NodeSummary extends ResourceBase {
    * to find out.
    */
   taints: NodeTaint[];
+  /**
+   * The node's labels, verbatim.
+   *
+   * On the row because the list has a label column and a label filter, and both read
+   * from here. Which of them count as *classification* labels is a display decision
+   * (`isClassificationLabel` in `nodeLabels.ts`), not something this layer should
+   * guess at — the same labels feed the GPU vendor column and the metadata panel,
+   * which need the system ones too.
+   */
+  labels: Record<string, string>;
   /** Current usage from the metrics API, absent when metrics are unavailable. */
   cpuUsage?: string;
   memoryUsage?: string;
@@ -619,6 +629,7 @@ export function toNodeSummary(item: KubeNode): NodeSummary {
       effect: String(taint['effect'] ?? ''),
       ...(taint['timeAdded'] ? { timeAdded: String(taint['timeAdded']) } : {}),
     })),
+    labels,
     xpu: labels['xpu'] || (labels['xpu-vendor'] ? `${labels['xpu-vendor']}-${labels['xpu-model'] ?? ''}` : 'CPU'),
     gpuMode: String(gpuInfo['virtualCardMode'] ?? ''),
     gpuVendor,

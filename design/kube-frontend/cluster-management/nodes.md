@@ -30,6 +30,8 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
 
 ## 概述
 
@@ -1465,3 +1467,91 @@ const isHidden = (key: string): boolean => onToggleSeries
 **实测**：mlu370 `agent` 集群 `a100-04` 的污点浮层，修复前浅底浅字；修复后面板 `rgb(222,235,246)`、文字 `rgb(11,24,77)`，对比度 **13.83:1**（WCAG AA 要求 4.5:1），次要信息用 `opacity: 0.75` 降级约 8:1。
 
 **同类风险**：任何反色表面都有这个陷阱。`Navigation.tsx` 的折叠提示与 `Toggles.tsx` 的角标也用 `bg-ai-fg text-ai-bg`，它们目前只放纯文本，没有前景色类；若将来在其中加内容，契约测试会拦下。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-59 — 当前值走即时读，趋势单独走范围读（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`、`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25`。
+
+**为什么**：监控接口对同一个 `nodes/<node>/pods` 路径返回**两种形状**——带 `last=true` 是即时向量（`data.result[].value = [ts, "v"]`），带 `start`/`end`/`step` 是范围矩阵（`data.result[].values = [[ts, "v"], …]`，没有 `value`）。第一版实现发送范围参数却解析 `value`，于是 200 响应里 174 条序列一条也没读到，四列全渲染成 `-`。这个错误在类型上完全合法，在页面上表现为「没有采集」，是最难被发现的一种。
+
+**做法**：
+1. **当前值用 `last=true`**，一次请求取 `pod_cpu_usage|pod_memory_usage_wo_cache|pod_gpu_usage|pod_gpu_memory_usage`。实测同一节点：30 分钟范围 758 KB / 166 KB，即时读小 4.5 倍，而且列表列要的本来就是「现在多少」。
+2. **两种形状都接受**（`sampleValue`：优先 `value[1]`，回退 `values.at(-1)[1]`），因为部署上两种都见过；非有限值一律 `undefined`，由列渲染 `-`。
+3. **趋势是另一次范围读**，窗口由页签唯一的控件决定，`resources_filter` 只带当前页可见的容器组名字。185 个容器组 × 4 指标 × 1 小时约 760 KB，按页限定后降到几十 KB。
+4. **时间范围不能每次渲染重新解析**。`resolveRange(presetRange(...))` 读 `Date.now()`，放在渲染期会让 `end` 每秒变化、查询键随之变化，趋势查询永不停止。窗口在选定或切换节点时解析一次（`useState` + effect），与 `ContainerMonitorPanel` 同一处理。
+5. **窗口用本页自己的三个档位**，不调 `presetRange('6h')`：共享预设表里没有 `6h`/`24h`，`presetRange` 会静默回退到 1 小时——标签换了、窗口没换、查询键没变，点击看起来毫无反应。`TREND_WINDOWS` 显式声明 `ms`。
+
+**被否方案**：
+- 只用范围读、取最后一个点。能工作，但为了一个当前值下载整段历史，而且每行四条曲线会让列表首屏多等一次大响应。
+- 每行一次即时读。185 个请求换同一份数据，且行内请求无法共享窗口。
+- 趋势用 `presetRange` 并只保留 1h/6h/24h 三个按钮、不加映射。这就是上面第 5 条描述的静默回退，页面上表现为「点 6 小时没反应」。
+
+**何时重新考虑**：若后端提供按节点的批量即时快照（一次返回 pods + 四指标），当前值这一读可以合并；若监控接口改为只返回一种形状，`sampleValue` 的回退分支可以删掉。
+
+**验证**：`node-resources.test.ts` 覆盖即时读的请求形状（`last=true`、无 `start`/`step`）、矩阵解析取最后一点、`NaN` 不变成 0、GPU/显存两列、`podTrends` 的 `resources_filter` 与按 `namespace/pod` 归组、空页不发请求；`node-pods-tab.test.tsx` 覆盖四条迷你趋势、无序列的列不画图、切换窗口触发第二次读取；ai-kit `trend-chart.test.tsx` 覆盖 `height` 默认 96 与指定 40。mlu370 实测（2026-11-22）：`host` / `njc-0f06-ai02-ds4` 的 174 条 CPU、174 条内存、1 条 GPU 与 1 条显存序列全部解析成功，页面 CPU 显示 `420 m` 而不是 `-`。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-60 — 指标列是「值 + 行内趋势」，不是四个额外列（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25`。
+
+**为什么**：旧卡片每个读数下面画一条 40px 面积图（`Cards/Pods/Item.jsx` → `TinyArea`）。读者看到的是「多少 + 是不是刚涨上去」，两个信息属于同一个问题。若把趋势拆成独立列，表格宽度会翻倍，而且同一条曲线离开它的数字就失去意义。
+
+**做法**：
+1. 四个指标列各自在数值下方渲染 `PodSparkline`（`TrendChart`，`height={40}`、`area`、无坐标轴）。数值与曲线同一格，垂直排列。
+2. `TrendChart` 新增 `height?: number`（默认 96，即原 `h-24`）。24 单位 viewBox 只缩放，`vectorEffect="non-scaling-stroke"` 保证线宽不变；默认值不变由单测固定。
+3. 无序列时 `PodSparkline` 返回 `null`，不画空图也不画零线——数值格已经说了 `-`，再画一条零线是第二个说法。
+4. 一个页签只有一套时间范围控件，放在表格上方；行内不出现第二个选择器。
+
+**被否方案**：
+- 独立「趋势」列放一张复合图。读者要来回对照行与图，而且 20 行的复合图无法分辨是哪个容器组。
+- 用数值或进度条替代曲线。这正是迁移指南 §1/§2.4 与坑 47 点名的退化：曲线形态是旧页的视觉基线，不能因为「表格里放不下」就换成数字。
+- 给 `TrendChart` 传 `className="h-10"` 覆盖高度。`h-24` 与 `h-10` 的 Tailwind 优先级取决于生成顺序，`twMerge` 也只对同类工具类可靠；高度必须是组件契约，而不是调用点的类名赌博。
+
+**何时重新考虑**：若列表改为卡片或支持行展开，趋势可以回到行下方占满宽度；若一个容器组需要多于四条曲线，行内放不下时应改为展开区。
+
+**验证**：`node-pods-tab.test.tsx` 断言 `node-pods:trend:cpu:<pod>` 存在且 `data-ai-points="2"`、`data-ai-trend-height="40"`，无序列的内存格没有趋势节点；ai-kit `trend-chart.test.tsx` 断言默认 96 与显式 40 两种高度、viewBox 与路径不变。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-61 — 容器列表用弹窗承载，内容按旧容器行补齐（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26`。
+
+**为什么**：旧卡片在行内展开容器列表（`Cards/Containers/Item`），每行带镜像、状态、重启次数、端口、请求/上限，以及日志、终端、探针、生命周期四个入口。新页用 schema 化表格，没有行展开槽位，于是第一版把内容压成了八列只读表格——信息少了，入口一个也没有。
+
+**做法**：
+1. 保留弹窗形态（表格没有展开槽位，且指南 §5 要求抽象等到第二个使用者出现）。`ResourceList` 的 `expandedRow` 只在 `Table` 上有，`ResourceList` 未透出；为一个页面新增透出需要同时补 Storybook 与所有消费者回归，收益不抵成本。
+2. **把旧容器行的内容补回弹窗**：端口列（`containerPort/protocol`）、状态副行（`running`/`waiting`/`terminated` 或等待/终止原因，退出码 0 显示「已完成」）、探针与生命周期两个可悬停标签（浮层列处理器与延迟/超时）、日志与终端行操作、名称链到容器详情页。
+3. **终端只对 `running` 容器出现**。对等待或已终止的容器 exec 必然失败，提供一个只会报错的按钮比没有更糟。
+4. **初始化容器按 `initContainerStatuses` 判定就绪**：`terminated.exitCode === 0` 即完成。原先只读 `containerStatuses`，导致已完成的初始化容器永远显示「未就绪」、重启次数恒为 0。
+
+**被否方案**：
+- 给 `ResourceList` 透出 `expandedRow` 并在本页用行内展开。更贴近旧页，但为一个页面改共享列表 API，还要补 Storybook 与全部消费者的回归；而且展开区在 20 行表格里会把行高拉成两种。
+- 只加日志/终端，不补端口与探针。那两样正是「这个容器在暴露什么、健康检查怎么配的」，排查时最先要看的字段。
+- 探针/生命周期用 `Tag` 组件。`Tag` 未从 `@kube-ai-hub/ui` 导出，且这张表里没有其它标签；在密集行里加带边框的胶囊会被读成状态。改用中性小底色的可悬停文本。
+
+**何时重新考虑**：若第二个页面也需要行内展开容器，或容器数量使弹窗难以浏览，再给 `ResourceList` 加 `expandedRow` 并统一两处。
+
+**验证**：`node-resources.test.ts` 覆盖初始化容器就绪与失败原因、端口/探针/生命周期/状态的扁平化、多网卡地址解析与不可解析时回退主地址；`node-pods-tab.test.tsx` 覆盖弹窗内的端口、探针与生命周期标签、状态副行、日志按钮、仅运行中容器有终端、名称链接到容器详情。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-59 — 标签列只显示运维分类，筛选走服务端 labelSelector（2026-11-22）
+
+**为什么**：运维用标签给机器分类（池、用途、是否开 vGPU），然后按分类批量操作。列表里看不到标签，就无法「先看分类、再选机器」。但节点标签不能全展示：`agent` 集群每节点 44–47 个，其中绝大多数是 `feature.node.kubernetes.io/pci-10de.present`、`nvidia.com/cuda.driver-version.full` 这类由 Kubernetes、NFD、设备插件写入的硬件事实。
+
+**做法**：
+1. **只显示分类标签**，判定是 `nodeLabels.ts` 的前缀 deny-list。排除系统与厂商前缀，也排除 `xpu` / `xpu-vendor` / `xpu-model`——「算力卡类型」列已经给出同一事实，重复显示会让一行里出现两遍同样的答案。
+2. **deny-list 而非 allow-list**。未知键**保留**：一个没人预料到的键更可能是运维自己写的，而不是新的系统前缀。失败模式因此是「多一个徽标」而不是「需要看的标签看不见」。
+3. **最多三个徽标，超出折叠为 `+N`**，浮层逐行列出全部（含已显示的三个）。浮层用 `Popover` 而不是 `Tooltip`：tooltip 只能悬停、不能滚动，而这里要能滚、能选中、能读原始键。
+4. **筛选走服务端** `labelSelector`，不在客户端过滤当前页。服务端 `labels.Parse()` 是完整的 Kubernetes 选择器语义（实测 `labelSelector=lubricant-demo/node-purpose=flash-next-training` 返回 1 条、不存在的键返回 0 条），客户端过滤会在翻页时给出错误结果。
+5. **同键 OR、跨键 AND**，同键写成 `key in (v1,v2)`。这是唯一容易写错的地方：重复 `key=v1,key=v2` 是 AND，永远查不到，而症状是「空列表」而不是报错。逻辑集中在 `labelSelectorFor()` 一处，并有单测锁住。
+6. **选项按集群发现**，与角色筛选同一模式：运维可以给机器打任何标签，固定清单会让他们的标签在筛选里无法选到。`facets()` 一次 `limit=-1` 同时聚合角色与标签，替代原先只聚合角色的 `roles()`，请求数从 2 降到 1。
+
+**已知限制**：表头「全选」只选**当前页**（`Table.toggleAll` 的既有语义），不是跨页。`agent` 集群 3 台时无感；节点上百、筛出 200 台时读者会以为选中了 200 台而实际只有一页。当前用「已选 N 项」让范围可见，不掩盖。跨页全选是独立改动，需要服务端返回全部匹配的主键或在页面上显式提供「选中全部 N 台」。
+
+**被否方案**：
+- 展示全部标签的前 N 个。系统标签会挤掉运维标签，而前者已经有专属列。
+- 客户端过滤当前页。翻页即错。
+- 重复 `key=v1,key=v2` 表达 OR。语义是 AND，查不到且无报错。
+- 用 `Tooltip trigger="click"` 代替 `Popover`。它内部确实是 Popover，但样式固定为 `max-w-xs` 与 tooltip 内边距，放不下可滚动的键值列表。
+
+**何时重新考虑**：若运维希望自己挑选「哪几个标签固定在列里显示」（而不是按前缀推断），改为在「显示列」里提供标签键勾选；那时前缀表退化为默认建议而不是唯一依据。
+
+**验证**：`node-label-classification.test.ts` 锁住 13 个系统/厂商前缀被排除、`xpu*` 被排除、未知前缀保留、facets 按使用数排序；`node-label-selector.test.ts` 锁住同键 OR、跨键 AND、空值即存在性、含斜杠的键、去重；`node-label-chips.test.tsx` 锁住空态「-」、三个以内全显示、第四个起折叠、浮层列出全部。mlu370 `agent` 实测：标签列显示 `lubricant-demo/node-purpose=flash-next-training` 与 `vgpu=off`（无系统前缀）；筛选 `node-purpose` 后行数 3→1 且请求为 `labelSelector=!node-role.kubernetes.io/edge,lubricant-demo/node-purpose+in+(flash-next-training)`；再选 `vgpu=off` 得到两键 AND；`+3` 浮层列出全部 6 个标签且可滚动；全选后「已选 3 项」且批量编辑污点可用；1024px 以下该列带 `hidden lg:table-cell` 收起。console-next 509 passed。

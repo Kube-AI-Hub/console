@@ -18,7 +18,46 @@ export interface NodeListParams {
   role?: string;
   deviceVendors?: string[];
   xpuModel?: string;
+  /**
+   * Label pairs to narrow by, e.g. `['vgpu=off', 'vgpu=on', 'pool=a']`.
+   *
+   * A list rather than a ready-made selector so the OR/AND rule lives in one place
+   * (`labelSelectorFor`) instead of in whichever page happens to build the string.
+   */
+  labels?: string[];
   signal?: AbortSignal;
+}
+
+/**
+ * Turn selected label pairs into a Kubernetes selector.
+ *
+ * **Same key OR, different keys AND.** Picking `vgpu=off` and `vgpu=on` means "either
+ * vGPU state" — an operator comparing two pools — while adding `pool=a` narrows to
+ * pool a. Written as `key in (v1,v2)` for the same-key groups: repeating `key=v1,key=v2`
+ * is an AND and can never match, which is the mistake this function exists to prevent.
+ *
+ * A key whose value is empty is a bare presence check (`key`), not `key=`, because the
+ * latter is only valid for a label that really has an empty value.
+ */
+export function labelSelectorFor(pairs: ReadonlyArray<string>): string {
+  const byKey = new Map<string, string[]>();
+  for (const pair of pairs) {
+    const raw = pair.trim();
+    if (!raw) continue;
+    const index = raw.indexOf('=');
+    const key = index === -1 ? raw : raw.slice(0, index);
+    const value = index === -1 ? '' : raw.slice(index + 1);
+    const values = byKey.get(key) ?? [];
+    if (!values.includes(value)) values.push(value);
+    byKey.set(key, values);
+  }
+  const terms: string[] = [];
+  for (const [key, values] of byKey) {
+    // One value, and it is the empty string: the label only has to be present.
+    if (values.length === 1 && values[0] === '') terms.push(key);
+    else terms.push(`${key} in (${values.map((value) => value).join(',')})`);
+  }
+  return terms.join(',');
 }
 
 export interface NodeListStats {
@@ -78,6 +117,8 @@ export function nodeListApi(client: Client) {
     async list(params: NodeListParams) {
       const selectors = [NODE_SELECTOR];
       if (params.role === 'worker') selectors.push('!node-role.kubernetes.io/control-plane', '!node-role.kubernetes.io/master');
+      const labels = params.labels?.length ? labelSelectorFor(params.labels) : '';
+      if (labels) selectors.push(labels);
       const body = await client.request<{ items?: KubeObject[]; totalItems?: number; total_count?: number }>(base(params.cluster), {
         query: {
           page: params.page, limit: params.pageSize, sortBy: params.sortBy, ascending: params.order === 'asc',
@@ -152,6 +193,48 @@ export function nodeListApi(client: Client) {
         }
       }
       return [...counts.entries()].map(([role, count]) => ({ role, count })).sort((a, b) => a.role.localeCompare(b.role));
+    },
+    /**
+     * The filter options a cluster's nodes imply: its roles and its label pairs.
+     *
+     * One `limit=-1` read for both. `roles()` already paid that cost on its own, and
+     * the label filter needs the same rows — issuing two full reads of the same
+     * collection to build one toolbar is the kind of waste that only shows up on a
+     * cluster with hundreds of nodes.
+     *
+     * Labels are returned **unfiltered**: which of them are worth offering is a
+     * display decision (`isClassificationLabel`), and the API layer has no business
+     * knowing that `nvidia.com/gpu.product` is a driver fact rather than an
+     * operator's classification.
+     */
+    async facets(params: { cluster: string; signal?: AbortSignal }): Promise<{
+      roles: Array<{ role: string; count: number }>;
+      labels: Array<{ key: string; value: string; count: number }>;
+    }> {
+      const body = await client.request<{ items?: KubeObject[] }>(base(params.cluster), {
+        query: { limit: -1, labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),
+      });
+      const roles = new Map<string, number>();
+      const labels = new Map<string, { key: string; value: string; count: number }>();
+      for (const item of body.items ?? []) {
+        const nodeLabels = (item.metadata?.labels ?? {}) as Record<string, string>;
+        for (const [key, value] of Object.entries(nodeLabels)) {
+          if (key.startsWith('node-role.kubernetes.io/')) {
+            const role = key.slice('node-role.kubernetes.io/'.length);
+            if (!role || role === 'worker' || role === 'control-plane' || role === 'master') continue;
+            roles.set(role, (roles.get(role) ?? 0) + 1);
+            continue;
+          }
+          const pair = `${key}=${value}`;
+          const entry = labels.get(pair);
+          if (entry) entry.count += 1;
+          else labels.set(pair, { key, value, count: 1 });
+        }
+      }
+      return {
+        roles: [...roles.entries()].map(([role, count]) => ({ role, count })).sort((a, b) => a.role.localeCompare(b.role)),
+        labels: [...labels.values()].sort((a, b) => a.key.localeCompare(b.key) || a.value.localeCompare(b.value)),
+      };
     },
     async timeMetrics(params: { cluster: string; signal?: AbortSignal }) {
       const body = await client.request<{ items?: KubeObject[] }>(base(params.cluster), {
