@@ -247,43 +247,84 @@ function TagsControl({ id, value, disabled, onChange }: { id: string; value: str
   );
 }
 
-/** Editable key/value pairs, used for labels and annotations. */
+/**
+ * Editable key/value pairs, used for labels and annotations.
+ *
+ * Every existing row is editable, not just deletable. The first version rendered the
+ * key and value as read-only `<span>`s, so "change a label's value" was only possible
+ * by deleting the row and retyping it — which the reader experiences as "this dialog
+ * cannot edit labels".
+ *
+ * The rows are held as an *ordered list*, not re-derived from the record on every
+ * keystroke. Deriving them meant clearing a key produced a `''` entry, which the next
+ * render collapsed — the row the reader was editing disappeared mid-edit. The record is
+ * only what gets reported upward; the list is what the reader sees.
+ */
 function KeyValueControl({ id, value, disabled, onChange }: { id: string; value: unknown; disabled?: boolean; onChange: (next: Record<string, string>) => void }): React.ReactElement {
-  const record = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, string>) : {};
-  const entries = Object.entries(record);
+  const incoming = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, string>) : {};
+  /*
+   * `rows` is local state, synced from `value` only when the record changes *from the
+   * outside* (a refetch, or the parent resetting the form). Comparing the serialized
+   * form is enough here: these are flat string maps.
+   */
+  const [rows, setRows] = React.useState<Array<[string, string]>>(() => Object.entries(incoming));
+  const incomingKey = JSON.stringify(incoming);
+  const lastIncoming = React.useRef(incomingKey);
+  React.useEffect(() => {
+    if (lastIncoming.current === incomingKey) return;
+    lastIncoming.current = incomingKey;
+    setRows(Object.entries(JSON.parse(incomingKey) as Record<string, string>));
+  }, [incomingKey]);
+
   const [draftKey, setDraftKey] = React.useState('');
   const [draftValue, setDraftValue] = React.useState('');
+
+  /** Report the list upward as a record; a blank key is skipped rather than emitted. */
+  const emit = (next: Array<[string, string]>) => {
+    setRows(next);
+    const record: Record<string, string> = {};
+    for (const [key, entryValue] of next) {
+      if (key.trim() === '') continue;
+      record[key] = entryValue;
+    }
+    lastIncoming.current = JSON.stringify(record);
+    onChange(record);
+  };
 
   const add = () => {
     const key = draftKey.trim();
     if (!key) return;
-    onChange({ ...record, [key]: draftValue });
+    emit([...rows, [key, draftValue]]);
     setDraftKey('');
     setDraftValue('');
   };
 
+  /** True when another row already owns this key, which the API would reject. */
+  const isDuplicate = (index: number, key: string) =>
+    key !== '' && rows.some(([entryKey], position) => position !== index && entryKey === key);
+
   return (
     <div className="flex flex-col gap-2">
-      {entries.map(([key, entryValue]) => (
-        <div key={key} className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate rounded-ai-sm bg-ai-surface-2 px-2 py-1 font-ai-mono text-[11px] text-ai-fg-secondary">
-            {key}
-          </span>
-          <span className="min-w-0 flex-1 truncate rounded-ai-sm bg-ai-surface-2 px-2 py-1 font-ai-mono text-[11px] text-ai-fg-muted">
-            {entryValue}
-          </span>
-          <Button variant="ghost" size="icon" aria-label={`删除 ${key}`} disabled={disabled}
-            onClick={() => {
-              const next = { ...record };
-              delete next[key];
-              onChange(next);
-            }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="size-3.5">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </Button>
-        </div>
-      ))}
+      {rows.map(([key, entryValue], index) => {
+        const duplicate = isDuplicate(index, key);
+        return (
+          <div key={index} className="flex items-start gap-2" data-ai-row={key || `row-${index}`}>
+            <Input className="min-w-0 flex-1 font-ai-mono text-[11px]" disabled={disabled} value={key}
+              aria-label={`键 ${index + 1}`} aria-invalid={duplicate || undefined}
+              onChange={(event) => emit(rows.map((row, position) => position === index ? [event.target.value, row[1]] : row))} />
+            <Input className="min-w-0 flex-1 font-ai-mono text-[11px]" disabled={disabled} value={entryValue}
+              aria-label={`值 ${index + 1}`}
+              onChange={(event) => emit(rows.map((row, position) => position === index ? [row[0], event.target.value] : row))} />
+            <Button variant="ghost" size="icon" aria-label={`删除 ${key}`} disabled={disabled}
+              onClick={() => emit(rows.filter((_, position) => position !== index))}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="size-3.5">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </Button>
+            {duplicate ? <p role="alert" className="w-full text-xs text-ai-danger">键 {key} 已存在。</p> : null}
+          </div>
+        );
+      })}
       <div className="flex items-center gap-2">
         <Input id={id} className="flex-1" disabled={disabled} value={draftKey} placeholder="键"
           onChange={(event) => setDraftKey(event.target.value)} />

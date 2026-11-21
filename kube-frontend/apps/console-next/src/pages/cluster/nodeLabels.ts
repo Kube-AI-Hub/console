@@ -1,0 +1,97 @@
+import type { Translate } from '@kube-ai-hub/locales';
+
+/**
+ * Readable names for the label and annotation keys Kubernetes writes itself.
+ *
+ * A node carries dozens of keys like `feature.node.kubernetes.io/pci-10de.present`
+ * and `node.role.kubernetes.io/control-plane`; scanning them for "which one says this
+ * is a control-plane node" is slow, and the key itself is still the thing a reader
+ * pastes into `kubectl`. So the display keeps both: the friendly name first, the raw
+ * key beside it in the mono face.
+ *
+ * This is a *display* mapping, not a translation table for arbitrary keys. A key that
+ * is not listed is shown verbatim — inventing a name for `my-team/gpu-pool` would be
+ * worse than showing the key, because the reader would not recognise their own label.
+ *
+ * Keys are matched exactly (after trimming), so a versioned or prefixed variant that
+ * nobody anticipated falls through to the raw key rather than to a wrong name.
+ */
+const FRIENDLY: Record<string, string> = {
+  // Identity.
+  'kubernetes.io/hostname': '主机名',
+  'beta.kubernetes.io/instance-type': '实例类型',
+  'node.kubernetes.io/instance-type': '实例类型',
+
+  // Architecture and OS.
+  'kubernetes.io/arch': '架构',
+  'kubernetes.io/os': '操作系统',
+  'beta.kubernetes.io/arch': '架构',
+  'beta.kubernetes.io/os': '操作系统',
+
+  // Roles. The value is usually empty, which is exactly why the key needs a name.
+  'node-role.kubernetes.io/control-plane': '控制平面节点',
+  'node-role.kubernetes.io/master': '控制平面节点',
+  'node-role.kubernetes.io/worker': '工作节点',
+  'node-role.kubernetes.io/edge': '边缘节点',
+  'node-role.kubernetes.io/storage': '存储节点',
+
+  // Scheduling.
+  'node.kubernetes.io/exclude-from-external-load-balancers': '不加入外部负载均衡',
+  'node.kubernetes.io/unschedulable': '已停止调度',
+
+  // Node Feature Discovery: the feature key says what the hardware has.
+  'feature.node.kubernetes.io/rdma.capable': '支持 RDMA',
+  'feature.node.kubernetes.io/pci-10de.present': '有 NVIDIA 设备',
+  'feature.node.kubernetes.io/pci-15b3.present': '有 Mellanox 设备',
+  'feature.node.kubernetes.io/cpu-cpuid.AVX': '支持 AVX',
+  'feature.node.kubernetes.io/cpu-cpuid.AVX2': '支持 AVX2',
+  'feature.node.kubernetes.io/cpu-cpuid.AVX512F': '支持 AVX-512',
+
+  // NVIDIA device plugin: driver / CUDA / inventory.
+  'nvidia.com/cuda.driver-version.full': 'CUDA 驱动版本',
+  'nvidia.com/cuda.runtime-version.full': 'CUDA 运行时版本',
+  'nvidia.com/gpu.count': 'GPU 数量',
+  'nvidia.com/gpu.memory': 'GPU 显存（MiB）',
+  'nvidia.com/gpu.product': 'GPU 型号',
+  'nvidia.com/gpu.family': 'GPU 架构',
+  'nvidia.com/gpu.mode': 'GPU 模式',
+  'nvidia.com/gpu.present': '有 GPU',
+  'nvidia.com/gpu.machine': 'GPU 机型',
+  'nvidia.com/gpu.replicas': 'GPU 副本数',
+  'nvidia.com/gfd.timestamp': 'GPU 特征发现时间',
+
+  // Volume attachment, which decides where a pod may be scheduled.
+  'volume.kubernetes.io/selected-node': '已选择的节点',
+};
+
+/**
+ * The label Kubernetes itself uses to mark a cordoned node.
+ *
+ * Named here because the metadata panel checks it when explaining why a node is not
+ * schedulable — the key is the contract, not the display name.
+ */
+export const UNSCHEDULABLE_TAINT = 'node.kubernetes.io/unschedulable';
+
+/** The friendly name for a key, or `undefined` when we have none. */
+export function friendlyName(key: string): string | undefined {
+  return FRIENDLY[key.trim()];
+}
+
+/**
+ * Keys whose value is a bare flag (`true`, `false`, or empty).
+ *
+ * Shown as a state word instead of `=true`: on a role label the empty value means
+ * "yes, this role", and printing `node-role.kubernetes.io/worker=` leaves the reader
+ * wondering whether the value is missing or the label is broken.
+ */
+export function isFlagValue(value: string): boolean {
+  return value === '' || value === 'true' || value === 'false';
+}
+
+/** Render a flag value as a word, and anything else verbatim. */
+export function formatValue(value: string, t: Translate): string {
+  if (value === 'true') return t('node.metadata.flag.true');
+  if (value === 'false') return t('node.metadata.flag.false');
+  if (value === '') return t('node.metadata.flag.empty');
+  return value;
+}

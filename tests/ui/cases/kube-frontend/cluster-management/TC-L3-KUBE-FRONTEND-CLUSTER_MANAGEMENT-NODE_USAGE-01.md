@@ -3,7 +3,7 @@
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODE_USAGE-01`
 - **级别**: L3  **套件**: `point`
 - **模块**: `kube-frontend` / `cluster-management` `node-usage`
-- **入口**: `{BASE_URL}/kube-frontend/clusters/host/node-usage`
+- **入口**: `{BASE_URL}/kube-frontend/clusters/host/monitor?tab=ranking`
 - **需求**: `prd/kube-frontend/cluster-management/node-usage.md`
 
 ## 产品功能
@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/node-usage.md`](../../../../prd/kube-frontend/cluster-management/node-usage.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODE_USAGE-01** — 已知监控后端返回节点指标，当打开节点用量页，则服务端分页展示九类指标及容器组数，支持搜索、每页档位、刷新及指标排序。直接进入默认 CPU 降序，概览下钻携带已选指标；行数与同次排行响应的当前页一致，总数取 total_item。使用率乘100，load1 为原始负载，GPU 分配按卡数排序/按分配率展示，缺值显示 -，名称和 IP/控制面标记可下钻节点详情。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODE_USAGE-01** — 已知监控后端返回节点指标，当打开集群监控的「资源用量排行」页签（或访问 `/node-usage` 被重定向到该页签），则服务端分页展示九类指标及容器组数，支持搜索、每页档位、刷新及指标排序。直接进入默认 CPU 降序，概览下钻携带已选指标；行数与同次排行响应的当前页一致，总数取 total_item。使用率乘100，load1 为原始负载，GPU 分配按卡数排序/按分配率展示，缺值显示 -，名称和 IP/控制面标记可下钻节点详情。
 
 ### 关联设计
 
@@ -54,10 +54,11 @@
 ## 测试步骤
 
 1. 捕获页面同次 type=rank 响应，记下当前页节点与 CPU 比例
-2. 打开节点用量页，等待 surface 就绪
-3. 核对行数与当前页一致，总数来自 total_item
-4. 读取每行的三个使用率，核对都是 0-100 的整数
-5. 核对首行 CPU 使用率等于接口算出的最大值（乘 100 后取整）
+2. 打开集群监控「资源用量排行」页签，等待 surface 就绪
+3. 另开 /kube-frontend/clusters/host/node-usage，确认被重定向到该页签且 URL 带 tab=ranking
+4. 核对行数与当前页一致，总数来自 total_item
+5. 读取每行的三个使用率，核对都是 0-100 的整数
+6. 核对首行 CPU 使用率等于接口算出的最大值（乘 100 后取整）
 
 ## 期望结果
 

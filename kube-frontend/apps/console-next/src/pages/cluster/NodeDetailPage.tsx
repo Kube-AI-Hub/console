@@ -12,6 +12,8 @@ import { YamlDialog } from '@/components/resource/YamlDialog';
 import { toYaml } from '@/components/resource/yaml';
 import { ExecConsoleDialog } from '@/components/resource/ExecConsoleDialog';
 import { NodeMetadataDialog } from './NodeMetadataDialog';
+import { NodeMetadataPanel } from './NodeMetadataPanel';
+import { NodeTaintsBulkDialog } from './NodeTaintsBulkDialog';
 import { NodeResourcesPanel } from './NodeResourcesPanel';
 import { NodeInfoSidebar } from './NodeInfoSidebar';
 import { NodeResourceOverview } from './NodeResourceOverview';
@@ -165,32 +167,8 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
           <NodeResourceOverview node={node} cluster={cluster} />
         </TabsContent>
         <TabsContent value="metadata">
-          <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="node-detail:labels">
-            <div className="mb-3 flex gap-2">
-              <Button variant="secondary" size="sm" {...actionProps('node-detail:edit-labels')} onClick={() => setMetadataKind('labels')}>{t('node.action.labels')}</Button>
-              <Button variant="secondary" size="sm" {...actionProps('node-detail:edit-taints')} onClick={() => setMetadataKind('taints')}>{t('node.action.taints')}</Button>
-            </div>
-            <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('node.detail.labels')}</h2>
-            <ul className="flex flex-wrap gap-1">
-              {Object.entries(node.labels).map(([key, value]) => (
-                <li key={key} className="max-w-full truncate rounded-ai-md bg-ai-surface-2 px-2 py-0.5 text-[11px] text-ai-fg-secondary" title={`${key}=${value}`}>
-                  {key}={value}
-                </li>
-              ))}
-            </ul>
-            <h2 className="mb-3 mt-4 text-sm font-medium text-ai-fg">{t('node.detail.taints')}</h2>
-            {node.taints.length === 0 ? (
-              <p className="text-xs text-ai-fg-muted">{t('node.detail.noTaints')}</p>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {node.taints.map((taint) => (
-                  <li key={`${taint.key}-${taint.effect}`} className="text-ai-fg-secondary">
-                    {taint.key}{taint.value ? `=${taint.value}` : ''}:{taint.effect}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <NodeMetadataPanel cluster={cluster} node={node}
+            onEditLabels={() => setMetadataKind('labels')} onEditTaints={() => setMetadataKind('taints')} />
         </TabsContent>
         <TabsContent value="hardware">{tab === 'hardware' ? <NodeHardwarePanel node={node} cluster={cluster} /> : null}</TabsContent>
         <TabsContent value="pods">{tab === 'pods' ? <NodeResourcesPanel cluster={cluster} node={name} kind="pods" /> : null}</TabsContent>
@@ -203,7 +181,18 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
 
       <MutationAlert error={update.error} />
       <MutationAlert error={cordon.error} />
-      {node && metadataKind ? <NodeMetadataDialog cluster={cluster} node={node} kind={metadataKind}
+      {/*
+        * Taints go through the same dialog the node list uses, not a second one.
+        *
+        * The detail page used to edit taints as a YAML textarea while the list used a
+        * structured row editor. Two ways to write the same field meant two ways to get
+        * it wrong — and the YAML path could not tell the reader what `NoExecute` does
+        * to the pods already running. `names` of one makes the bulk dialog take its
+        * single-node branch (shared block only, no per-node collapse).
+        */}
+      {node && metadataKind === 'labels' ? <NodeMetadataDialog cluster={cluster} node={node}
+        onClose={() => setMetadataKind(null)} onSaved={refreshNode} /> : null}
+      {metadataKind === 'taints' ? <NodeTaintsBulkDialog cluster={cluster} names={[name]}
         onClose={() => setMetadataKind(null)} onSaved={refreshNode} /> : null}
       {modeOpen ? <GpuModeDialog cluster={cluster} name={name} onClose={() => setModeOpen(false)} onUpdated={refreshNode} /> : null}
       {terminalOpen && node ? <ExecConsoleDialog target={{ cluster, node: name }} title={`${t('container.terminal.title')} · ${name}`}

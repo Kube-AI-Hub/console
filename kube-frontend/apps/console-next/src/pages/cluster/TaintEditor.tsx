@@ -52,7 +52,12 @@ export function TaintEditor({ value, onChange, disabled, aiId = 'node-taints' }:
         <Input className="min-w-[8rem] flex-1" disabled={disabled} value={taint.value}
           aria-label={t('node.taints.value')} placeholder={t('node.taints.valuePlaceholder')}
           onChange={(event) => patch(index, { value: event.target.value })} />
-        <div className="w-44 shrink-0">
+        {/*
+          * `w-56`, not `w-44`: 「尽量不调度（软性限制）」 is the longest effect label and
+          * needs ~190px. At 176px it wrapped to two lines, which made every row of the
+          * taint editor taller than the row above it.
+          */}
+        <div className="w-56 shrink-0">
           <Select value={taint.effect} options={effects} {...(disabled === undefined ? {} : { disabled })}
             aria-label={t('node.taints.effect')} data-ai-id={`${aiId}:effect:${index}`}
             onValueChange={(effect) => patch(index, { effect })} />

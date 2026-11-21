@@ -8,7 +8,7 @@
 
 ## 产品功能
 
-资源用量排行页签复用 NodeRankingPanel（aiIdPrefix=cluster-monitor:ranking:），显示节点数排行并可导出当前 metric/order 的全量行为 JSON 文件 node.usage.rank.json（{cluster, metric, order, generatedAt, items:[{name, values}]}）；无数据时导出按钮禁用并提示「没有可导出的数据」；node-usage 页同时获得同款导出。
+资源用量排行页签复用 NodeRankingPanel（aiIdPrefix=cluster-monitor:ranking:），显示节点数排行并可导出当前 metric/order 的全量行为 JSON 文件 node.usage.rank.json（{cluster, metric, order, generatedAt, items:[{name, values}]}）；无数据时导出按钮禁用并提示「没有可导出的数据」。`/node-usage` 已退役为到该页签的重定向。
 
 ### 关联需求
 
@@ -48,7 +48,6 @@
 5. 核对导出 items 覆盖 API 全量行（不是当前页），每项有 name 与 values；对同一节点的同一指标值与 API 数值一致
 6. 切换 metric（如 node_memory_utilisation）与排序：核对表格按新指标刷新，导出 JSON 的 metric/order/items 随之变化
 7. 用 page.route 让 nodes?type=rank 返回 200 空结果（total_item=0, results=[]）：核对表格空态、导出按钮 disabled 且 title 为「没有可导出的数据」
-8. 打开 /kube-frontend/clusters/host/node-usage，核对默认前缀 node-usage:export 存在且可点击（同一能力在独立页可用）
 
 ## 期望结果
 
@@ -56,15 +55,15 @@
 - 导出文件名 node.usage.rank.json，JSON 结构 {cluster, metric, order, generatedAt, items:[{name, values}]} 完整
 - 导出为全量行而非当前页；数值与 API 一致；切换 metric/order 后导出内容跟随
 - 空数据时按钮禁用并显示 exportEmpty 提示
-- node-usage 页也有导出按钮（node-usage:export）
+- /node-usage 重定向到 monitor?tab=ranking，页面只剩页签这一处入口
 
 ## 失败排查
 
 - 导出只有一页：实现取了当前 pageSize 而不是全量（pageSize=-1 或逐页拉取）
 - 下载文件名不对：a.download 写死或未设置
 - 空数据仍可点导出：disabled 条件只看 loading 没看 rows.length
-- ranking 页签行数与 node-usage 页不同：aiIdPrefix 改造时误改了查询参数
+- ranking 页签行数与概览预览不同：aiIdPrefix 改造时误改了查询参数
 
 ## 产品改版后如何更新自动化
 
-- 句柄：cluster-monitor:ranking:surface / :ranking:export / :ranking:metric / :ranking:<metric>:<node> / node-usage:export
+- 句柄：cluster-monitor:ranking:surface / :ranking:export / :ranking:metric / :ranking:<metric>:<node>

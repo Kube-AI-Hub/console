@@ -510,6 +510,15 @@ export interface NodeDetail extends NodeSummary {
   allocatedLimits: Record<string, string>;
   gpuTopology: Array<Record<string, string>>;
   labels: Record<string, string>;
+  /**
+   * `metadata.annotations`, verbatim.
+   *
+   * Separate from `labels` because the two answer different questions: labels are
+   * selectors a reader may edit, annotations are where controllers record what they
+   * did (device-plugin inventory, CUDA versions, admission results). The metadata tab
+   * shows both; only labels are editable.
+   */
+  annotations: Record<string, string>;
   nodeInfo: {
     osImage: string;
     kernelVersion: string;
@@ -555,6 +564,7 @@ export function toNodeDetail(item: KubeNode): NodeDetail {
     gpuTopology: Array.isArray(nodeInfo['gpuTopology']) ? nodeInfo['gpuTopology'].filter((row) =>
       row && typeof row === 'object' && !Array.isArray(row)).map(asRecord) : [],
     labels: (item.metadata?.labels ?? {}) as Record<string, string>,
+    annotations: (item.metadata?.annotations ?? {}) as Record<string, string>,
     taints: (((item.spec ?? {})['taints'] ?? []) as Array<Record<string, unknown>>).map((taint) => ({
       key: String(taint['key'] ?? ''),
       value: String(taint['value'] ?? ''),

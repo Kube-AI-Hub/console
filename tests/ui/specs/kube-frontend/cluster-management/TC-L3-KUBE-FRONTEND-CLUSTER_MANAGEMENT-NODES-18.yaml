@@ -1,0 +1,30 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情与列表共用一个污点编辑器，Effect 单行且文案按影响写
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18
+story:
+- US5
+- US9
+product: 在详情页加一条污点时，看到的是与列表页同一个编辑器，并且知道它会驱逐存量容器组。
+preconditions:
+- 当前账号可写节点；节点存在
+steps:
+- 打开节点详情「元数据」页签，点「编辑污点」
+- 核对对话框与列表页批量编辑污点打开的是同一个表面
+- 读取 Effect 下拉当前值的 computed white-space
+- 展开下拉，读取三个选项的中文
+- 读取任一 Effect 的说明文案
+- 关闭对话框，不做写入
+expected:
+- 详情页与列表页打开同一个对话框，句柄为 node-taints-bulk:surface
+- Effect 触发器为 white-space: nowrap，长文案不折成两行
+- 三个 Effect 为：拒绝调度（仅限新 Pod）、尽量不调度（软性限制）、禁止运行并驱逐
+- 每种 Effect 有一句说明，讲清已经在运行的容器组会怎样

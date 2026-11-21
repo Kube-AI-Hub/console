@@ -21,6 +21,8 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-13
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18
 
 ## 概述
 
@@ -1169,3 +1171,65 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **待环境核实**：`nodes/<node>/pods` 的请求形状取自旧 console 源码，本轮没有可用集群（mlu370 缺凭据、A100/B200 跑重构前构建），因此**监控两列的正分支未在真实环境验证**；失败路径由单元测试与「监控不可用」提示覆盖，不会静默显示 0。
 
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-42 — 元数据页签：三区块、搜索、友好名，注解只读（2026-11-21）
+
+**为什么**：旧 console 的节点元数据页是两张只读卡片（`LabelsCard`、`AnnotationsCard`），标签平铺成几十个 `key=value` 小块，注解**根本没有**——新 UI 只有标签和污点，注解完全缺失。同时新 UI 的标签区是一串纯文本 chip，没有搜索、没有可读名称，`feature.node.kubernetes.io/pci-10de.present` 和 `nvidia.com/cuda.runtime-version.full` 混在一起，读者找一条标签只能逐行扫。
+
+**旧页能力清点**（先做，避免把增强当成复刻，也避免把缺失当成有意省略）：
+
+| 旧能力 | 迁移前 | 归宿 |
+| --- | --- | --- |
+| 标签卡片 | 有，纯文本 chip | 元数据页签 · 标签区（增强：搜索 + 友好名 + 可编辑） |
+| 注解卡片 | **完全缺失** | 元数据页签 · 注解区（新增，只读 + 搜索） |
+| 污点 | 有，一行 `key=value:effect` | 元数据页签 · 污点区（增强：结构化表格 + Effect 说明） |
+
+> 旧元数据页**没有**污点、没有搜索、没有编辑；污点在旧页的运行状态页签下。本页的搜索、友好名与编辑入口是产品增强，不是旧能力。
+
+**做法**：
+
+1. **三区块共用一个 `KeyValueSection`**。标签与注解只差「能不能编辑」，写两份必然在搜索、空态、值格式化上分叉——旧 console 的两张卡片已经分叉过一次（标签有卡片壳、注解没有）。
+2. **搜索同时匹配键、值与友好名**。只搜键会漏掉「输入控制平面找 role 标签」这种最常见的用法。
+3. **友好名是显示层映射，不是翻译**。`nodeLabels.ts` 精确匹配一张表，未列出的键原样显示——给 `my-team/gpu-pool` 臆造一个中文名比显示原键更糟，读者会认不出自己的标签。友好名在前、原始键随后并以等宽字体呈现：显示名给人读，键名给 `kubectl` 用。
+4. **布尔与空值显示为「是 / 否 /（空）」**。角色标签的值是空串，`node-role.kubernetes.io/worker=` 会让读者怀疑标签坏了。
+5. **注解只读**。注解是控制器写自己做了什么的地方（设备清单、CUDA 版本、准入结果）。手工改会让节点与写它的组件脱节，而页面上没有任何东西能告诉读者该重跑哪个组件。产品确认只读。
+6. **污点用表格而非 `key=value:effect` 字符串**。三个字段只有放在一起才有意义，但 Effect 需要独立一列才能承载中文名与说明；粘在键后面就没有位置放 tooltip。
+7. **Effect 中文按语义定稿**（见 NODES-43）。
+
+**被否方案**：
+- 把注解做成可编辑。见上：编辑注解的失败模式（组件与节点脱节）在页面上不可见。
+- 友好名做成完整翻译（每个键一个 `t()` 文案）。键空间是开放的，第三方设备插件随时新增；翻译表会变成一张永远不全的清单。
+- 标签保持 chip 平铺、只加搜索。chip 的 `max-w-full truncate` 让长键值只能靠 title 看全，而这一页的用途正是读键值。
+
+**何时重新考虑**：若节点标签数量稳定在个位数，chip 平铺比列表更省空间；或注解出现「用户自定义、需要手改」的类别时，给那一类单独开编辑入口。
+
+**验证**：`node-metadata-panel.test.tsx` 覆盖搜索匹配键/值/友好名、无匹配文案、未知键原样显示、布尔与空值格式化、注解区无编辑入口；`node-controls.test.tsx` 覆盖标签编辑可改已有值。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-43 — 污点编辑只有一份，Effect 文案按「对存量 Pod 的影响」写（2026-11-21）
+
+**为什么**：同一个字段有两套编辑器——节点列表用 `NodeTaintsBulkDialog`（结构化行编辑），节点详情用 `NodeMetadataDialog`（textarea 写 YAML）。两条写路径意味着两套校验、两种错误提示，而且 YAML 路径无法告诉读者 `NoExecute` 会驱逐正在运行的 Pod。截图里的 Effect 字段还被压成两行（「阻止调度并驱逐现有 / 容器组」）。
+
+**做法**：
+
+1. **详情页复用 `NodeTaintsBulkDialog`**，传 `names=[node.name]`。该组件在单节点时已走「只有公共区块、不渲染每节点折叠」的分支，无需为详情页加参数。
+2. **`NodeMetadataDialog` 只留标签**。删掉 `kind` 参数与污点的 textarea 分支，避免第三条写污点的路径。
+3. **`Select` 触发器加 `whitespace-nowrap`**。根因在共享组件：触发器自身允许换行时，内层 `truncate` 会先换行再截断。修在 `Select` 上，所有长选项下拉一起受益。
+4. **Effect 字段 `w-44` → `w-56`**。`尽量不调度（软性限制）` 约需 190px，176px 放不下。
+5. **三种 Effect 的文案按「对存量 Pod 的影响」定稿**，因为这才是读者判断的依据：
+
+| Effect | 中文 | 对已经在运行的 Pod |
+| --- | --- | --- |
+| `NoSchedule` | 拒绝调度（仅限新 Pod） | 不受影响 |
+| `PreferNoSchedule` | 尽量不调度（软性限制） | 不受影响，且没有其它节点时仍会调度上来 |
+| `NoExecute` | 禁止运行并驱逐 | **会被驱逐**（没有对应容忍度时） |
+
+直译「不执行」是最危险的错法：读者会理解成「Pod 里的程序不运行了」，而它的真实含义是「这里不欢迎你，而且要把你赶走」。中文名里保留「拒绝 / 尽量 / 驱逐」三个动作词，说明里补「存量 Pod 会怎样」。
+
+**被否方案**：
+- 详情页保留 YAML 编辑、只改文案。两条写路径的问题不会因为文案变好而消失，且 YAML 里没有位置放每行的说明。
+- 把 Effect 说明做成一整段常驻文字。三个 Effect 的说明并列时读者仍要自己对号入座；挂在选项与列表单元格上，读到哪个看哪个。
+- 只把 `w-44` 加宽、不改 `Select`。别处长选项仍然会折行。
+
+**何时重新考虑**：若 K8s 新增 Effect 类型，`TAINT_EFFECTS` 与三句说明要一起加；文案表与常量表分开维护时容易漏一边。
+
+**验证**：`node-controls.test.tsx` 断言详情页与列表页打开的是同一个对话框（`node-taints-bulk:surface`）、Effect 三种中文与说明存在、下拉在 176px 下不折行（computed `white-space: nowrap`）。

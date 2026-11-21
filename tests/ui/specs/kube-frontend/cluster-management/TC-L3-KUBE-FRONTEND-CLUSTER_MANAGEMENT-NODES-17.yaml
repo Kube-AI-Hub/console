@@ -1,0 +1,33 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 元数据页签的标签、污点与注解
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17
+story:
+- US5
+product: 从几十条标签里快速找到需要的那条，并看懂污点对调度的影响。
+preconditions:
+- 当前账号可读节点；节点带有标签与注解，且至少有一个污点
+steps:
+- 打开一个节点的详情，切到「元数据」页签
+- 读取页签名，确认是「元数据」而不是「标签与污点」
+- 在标签搜索框输入一个已知键的片段，再输入一个只出现在值里的片段
+- 清空搜索，核对含 role 的标签显示为「友好名称（原始键）」形式
+- 输入一个不存在的串，读取无匹配文案
+- 读取污点表格的表头与三种 Effect 的中文
+- 读取注解区，确认有列表与搜索框、且没有编辑入口
+- finally 不做写入，用例只读
+expected:
+- 三个区块都在：标签、污点、注解
+- 搜索同时匹配键与值；无匹配时说明没有匹配「{查询}」的条目，不显示空列表
+- 已知键显示友好名加原始键，未知键只显示原始键
+- 布尔与空值显示为「是 / 否 /（空）」，不是 `=true` 或悬空等号
+- 污点表格有键、值、Effect 三列，Effect 显示中文
+- 注解区只读，没有编辑按钮

@@ -96,7 +96,7 @@ describe('node page controls', () => {
     const close = vi.fn();
     const original = toNodeDetail(raw);
     const tree = (node: typeof original) => <I18nProvider locale="zh"><NodeMetadataDialog cluster="host" node={node}
-      kind="labels" onClose={close} onSaved={vi.fn()} /></I18nProvider>;
+      onClose={close} onSaved={vi.fn()} /></I18nProvider>;
     const client = new QueryClient();
     const view = render(<QueryClientProvider client={client}>{tree(original)}</QueryClientProvider>);
     view.rerender(<QueryClientProvider client={client}>{tree(toNodeDetail({

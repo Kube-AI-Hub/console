@@ -336,7 +336,11 @@ export function Select({
               className={cn(
                 inputClassName,
                 className,
-                'flex items-center justify-between gap-2 text-left',
+                // `whitespace-nowrap` is what makes `truncate` on the inner span work:
+                // without it the trigger itself wraps, so a long option became two
+                // lines ("阻止调度并驱逐现有 / 容器组") instead of one elided line.
+                // Measured on the node taint editor at `w-44`.
+                'flex items-center justify-between gap-2 whitespace-nowrap text-left',
                 selectedLabel ? 'text-ai-fg' : 'text-ai-fg-faint',
               )}
               // The full name is in the title so a hover reveals what the ellipsis hides.
