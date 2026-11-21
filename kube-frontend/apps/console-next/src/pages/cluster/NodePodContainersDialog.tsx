@@ -123,12 +123,14 @@ export function NodePodContainersList({
               *
               * The widths must be absolute: `table-fixed` derives them from the first
               * row's cells, and a percentage resolves against the table's own width,
-              * which is what we just stopped the parent from stretching.
+              * which is what we just stopped the parent from stretching. 650px is the
+              * cap the reader asked for — wide enough for a registry path to be mostly
+              * readable, narrow enough to leave the status columns usable.
               */}
             <table className="w-full table-fixed text-left text-xs">
               <thead className="text-ai-fg-muted">
                 <tr>
-                  <th className="w-[34rem] pb-2 pr-4 font-medium">{t('workloads.editSettings.container')}</th>
+                  <th className="w-[650px] pb-2 pr-4 font-medium">{t('workloads.editSettings.container')}</th>
                   <th className="w-32 pb-2 pr-4 font-medium">{t('cluster.column.status')}</th>
                   <th className="w-24 pb-2 pr-4 font-medium">{t('node.pods.containers.restarts')}</th>
                   <th className="pb-2 font-medium">{t('node.pods.containers.ports')}</th>

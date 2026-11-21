@@ -406,7 +406,7 @@ describe('node detail 容器组 tab', () => {
     expect(scrollBox.className).toContain('max-w-0');
     expect(scrollBox.className).toContain('min-w-full');
     const firstHeader = table.querySelector('thead th')!;
-    expect(firstHeader.className).toMatch(/w-\[34rem\]/);
+    expect(firstHeader.className).toMatch(/w-\[650px\]/);
     // Probes and hooks are chips whose tooltip names the handler.
     expect(cell('node-pods:containers:probes:api')).toBeTruthy();
     expect(cell('node-pods:containers:hooks:api')).toBeTruthy();
