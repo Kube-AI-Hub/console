@@ -84,8 +84,10 @@ function trendRange(): TimeRange {
  *    asked for a **range matrix** and parsed the **instant vector** field. That is fixed
  *    in `podMetrics`, and the value cells now share one formatter with the trend.
  *
- * Column order follows the card's reading order: 名称 → 项目 → 容器组 IP → GPU →
- * GPU 显存 → CPU → 内存. 项目 stays because a node runs pods from several projects.
+ * Column order follows the card's reading order: 名称 → 项目/容器组 IP → GPU →
+ * GPU 显存 → CPU → 内存. 项目 stays because a node runs pods from several projects, and
+ * it shares a cell with the pod's address: both are one short string about the same
+ * object, and stacking them costs the width of one.
  */
 export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; node: string; kind: 'pods' | 'events' }): React.ReactElement {
   const t = useT();
@@ -260,36 +262,48 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
         </span>;
       },
     },
-    { key: 'namespace', title: t('cluster.workloads.column.project') },
     {
-      key: 'podIP',
-      title: t('workloads.field.podIP'),
+      /*
+       * 项目 and 容器组 IP are one column, stacked.
+       *
+       * Both are short strings about the same object — a pod lives in exactly one
+       * project and holds one primary address — and each on its own spent a column's
+       * width on ten characters. Stacked they take the width of the project alone, and
+       * the cell mirrors the name cell's two-line shape: identity on top, the detail
+       * that qualifies it underneath.
+       *
+       * The IP keeps its own handle (`node-pods:pod-ip`) and its text stays the primary
+       * address alone; the `+N` badge is a sibling, so an automation reading the cell
+       * still gets `10.233.71.9`, never `10.233.71.9+1`.
+       */
+      key: 'namespace',
+      title: t('node.pods.column.projectIp'),
       render: (row) => {
         const pod = row as NodePodRow;
         const [primary, ...rest] = pod.podIPs;
-        return <span className="flex items-center gap-1">
-          {/*
-            * The handle sits on the primary address, not on the wrapper: a reader (or an
-            * automation) asking for the pod IP must get `10.233.71.9`, not
-            * `10.233.71.9+1` — the badge is a separate fact about how many more exist.
-            */}
-          <span className="font-mono text-[11px] tabular-nums text-ai-fg-secondary" data-ai-id="node-pods:pod-ip">{primary || '-'}</span>
-          {/*
-            * Every address, not just the primary. A pod on a multi-NIC network has one
-            * IP per attachment, and the old card showed the count as a badge whose
-            * tooltip listed them; a reader debugging SR-IOV needs the second one and
-            * cannot get it from `status.podIP`.
-            */}
-          {rest.length > 0 ? (
-            <Tooltip content={<ul className="flex flex-col gap-0.5">
-              {rest.map((ip) => <li key={ip} className="font-mono">{ip}</li>)}
-            </ul>}>
-              <span className="rounded-ai-sm bg-ai-surface-3 px-1 text-[11px] tabular-nums text-ai-fg-secondary"
-                data-ai-id="node-pods:pod-ip-more" aria-label={t('node.pods.containers.moreIps', { count: rest.length })}>
-                +{rest.length}
-              </span>
-            </Tooltip>
-          ) : null}
+        return <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-ai-fg-secondary" data-ai-id="node-pods:project">{pod.namespace || '-'}</span>
+          <span className="flex items-center gap-1">
+            <span className="font-mono text-[11px] tabular-nums text-ai-fg-muted" data-ai-id="node-pods:pod-ip">
+              {primary || '-'}
+            </span>
+            {/*
+              * Every address, not just the primary. A pod on a multi-NIC network has one
+              * IP per attachment, and the old card showed the count as a badge whose
+              * tooltip listed them; a reader debugging SR-IOV needs the second one and
+              * cannot get it from `status.podIP`.
+              */}
+            {rest.length > 0 ? (
+              <Tooltip content={<ul className="flex flex-col gap-0.5">
+                {rest.map((ip) => <li key={ip} className="font-mono">{ip}</li>)}
+              </ul>}>
+                <span className="rounded-ai-sm bg-ai-surface-3 px-1 text-[11px] tabular-nums text-ai-fg-secondary"
+                  data-ai-id="node-pods:pod-ip-more" aria-label={t('node.pods.containers.moreIps', { count: rest.length })}>
+                  +{rest.length}
+                </span>
+              </Tooltip>
+            ) : null}
+          </span>
         </span>;
       },
     },
