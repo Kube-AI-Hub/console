@@ -27,6 +27,13 @@ const STATUS_LOCALE_KEYS: Record<string, string> = {
   Failed: 'phase.failed',
   Unknown: 'phase.unknown',
   /*
+   * Namespace / project / user / member lifecycle. The old console labels `Active`
+   * as 活跃 and `Terminating` as 删除中; both used to print the raw enum here, so the
+   * same project read 「活跃」 on one page and `Active` on another.
+   */
+  Active: 'status.active',
+  Terminating: 'status.terminating',
+  /*
    * The pod list's four states arrive lowercased from the client (`running`, `waiting`,
    * `completed`, `error`) while the API spells phases capitalized. Both spellings map to the
    * same labels, so the cluster pods list cannot read "running" while the project page reads
@@ -52,4 +59,28 @@ export function statusLabel(t: (key: never) => string, status: string): string {
     ?? STATUS_LOCALE_KEYS[status.charAt(0).toUpperCase() + status.slice(1)]
     ?? STATUS_LOCALE_KEYS[status.toLowerCase()];
   return key ? t(key as never) : status;
+}
+
+/**
+ * RDMA port states, which are not Kubernetes phases.
+ *
+ * The agent answers InfiniBand's own port states (`active`, `down`, `init`, `armed`,
+ * `act-defer`, `no-change`) — a different vocabulary from `Running`/`Pending`, so it
+ * gets its own table rather than being folded into `STATUS_LOCALE_KEYS`. The old
+ * console maps exactly these six (`RDMA_PORT_STATE_*`), and they are what the port
+ * list's status column shows.
+ */
+const RDMA_STATE_KEYS: Record<string, string> = {
+  active: 'rdma.state.active',
+  down: 'rdma.state.down',
+  init: 'rdma.state.init',
+  armed: 'rdma.state.armed',
+  'act-defer': 'rdma.state.actDefer',
+  'no-change': 'rdma.state.noChange',
+};
+
+/** The translated label for an RDMA port state, or the value itself when unknown. */
+export function rdmaStateLabel(t: (key: never) => string, state: string): string {
+  const key = RDMA_STATE_KEYS[state.trim().toLowerCase()];
+  return key ? t(key as never) : state;
 }

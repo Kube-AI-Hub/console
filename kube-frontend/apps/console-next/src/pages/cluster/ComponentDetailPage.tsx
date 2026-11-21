@@ -7,6 +7,7 @@ import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { formatTimestamp } from '@/lib/time';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
+import { statusLabel } from '@/lib/status';
 
 export interface ComponentDetailPageProps {}
 
@@ -114,7 +115,7 @@ export function ComponentDetailPage(_props: ComponentDetailPageProps): React.Rea
                   {relatedPods.map((pod) => (
                     <tr key={`${pod.namespace}/${pod.name}`} data-ai-row={pod.name} className="border-t border-ai-line">
                       <td className="py-1.5 pr-3 font-medium text-ai-fg">{pod.name}</td>
-                      <td className="py-1.5 pr-3"><Badge>{pod.status}</Badge></td>
+                      <td className="py-1.5 pr-3"><Badge>{statusLabel(t, pod.status)}</Badge></td>
                       <td className="py-1.5 text-ai-fg-muted">{pod.node || '-'}</td>
                     </tr>
                   ))}

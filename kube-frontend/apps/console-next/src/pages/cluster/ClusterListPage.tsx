@@ -11,6 +11,7 @@ import { useColumnVisibility } from '@/components/resource/useColumnVisibility';
 import { MutationAlert, ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { ExecConsoleDialog } from '@/components/resource/ExecConsoleDialog';
 import { formatTimestamp } from '@/lib/time';
+import { statusLabel } from '@/lib/status';
 import { CLUSTER_DESCRIPTORS, useClusterList, useNodeUsage, useProjectPods, withNodeUsage, withProjectUsage, type ClusterKind } from './queries';
 import { NodesPage } from './NodesPage';
 
@@ -268,7 +269,7 @@ function NamespaceListPage({ kind, cluster }: ClusterListPageProps): React.React
                 hideBelow: 'md',
                 render: (row: Row) => {
                   const project = row as NamespaceSummary;
-                  return <Badge tone={project.status === 'Active' ? 'success' : 'warning'}>{project.status}</Badge>;
+                  return <Badge tone={project.status === 'Active' ? 'success' : 'warning'}>{statusLabel(t, project.status)}</Badge>;
                 },
               },
               {

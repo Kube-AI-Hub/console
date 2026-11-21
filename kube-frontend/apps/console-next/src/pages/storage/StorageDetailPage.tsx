@@ -161,7 +161,7 @@ export function StorageDetailPage({ kind, cluster, namespace, name }: StorageDet
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex items-center gap-2">
                 <h1 className="truncate text-base font-semibold text-ai-fg">{detail.alias || detail.name}</h1>
-                {detail.status ? <Badge tone={detail.status === 'Bound' || detail.status === 'Ready' ? 'success' : 'warning'}>{detail.status}</Badge> : null}
+                {detail.status ? <Badge tone={detail.status === 'Bound' || detail.status === 'Ready' ? 'success' : 'warning'}>{statusLabel(t, detail.status)}</Badge> : null}
                 {detail.federated ? <Badge tone="info">{t('resource.federated')}</Badge> : null}
               </div>
               {detail.alias ? <p className="text-xs text-ai-fg-muted">{detail.name}</p> : null}

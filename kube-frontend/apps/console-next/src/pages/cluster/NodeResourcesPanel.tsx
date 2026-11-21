@@ -7,6 +7,7 @@ import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatTimestamp } from '@/lib/time';
+import { statusLabel } from '@/lib/status';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
 
 type NodeEvent = Awaited<ReturnType<ReturnType<typeof nodeResourcesApi>['events']>>[number];
@@ -36,7 +37,7 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
           href={`/kube-frontend/${encodeURIComponent(workspace)}/clusters/${encodeURIComponent(cluster)}/projects/${encodeURIComponent(pod.namespace)}/pods/${encodeURIComponent(pod.name)}`}>{pod.name}</a>;
       } },
       { key: 'namespace', title: t('cluster.workloads.column.project') },
-      { key: 'status', title: t('cluster.column.status'), render: (row) => <Badge>{(row as WorkloadSummary).status}</Badge> },
+      { key: 'status', title: t('cluster.column.status'), render: (row) => <Badge>{statusLabel(t, (row as WorkloadSummary).status)}</Badge> },
     ] : [
       { key: 'type', title: t('cluster.column.status') },
       { key: 'reason', title: t('node.event.reason') },

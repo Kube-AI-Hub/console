@@ -9,6 +9,7 @@ import { ResourceErrorPanel, MutationAlert } from '@/components/resource/Resourc
 import { DefinitionRow } from '@/components/resource/DefinitionRow';
 import { formatTimestamp } from '@/lib/time';
 import { useAuth } from '@/shell/AuthProvider';
+import { statusLabel } from '@/lib/status';
 import { LoginHistoryPanel } from './LoginHistoryPanel';
 import { UserResetPasswordDialog } from './UserResetPasswordDialog';
 import { useResetUserPassword } from './queries';
@@ -54,7 +55,7 @@ export function UserDetailPage(_props: UserDetailPageProps): React.ReactElement 
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg font-semibold text-ai-fg">{account?.username || name}</h1>
             {account ? (
-              <Badge tone={account.state === 'Active' ? 'success' : 'danger'}>{account.state}</Badge>
+              <Badge tone={account.state === 'Active' ? 'success' : 'danger'}>{statusLabel(t, account.state)}</Badge>
             ) : null}
           </div>
         </div>

@@ -8,6 +8,7 @@ import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { useProjectsByWorkspace } from '@/components/projects/useProjects';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
+import { statusLabel } from '@/lib/status';
 
 /**
  * 工作台 — the reader's enterprise spaces and the projects inside them.
@@ -189,7 +190,7 @@ function ClusterWorkspaceGroups({
                   <Icon name="project" size={12} />
                   {project.alias || project.name}
                   {project.phase && project.phase !== 'Active' ? (
-                    <Badge tone="warning">{project.phase}</Badge>
+                    <Badge tone="warning">{statusLabel(t, project.phase)}</Badge>
                   ) : null}
                 </Link>
               </li>

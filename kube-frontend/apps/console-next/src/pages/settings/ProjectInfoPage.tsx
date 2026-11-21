@@ -9,6 +9,7 @@ import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { QuotaEditDialog } from './QuotaEditDialog';
 import { formatTimestamp } from '@/lib/time';
 import { DefinitionRow as Row } from '@/components/resource/DefinitionRow';
+import { statusLabel } from '@/lib/status';
 
 /**
  * 项目基本信息.
@@ -118,7 +119,7 @@ export function ProjectInfoPage({ cluster, namespace }: ProjectInfoPageProps): R
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-ai-fg">{t('projectInfo.attributes')}</h2>
               {info.status ? (
-                <Badge tone={info.status === 'Active' ? 'success' : 'warning'}>{info.status}</Badge>
+                <Badge tone={info.status === 'Active' ? 'success' : 'warning'}>{statusLabel(t, info.status)}</Badge>
               ) : null}
             </div>
             <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-[minmax(6rem,auto)_1fr]">

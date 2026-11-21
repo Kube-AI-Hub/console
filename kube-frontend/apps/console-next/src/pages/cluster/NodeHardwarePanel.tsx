@@ -6,6 +6,7 @@ import { Badge, Table } from '@kube-ai-hub/ui';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
+import { rdmaStateLabel } from '@/lib/status';
 import { topologyRows } from './nodeDetailModel';
 import { formatGpuMemory } from './gpuFormat';
 import { NodeTopology } from './NodeTopology';
@@ -60,7 +61,7 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
             { key: 'linkLayer', title: t('node.hardware.transport'), className: 'whitespace-nowrap', render: (row) => row.linkLayer === 'Ethernet' ? 'RoCE' : row.linkLayer },
             { key: 'port', title: t('node.hardware.port'), render: (row) => row.port || '-' },
             { key: 'state', title: t('cluster.column.status'), className: 'whitespace-nowrap', render: (row) => <span title={`physState: ${row.physicalState}`}>
-              <Badge tone={row.healthy ? 'success' : 'warning'}>{row.state}</Badge></span> },
+              <Badge tone={row.healthy ? 'success' : 'warning'}>{rdmaStateLabel(t, row.state)}</Badge></span> },
             { key: 'speedBytes', title: t('node.hardware.speed'), className: 'whitespace-nowrap', render: (row) => row.speedBytes === undefined ? '-' : `${row.speedBytes * 8 / 1e9} Gb/s` },
             { key: 'hca', title: t('node.hardware.hca'), render: (row) => <span className="block max-w-40 truncate" title={row.hca}>{row.hca || '-'}</span> },
             { key: 'firmware', title: t('node.hardware.firmware'), className: 'whitespace-nowrap', render: (row) => row.firmware || '-' },

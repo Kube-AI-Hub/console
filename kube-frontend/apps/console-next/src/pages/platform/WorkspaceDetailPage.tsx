@@ -8,6 +8,7 @@ import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { DefinitionRow } from '@/components/resource/DefinitionRow';
 import { formatTimestamp } from '@/lib/time';
+import { statusLabel } from '@/lib/status';
 
 /**
  * 企业空间详情.
@@ -96,7 +97,7 @@ export function WorkspaceDetailPage(_props: WorkspaceDetailPageProps): React.Rea
                     <span className="truncate font-medium text-ai-fg">{member.username}</span>
                     <span className="flex items-center gap-3 text-xs text-ai-fg-muted">
                       <span>{member.role || '-'}</span>
-                      <Badge tone={member.status === 'Active' ? 'success' : 'danger'}>{member.status}</Badge>
+                      <Badge tone={member.status === 'Active' ? 'success' : 'danger'}>{statusLabel(t, member.status)}</Badge>
                     </span>
                   </li>
                 ))}

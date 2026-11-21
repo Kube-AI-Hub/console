@@ -19,6 +19,7 @@ import { toYaml } from '@/components/resource/yaml';
 import { DefinitionRow } from '@/components/resource/DefinitionRow';
 import { formatQuantity } from '@/lib/quantity';
 import { formatTimestamp } from '@/lib/time';
+import { statusLabel } from '@/lib/status';
 
 /**
  * 持久卷详情.
@@ -82,7 +83,7 @@ export function PersistentVolumeDetailPage({ cluster }: PersistentVolumeDetailPa
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold text-ai-fg">{name}</h1>
-          {volume ? <Badge tone={volume.status === 'Bound' ? 'success' : 'neutral'}>{volume.status}</Badge> : null}
+          {volume ? <Badge tone={volume.status === 'Bound' ? 'success' : 'neutral'}>{statusLabel(t, volume.status)}</Badge> : null}
           <div className="ml-auto flex items-center gap-2">
             <Button variant="secondary" size="sm" {...actionProps('pv-detail:edit-info')} onClick={() => setEditingInfo(true)}>
               {t('resource.action.editInfo')}

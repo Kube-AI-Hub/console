@@ -15,6 +15,7 @@ import { useAuth } from '@/shell/AuthProvider';
 import { MutationAlert, ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatTimestamp } from '@/lib/time';
 import { useListRefresh } from '@/components/resource/useListRefresh';
+import { statusLabel } from '@/lib/status';
 
 /**
  * 集群成员.
@@ -200,7 +201,7 @@ export function ClusterMembersPage({ cluster }: ClusterMembersPageProps): React.
           title: t('platform.column.status'),
           width: 120,
           render: (row: ClusterMemberSummary) => (
-            <Badge tone={row.status === 'Active' ? 'success' : 'danger'}>{row.status}</Badge>
+            <Badge tone={row.status === 'Active' ? 'success' : 'danger'}>{statusLabel(t, row.status)}</Badge>
           ),
         },
         {
