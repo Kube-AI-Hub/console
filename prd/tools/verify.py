@@ -232,6 +232,9 @@ def main() -> int:
     # YAML 解析，5 分钟）。单测钉住两件事：索引答案与线性扫描一致、缓存仍能感知文件变化。
     total += run("用例索引单测", [sys.executable, "prd/tools/test_test_index.py"], REPO)
     total += run("缺口清单", [sys.executable, "prd/tools/gap_check.py", "--strict"], REPO)
+    # 页面段与 AC 都齐了，仍可能少画两列——2026-11-21 节点详情「容器组」页签就是这样。
+    # 这一项按老页的列标题比新页 schema，基线之外的新缺口即失败。
+    total += run("列表列集", [sys.executable, "prd/tools/column_audit.py", "--strict"], REPO)
     # Advisory: prints suspicious assertions but does not fail the run. Retry loops are
     # legitimate and would otherwise trip it.
     print("\n=== 弱断言提示（不阻断） ===", flush=True)

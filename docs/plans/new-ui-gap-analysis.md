@@ -171,7 +171,7 @@ $ python3 prd/tools/parity_check.py
 | 项目级容器组列表 `WorkloadListPage` | 8 | ✅ 都有（11-17 补） |
 | **节点详情「容器组」Tab** `NodeResourcesPanel` | **3** | ❌ 都没有 |
 
-#### 修复记录（2026-11-21）
+#### 修复记录（2026-11-21，**第一轮不完整，见下**）
 
 节点详情「容器组」页签已按旧卡片补齐，**保留 项目 / 状态 两列**，新增四列：
 
@@ -190,6 +190,38 @@ API 测试 `packages/api-client/test/node-resources.test.ts`（5 条）。
 
 > **仍未在真实环境验证**：`nodes/<node>/pods` 的请求形状取自旧 console 源码；本轮无可用集群
 > （mlu370 缺凭据、A100/B200 跑重构前构建），监控两列的正分支待部署环境复核。失败路径已由测试覆盖。
+
+#### 反思：为什么「补齐 7 列」之后仍然差得多
+
+产品复核后指出这一页与旧 console 仍有较多差异。逐项回读旧组件（`Cards/Pods/Item.jsx`、
+`Cards/Containers/Item.jsx`）后确认，**第一轮漏的不止两列**：
+
+| 旧卡片上的内容 | 第一轮 | 现状 |
+| --- | --- | --- |
+| GPU 用量、GPU 显存两条读数 | ❌ 只补了 CPU / 内存 | 仍缺 |
+| 运行中容器组显示**创建时间**（未运行才显示原因） | ❌ 只有原因 | 仍缺 |
+| **多网卡 IP** 的 tooltip（`networksStatus` 汇总） | ❌ 只有单 IP | 仍缺 |
+| 容器行：日志入口、终端入口、探针 Tag、生命周期 Tag、端口、进容器详情链接 | ❌ 只有镜像/就绪/重启/请求上限 | 仍缺 |
+| 列表**自动刷新 + watch**（Pod MODIFIED 就地更新） | ❌ | 仍缺 |
+
+**根因不是补错了，是补的依据错了**：我据以补列的清单来自**自己上一轮的缺口分析**，
+而不是旧组件的 render 树。上一轮的分析已经漏了这些，按它补齐自然补不齐。
+这正是指南 §1「清单先于实现」的反面：**清单也必须独立于自己上一轮的结论**。
+
+已把这条写进[迁移指南 §3.3.1](../../legacy-ui-migration-guide.md)与[单页模板](page-migration-template.md)的检查表。
+
+#### 逐列审计：22 个可静态配对的页，18 列缺失（8 处已登记基线）
+
+新增 `prd/tools/column_audit.py`（已接入 `verify.py`）：从旧页 `getColumns()` 取列标题、
+从新页 `columns: [...]` 取 schema 标题，配对后断言**老列集 ⊆ 新列集**。
+
+| 结论 | 页 |
+| --- | --- |
+| 已对齐 | 14 页（含 GpusPage 11/11、StorageClassesPage、SecretsPage、ServiceAccountsPage 等） |
+| **真缺口（棘轮基线）** | `EdgeNodesPage`（缺 6 列）、`WorkspaceProjectsPage`（缺 5 列用量）、`ClusterServiceAccountsPage` / `ClusterMembersPage`（缺角色列）、`ClusterVolumeSnapshotClassesPage`（缺卷快照计数）、`ClusterPersistentVolumeClaimsPage`（缺挂载状态）、`ClusterRolesPage` / `WorkspaceRolesPage`（缺描述列） |
+| 尚不能静态配对 | 71 个老页 / 32 个新页：共享 schema（`WorkloadListPage` 服务 8 种 kind、`PlatformListPage` 服务 3 类）与动态标题（`NodesPage` 的指标列）会给出假缺口，需按 kind 拆分后再审 |
+
+**门禁只能防「少画列」，防不了「画了但画错」**：字段格式、条件渲染、展开区内容仍靠人工按 render 树核对。
 
 **待逐列审计的清单**（按「子页面内嵌列表」优先级，机械扫出的候选，**不是结论**）：
 
