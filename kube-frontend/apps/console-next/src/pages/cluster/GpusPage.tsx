@@ -15,57 +15,6 @@ import { GPU_MODES } from './gpuModeConfig';
 import { VendorIcon } from './VendorIcon';
 
 /**
- * Compact card counts for the health ring's centre.
- *
- * `10000/10000` is eleven characters and cannot fit a 40px ring at any readable size —
- * the ring has no width constraint on its centre (`MetricRing` centres an
- * absolutely-positioned span), so a long label spills outside the arc instead of
- * shrinking. Abbreviating bounds the label regardless of fleet size, which is what lets
- * one font size serve every cluster.
- *
- * Two rules keep the abbreviation honest:
- *
- * - A unit is only used when it is the value's own magnitude. `100` is not `0.1千` and
- *   `1000` is not `0.1万`; the unit has to match the leading digit, or the label reads
- *   as a different order of magnitude.
- * - Rounding must not promote the value to a new order. `9994` is not `10.0千` (ten
- *   thousand); it is `1.0万`. The check is on the rounded result, so the cutover lands
- *   exactly where the shorter label would start lying.
- *
- * The exact numbers stay available: the tooltip spells them out and `data-ai-total` /
- * `data-ai-healthy` carry them for automation. The ring is a shape you read at a
- * glance, not the place to count to five digits.
- */
-export function formatCardCount(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value)) return '-';
-  if (value >= 10000) {
-    const wan = Number((value / 10000).toFixed(1));
-    return `${wan.toFixed(1)}万`;
-  }
-  if (value >= 1000) {
-    const qian = Number((value / 1000).toFixed(1));
-    // `9994` rounds to `10.0千`, which is a ten-thousand-scale label written in the
-    // thousand unit. Say it in the unit it now belongs to.
-    if (qian >= 10) return `${(value / 10000).toFixed(1)}万`;
-    return `${qian.toFixed(1)}千`;
-  }
-  return String(value);
-}
-
-/**
- * The ring's centre label: `healthy/total`, abbreviated when the numbers are large.
- *
- * A single font size, because the abbreviation already bounds the length. Stepping
- * the size down by character count (what the node band does) works while the label
- * stays inside the ring; at five digits no size fits, so the abbreviation has to
- * come first and the size second.
- */
-export function healthRatioLabel(healthy: number | undefined, total: number | undefined): string {
-  if (healthy === undefined || total === undefined) return '-';
-  return `${formatCardCount(healthy)}/${formatCardCount(total)}`;
-}
-
-/**
  * 集群显卡.
  *
  * One row per physical card, with server-side filters and pagination. Statistics
@@ -349,6 +298,33 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
       onSelect: () => applyNow({ type: '', vendor: '', status: '', nodeName: '', uuid: '' }),
       selected: noFilters, selectHint: t('gpu.stats.filterHint') },
     /*
+     * Degraded cards, right beside the total.
+     *
+     * `total - healthy`, because the stats endpoint reports only those two numbers — it
+     * has no `unhealthy` key, and inventing a second request for one subtraction would
+     * add a round trip that can disagree with the total it sits next to.
+     *
+     * Clicking filters the list to `status=unhealthy`, the same condition the status
+     * header sets. The tile is the number; the header is one popover away, and a reader
+     * who sees "5" wants to see which five.
+     *
+     * Tone is neutral at zero and warning above it — never success. Zero degraded cards
+     * is the absence of a problem, not an achievement to paint green; a green count in a
+     * band whose other tiles are neutral or accent reads as a status verdict about the
+     * fleet, which is the health ring's job. And one degraded card among ten thousand
+     * still belongs to no schedulable pool, so it warns on the count rather than being
+     * averaged away by the ratio.
+     */
+    { key: 'unhealthy', label: t('cluster.gpu.unhealthyCount'),
+      value: health ? health.total - health.healthy : undefined,
+      state: statState,
+      tone: health !== undefined && health.total - health.healthy > 0 ? 'warning' : 'neutral',
+      ...(health ? { tooltip: t('cluster.gpu.unhealthyTooltip', { unhealthy: health.total - health.healthy }) } : {}),
+      icon: <Icon name="gpu" size={40} />,
+      onSelect: () => applyNow({ status: applied.status === 'unhealthy' ? '' : 'unhealthy' }),
+      selected: applied.status === 'unhealthy',
+      selectHint: t('gpu.stats.filterHint') },
+    /*
      * Health is a readout, not a control.
      *
      * The endpoint does accept `status=healthy|unhealthy`, so a click could filter —
@@ -357,24 +333,36 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
      * never changes the answer is worse than no entrance. The node band's health tile
      * is read-only for the same reason.
      *
-     * The ring is the leading visual and the text column keeps the name and the
-     * percentage, so every tile in the band reads "mark or chart, then label, then
-     * value". The counts go inside the ring; the tooltip restates them in words.
+     * The percentage goes **inside** the ring and the card counts in the value column.
+     * The ring is the shape that carries "how full", so the number that fills it belongs
+     * at its centre; the counts are the qualifier and read better as a sentence
+     * ("9999 / 10000 张健康") than as a fraction squeezed into a 40px circle, where a
+     * five-digit pair had to be abbreviated to fit.
      */
-    { key: 'health', label: t('cluster.gpu.health'), value: percent, state: statState,
+    { key: 'health', label: t('cluster.gpu.health'),
+      /*
+       * `healthy / total`, without the words.
+       *
+       * The tile's label already says 健康比例 and the ring's centre carries the
+       * percentage, so "张健康" repeated the heading and cost the width that a
+       * four-digit pair needs. The tooltip keeps the sentence for anyone who wants it
+       * spelled out.
+       */
+      value: health ? `${health.healthy} / ${health.total}` : '-',
+      state: statState,
       tone: healthRatio === 1 ? 'success' : healthRatio === undefined ? 'neutral' : 'warning',
       ...(healthTooltip ? { tooltip: healthTooltip } : {}),
       icon: healthRatio === undefined ? <Icon name="gpu" size={40} /> :
         <MetricRing value={healthRatio * 100} tone={healthRatio === 1 ? 'success' : 'warning'} className="size-10"
           aria-label={healthTooltip}>
           {/*
-            * Abbreviated, not shrunk: see `healthRatioLabel`. The ring is 40px and its
-            * centre span has no width constraint, so a five-digit pair would spill
-            * outside the arc rather than wrap.
+            * The percentage at the ring's centre. Three or four characters at most
+            * (`100%`), so it fits the 40px arc at any fleet size — the counts that used
+            * to live here needed abbreviation once they reached five digits.
             */}
           <span className="text-[11px] font-semibold tabular-nums"
-            data-ai-id="cluster-gpus:health-ratio">
-            {healthRatioLabel(health?.healthy, health?.total)}
+            data-ai-id="cluster-gpus:health-percent">
+            {percent}
           </span>
         </MetricRing> },
     /*

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
 import { I18nProvider } from '@/i18n';
-import { GpusPage, formatCardCount, healthRatioLabel } from '@/pages/cluster/GpusPage';
+import { GpusPage } from '@/pages/cluster/GpusPage';
 import { GpuMonitorPanel } from '@/pages/cluster/GpuMonitorPanel';
 import { GpuDetailPage } from '@/pages/cluster/GpuDetailPage';
 
@@ -114,33 +114,77 @@ describe('GPU pages', () => {
     // reader is already looking at whenever the fleet is fully healthy.
     expect(screen.queryByRole('button', { name: /健康比例/ })).toBeNull();
     expect(document.querySelector('[data-stat-key="health"]')?.tagName).not.toBe('BUTTON');
-    // The counts live inside the ring, the percentage in the value column.
-    expect(document.querySelector('[data-ai-id="cluster-gpus:health-ratio"]')).toHaveTextContent('2/3');
+    // The percentage is what fills the ring, so it sits at the ring's centre; the
+    // counts sit under the name, bare, so a four-digit pair still fits.
+    expect(document.querySelector('[data-ai-id="cluster-gpus:health-percent"]')).toHaveTextContent('67%');
+    expect(document.querySelector('[data-stat-key="health"]')).toHaveTextContent('2 / 3');
+    // The words live in the tooltip, which is where a sentence belongs.
+    expect(document.querySelector('[data-stat-key="health"]')).not.toHaveTextContent('张健康');
   });
 
   /**
-   * The ring's centre has no width constraint — `MetricRing` centres an absolutely
-   * positioned span — so a five-digit pair spills outside the 40px circle instead of
-   * wrapping. Abbreviating is what makes one font size work at any fleet size.
+   * Degraded cards, right beside the total.
+   *
+   * The stats endpoint reports only `total` and `healthy`, so the degraded count is the
+   * subtraction. Clicking filters to `status=unhealthy` — the tile is the number, and a
+   * reader who sees "5" wants to see which five.
    */
-  it('abbreviates the ring label so ten thousand cards still fit', () => {
-    // Units follow the value's own magnitude: `100` is never `0.1千`.
-    expect(formatCardCount(8)).toBe('8');
-    expect(formatCardCount(999)).toBe('999');
-    expect(formatCardCount(1000)).toBe('1.0千');
-    expect(formatCardCount(9994)).toBe('1.0万');
-    expect(formatCardCount(10000)).toBe('1.0万');
-    expect(formatCardCount(12345)).toBe('1.2万');
-    expect(formatCardCount(undefined)).toBe('-');
+  it('shows the degraded card count and filters by it on click', async () => {
+    const calls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input)); calls.push(url);
+      if (url.pathname.endsWith('/nodes')) return Response.json({ items: [], totalItems: 0 });
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 45, healthy: 40, 'nvidia-B200': 45 })
+        : Response.json({ items: [raw], totalItems: 45 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
 
-    // The label never exceeds the nine characters a 40px ring holds at 11px.
-    expect(healthRatioLabel(10000, 10000)).toBe('1.0万/1.0万');
-    expect(healthRatioLabel(10000, 10000).length).toBeLessThanOrEqual(9);
-    expect(healthRatioLabel(8, 8)).toBe('8/8');
-    expect(healthRatioLabel(undefined, undefined)).toBe('-');
+    const degraded = await screen.findByRole('button', { name: /亚健康显卡/ });
+    expect(degraded).toHaveTextContent('5');
+    expect(degraded).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(degraded);
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.get('status')).toBe('unhealthy'));
+    expect(degraded).toHaveAttribute('aria-pressed', 'true');
+    // The status header reflects the same filter, so the two cannot disagree.
+    expect(document.querySelector('[data-ai-id="cluster-gpus:filter:status"]')).toHaveAttribute('data-active', 'true');
+
+    // A second click is the way back.
+    await userEvent.click(degraded);
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.has('status')).toBe(false));
+    expect(degraded).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('renders the abbreviated label when the fleet is ten thousand cards', async () => {
+  it('does not paint a zero degraded count green', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/nodes')) return Response.json({ items: [], totalItems: 0 });
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 8, healthy: 8, 'cambricon-MLU370': 8 })
+        : Response.json({ items: [raw], totalItems: 8 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
+    const degraded = document.querySelector('[data-stat-key="unhealthy"]')!;
+    // Zero is a fact, not a missing value: the tile still renders, saying 0.
+    expect(degraded).toHaveTextContent('0');
+    /*
+     * Zero is the absence of a problem, not an achievement. A green count in a band whose
+     * other tiles are neutral or accent reads as a status verdict about the fleet, which
+     * is the health ring's job.
+     */
+    expect(degraded.className).not.toContain('text-ai-success');
+    expect(degraded.className).not.toContain('ai-success');
+  });
+
+  /**
+   * The percentage has to fit the ring at any fleet size, which is why it — and not
+   * the card counts — is what the ring's centre shows. `100%` is four characters; a
+   * five-digit pair needed abbreviation to fit the same 40px arc.
+   */
+  it('shows the percentage in the ring and the counts in the value column, at ten thousand cards', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
       if (url.pathname.endsWith('/nodes')) return Response.json({ items: [], totalItems: 0 });
@@ -150,9 +194,12 @@ describe('GPU pages', () => {
     }));
     mount(<GpusPage cluster="host" />);
     await screen.findByText('GPU-x');
-    const label = document.querySelector('[data-ai-id="cluster-gpus:health-ratio"]')!;
-    expect(label).toHaveTextContent('1.0万/1.0万');
-    // Exact numbers stay available for automation even though the ring abbreviates.
+    // Four characters, no abbreviation needed at any size.
+    expect(document.querySelector('[data-ai-id="cluster-gpus:health-percent"]')).toHaveTextContent('100%');
+    // The counts are spelled out in full, where there is room for them — no unit
+    // suffix, so `9999 / 10000` stays on one line.
+    expect(document.querySelector('[data-stat-key="health"]')).toHaveTextContent('9999 / 10000');
+    // And they stay on the attributes for automation.
     expect(document.querySelector('[data-ai-id="cluster-gpus:health"]')).toHaveAttribute('data-ai-total', '10000');
     expect(document.querySelector('[data-ai-id="cluster-gpus:health"]')).toHaveAttribute('data-ai-healthy', '9999');
   });
