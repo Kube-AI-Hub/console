@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { nodeListApi } from '@kube-ai-hub/api-client';
 import { api } from '@/api';
 import type { ListFilter } from '@kube-ai-hub/ui';
@@ -85,37 +84,38 @@ export function useVendorFilter(args: {
 }
 
 /**
- * Every node of the cluster, for a picker.
+ * Node options for a picker, searched on the server.
  *
- * `pageSize: -1` asks for the whole list in one read, which is what the node API means
- * by it. A cluster with enough nodes to make that expensive would need a remote-search
- * picker; the option list is the single place that change would land, which is the point
- * of keeping it here.
+ * The picker used to read every node once (`pageSize: -1`) and filter locally. A node
+ * is ~34 KB — its whole status plus 44 labels — so a 10000-node cluster meant 323 MiB
+ * of JSON parsed on the main thread to show a dropdown of names. Now each keystroke
+ * asks the server for the handful of nodes whose name matches, using the `name`
+ * parameter the list endpoint already supports.
  *
  * Each option carries the node's internal IP as a second line and as a search keyword.
  * Names are not always what a reader has: an alert, a pod's `spec.nodeName` and a
- * ticket all tend to quote the address, and a picker that only matched names made the
- * reader look the name up first. The IP is a `hint` rather than part of the label so the
- * entry stays one short line for the common case.
+ * ticket all tend to quote the address.
+ *
+ * The returned function is stable per cluster, so the filter's effect does not re-fire
+ * on every render.
  */
-export function useNodeOptions(cluster: string): Array<{ value: string; label: string; hint?: string; keywords?: string }> {
-  const query = useQuery({
-    queryKey: ['list-filter-nodes', cluster],
-    queryFn: ({ signal }) => nodeListApi(api).list({
-      cluster, page: 1, pageSize: -1, sortBy: 'name', order: 'asc', signal,
-    }),
-    // Nodes join and leave rarely within a session.
-    staleTime: 60_000,
-    retry: false,
-  });
-  return React.useMemo(
-    () => (query.data?.items ?? []).map((node) => ({
+export function useNodeSearch(cluster: string): (query: string) => Promise<Array<{ value: string; label: string; hint?: string; keywords?: string }>> {
+  return React.useCallback(async (query: string) => {
+    const trimmed = query.trim();
+    const body = await nodeListApi(api).list({
+      cluster, page: 1, pageSize: 50, sortBy: 'name', order: 'asc',
+      // An empty query would list the first 50 nodes, which is not "no filter" — it is
+      // an arbitrary slice presented as the whole set. Ask for nothing instead and let
+      // the panel say "type to search".
+      ...(trimmed ? { keyword: trimmed } : {}),
+    });
+    if (!trimmed) return [];
+    return body.items.map((node) => ({
       value: node.name,
       label: node.name,
       ...(node.internalIP ? { hint: node.internalIP, keywords: `${node.name} ${node.internalIP}` } : {}),
-    })),
-    [query.data],
-  );
+    }));
+  }, [cluster]);
 }
 
 /**
@@ -129,19 +129,21 @@ export function useNodeFilter(args: {
   title: string;
   aiId: string;
   emptyText?: string;
+  loadingText?: string;
   column?: string;
   multiple?: boolean;
 }): ListFilter {
-  const { cluster, title, aiId, emptyText, column, multiple = false } = args;
-  const options = useNodeOptions(cluster);
+  const { cluster, title, aiId, emptyText, loadingText, column, multiple = false } = args;
+  const loadOptions = useNodeSearch(cluster);
   return React.useMemo(() => ({
     key: 'nodeName',
     title,
     searchable: true,
     ...(multiple ? { multiple: true } : {}),
     ...(emptyText ? { emptyText } : {}),
+    ...(loadingText ? { loadingText } : {}),
     ...(column ? { column } : {}),
     aiId,
-    options,
-  }), [options, title, aiId, emptyText, column, multiple]);
+    loadOptions,
+  }), [loadOptions, title, aiId, emptyText, loadingText, column, multiple]);
 }

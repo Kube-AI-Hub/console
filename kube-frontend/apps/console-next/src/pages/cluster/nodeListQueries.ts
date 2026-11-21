@@ -38,29 +38,15 @@ export function useNodesTime(cluster: string) {
     queryFn: ({ signal }) => nodeListApi(api).timeMetrics({ cluster, signal }) });
 }
 
-/**
- * The roles the cluster actually uses, for the role filter.
+/*
+ * The role and label filter options are not fetched here.
  *
- * Shares the `node-list` cache key space so a mutation that invalidates the list also
- * refreshes the choices — a node that just gained a role should appear in the filter
- * without a reload.
+ * They used to be: two `limit=-1` reads of every node, one per dropdown. A node is
+ * ~34 KB (44 labels plus its whole status), so a 10000-node cluster meant 323 MiB of
+ * JSON parsed on the main thread to produce two short lists. The server now aggregates
+ * them in `GET /nodes/stats`, next to the counts it already computed from the same
+ * objects — see `useNodesStats`.
  */
-export function useNodeRoles(cluster: string) {
-  return useQuery({ queryKey: ['node-list-roles', cluster], retry: false, staleTime: 60_000,
-    queryFn: ({ signal }) => nodeListApi(api).roles({ cluster, signal }) });
-}
-
-/**
- * The filter options a cluster's nodes imply: roles and label pairs, from one read.
- *
- * Separate cache key from `useNodeRoles` on purpose — that one returns a different
- * shape, and sharing the key would let one query's data be read as the other's. The
- * roles query stays for callers that only need roles; this one is for the toolbar.
- */
-export function useNodeFacets(cluster: string) {
-  return useQuery({ queryKey: ['node-list-facets', cluster], retry: false, staleTime: 60_000,
-    queryFn: ({ signal }) => nodeListApi(api).facets({ cluster, signal }) });
-}
 
 export function timeOffsets(values: Record<string, NodeMetricValues>): Record<string, { offset: number | undefined; synced: boolean | undefined }> {
   const times = Object.values(values).map((entry) => entry.node_time_seconds).filter((value): value is number => value !== undefined && Number.isFinite(value)).sort((a, b) => a - b);

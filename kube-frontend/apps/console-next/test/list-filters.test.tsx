@@ -92,29 +92,55 @@ describe('useNodeFilter', () => {
     expect(result.current.column).toBe('nodeName');
   });
 
-  it('shows each node IP and lets the search match it', async () => {
-    // Names are not always what a reader has: an alert or a pod's `spec.nodeName`
-    // tends to quote the address, so the picker has to match it too.
+  it('asks the server for matches instead of shipping every node', async () => {
+    /*
+     * A node is ~34 KB (44 labels plus its whole status), so a 10000-node cluster used
+     * to mean 323 MiB of JSON parsed on the main thread to fill this dropdown. The
+     * picker now sends the typed text as the `name` parameter and takes what comes
+     * back — the request URL is the contract worth pinning.
+     */
+    const calls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      calls.push(url);
+      return Response.json({
+        items: [{ metadata: { name: 'gpu02' }, status: { addresses: [{ type: 'InternalIP', address: '172.16.10.21' }] } }],
+        totalItems: 1,
+      });
+    }));
+    const { result } = renderHook(
+      () => useNodeFilter({ cluster: 'host', title: 'Node', aiId: 'x:filter:node' }),
+      { wrapper },
+    );
+
+    // The whole list is never requested.
+    expect(result.current.options).toBeUndefined();
+    expect(typeof result.current.loadOptions).toBe('function');
+
+    const options = await result.current.loadOptions!('gpu');
+    const last = calls.at(-1)!;
+    expect(last.searchParams.get('name')).toBe('gpu');
+    // A bounded page, not `limit=-1`.
+    expect(last.searchParams.get('limit')).not.toBe('-1');
+
+    // The IP is a second line, not part of the name, and it is searchable.
+    expect(options).toHaveLength(1);
+    expect(options[0]!.label).toBe('gpu02');
+    expect(options[0]!.hint).toBe('172.16.10.21');
+    expect(options[0]!.keywords).toContain('172.16.10.21');
+  });
+
+  it('returns nothing for an empty query rather than an arbitrary first page', async () => {
+    // "The first 50 nodes" is not "no filter" — it would present an arbitrary slice as
+    // the whole set. The panel says "type to search" instead.
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      items: [
-        { metadata: { name: 'gpu02' }, status: { addresses: [{ type: 'InternalIP', address: '172.16.10.21' }] } },
-        { metadata: { name: 'a100-64' }, status: { addresses: [{ type: 'InternalIP', address: '172.28.4.64' }] } },
-      ],
-      totalItems: 2,
+      items: [{ metadata: { name: 'gpu02' }, status: {} }], totalItems: 1,
     })));
     const { result } = renderHook(
       () => useNodeFilter({ cluster: 'host', title: 'Node', aiId: 'x:filter:node' }),
       { wrapper },
     );
-    await waitFor(() => expect(result.current.options).toHaveLength(2));
-
-    const gpu02 = result.current.options!.find((option) => option.value === 'gpu02')!;
-    // The IP is a second line, not part of the name.
-    expect(gpu02.label).toBe('gpu02');
-    expect(gpu02.hint).toBe('172.16.10.21');
-    // And it is searchable.
-    expect(gpu02.keywords).toContain('172.16.10.21');
-    expect(gpu02.keywords).toContain('gpu02');
+    expect(await result.current.loadOptions!('   ')).toEqual([]);
   });
 
   it('omits the hint for a node that reports no address', async () => {
@@ -125,8 +151,8 @@ describe('useNodeFilter', () => {
       () => useNodeFilter({ cluster: 'host', title: 'Node', aiId: 'x:filter:node' }),
       { wrapper },
     );
-    await waitFor(() => expect(result.current.options).toHaveLength(1));
+    const options = await result.current.loadOptions!('bare');
     // An empty second line would be a blank row; absence is the honest rendering.
-    expect(result.current.options![0]!.hint).toBeUndefined();
+    expect(options[0]!.hint).toBeUndefined();
   });
 });

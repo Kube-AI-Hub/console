@@ -148,6 +148,20 @@ export interface ListFilter {
   searchable?: boolean;
   /** Text shown when nothing matches the typed filter. */
   emptyText?: string;
+  /**
+   * Fetch the options for a typed query instead of filtering `options` locally.
+   *
+   * For a list too large to send at once — every node in a cluster, where a node is
+   * ~34 KB — the picker has to ask the server for the handful of names that match
+   * what the reader typed. The host owns the request (it knows the endpoint and the
+   * auth), so this is a plain callback returning the options for one query.
+   *
+   * When present, `options` is ignored and the panel shows a loading row while the
+   * promise is in flight.
+   */
+  loadOptions?: (query: string) => Promise<Array<{ value: string; label: string; hint?: string; keywords?: string; disabled?: boolean }>>;
+  /** Text shown while `loadOptions` is in flight. */
+  loadingText?: string;
   /** Trigger width; defaults to 160px, enough for short values only. */
   widthClass?: string;
   /**
@@ -484,7 +498,37 @@ function ColumnFilter({ filter, value, onChange, labels }: {
    * — a node's IP under its name. Matching only the label would make that search
    * silently fail; putting the IP in the label would make every entry twice as wide.
    */
-  const matches = (filter.options ?? []).filter((option) => !keyword
+  /*
+   * Remote options, when the host cannot ship the whole list.
+   *
+   * A debounce, because every keystroke would otherwise be a request and the panel
+   * would flicker through results for prefixes the reader already moved past. 250ms
+   * is the same delay the page's other typed filters use.
+   */
+  const [remote, setRemote] = React.useState<Array<{ value: string; label: string; hint?: string; keywords?: string; disabled?: boolean }>>([]);
+  const [remoteLoading, setRemoteLoading] = React.useState(false);
+  React.useEffect(() => {
+    if (!filter.loadOptions) return undefined;
+    let cancelled = false;
+    setRemoteLoading(true);
+    const timer = setTimeout(() => {
+      filter.loadOptions!(query.trim()).then((next) => {
+        if (cancelled) return;
+        setRemote(next);
+        setRemoteLoading(false);
+      }).catch(() => {
+        if (cancelled) return;
+        setRemote([]);
+        setRemoteLoading(false);
+      });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [filter, query]);
+
+  const source = filter.loadOptions ? remote : (filter.options ?? []);
+  // Remote results are already narrowed by the server; re-filtering them locally
+  // would drop matches whose label differs from the query (a node's IP, say).
+  const matches = filter.loadOptions ? source : source.filter((option) => !keyword
     || option.label.toLowerCase().includes(keyword)
     || (option.keywords?.toLowerCase().includes(keyword) ?? false));
 
@@ -586,7 +630,11 @@ function ColumnFilter({ filter, value, onChange, labels }: {
                 <FilterOption key={option.value} label={option.label} {...(option.hint ? { hint: option.hint } : {})} selected={selectedSet.has(option.value)}
                   onSelect={() => chooseOne(option.value)} />
               ))}
-              {matches.length === 0 ? (
+              {remoteLoading ? (
+                <p className="p-2 text-xs text-ai-fg-muted" data-ai-id={filter.aiId ? `${filter.aiId}:loading` : undefined}>
+                  {filter.loadingText ?? '搜索中…'}
+                </p>
+              ) : matches.length === 0 ? (
                 <p className="p-2 text-xs text-ai-fg-muted">{filter.emptyText ?? '无匹配项'}</p>
               ) : null}
             </div>

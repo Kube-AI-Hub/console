@@ -20,7 +20,7 @@ import { taintValueText } from './nodeTaints';
 import { GpuModeDialog } from './GpuModeDialog';
 import { NodeJoinDialog } from './NodeJoinDialog';
 import { NodeTaintsBulkDialog } from './NodeTaintsBulkDialog';
-import { hasPendingMode, timeOffsets, useNodeFacets, useNodeRoles, useNodesList, useNodesMetrics, useNodesStats, useNodesTime } from './nodeListQueries';
+import { hasPendingMode, timeOffsets, useNodesList, useNodesMetrics, useNodesStats, useNodesTime } from './nodeListQueries';
 import { VendorIcon } from './VendorIcon';
 
 /**
@@ -82,13 +82,18 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
   const time = useNodesTime(cluster);
   const offsets = React.useMemo(() => timeOffsets(time.data ?? {}), [time.data]);
   const { stats, controlPlane } = useNodesStats(cluster);
-  const roles = useNodeRoles(cluster);
+  /*
+   * The role and label options arrive with the statistics, not from their own read.
+   *
+   * They used to be two `limit=-1` fetches of every node — 323 MiB at 10000 nodes, all
+   * parsed on the main thread, to fill two dropdowns. `GET /nodes/stats` aggregates
+   * them from the same informer objects it already counts.
+   */
   /*
    * Label options come from the cluster, like roles: an operator can label a machine
    * with anything, and a fixed list would leave their label unreachable from the
    * dropdown. One read serves both the role and the label dropdowns.
    */
-  const facets = useNodeFacets(cluster);
   const refresh = () => { void nodes.refetch(); void metrics.refetch(); void time.refetch(); void stats.refetch(); void controlPlane.refetch(); };
   const invalidate = () => {
     for (const key of ['node-list', 'node-list-stats', 'node-list-control-plane', 'node-list-metrics', 'node-list-time', 'node-detail', 'node-taints-bulk', 'cluster']) {
@@ -459,7 +464,7 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
        */
       { key: 'role', column: 'role', title: t('node.filter.role'), allLabel: t('node.filter.all'), aiId: 'nodes:filter:role', options: [
         { value: 'master', label: t('node.list.controlPlane') },
-        ...(roles.data ?? []).map((entry) => ({ value: entry.role, label: roleLabel(entry.role, t) })),
+        ...(stats.data?.roles ?? []).map((entry) => ({ value: entry.role, label: roleLabel(entry.role, t) })),
         { value: 'worker', label: t('node.list.worker') }] },
       /*
        * Multi-select here, single-select on the GPU list: this page's endpoint splits
@@ -480,7 +485,7 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
       { key: 'labels', column: 'labels', title: t('node.filter.labels'), allLabel: t('node.filter.all'),
         aiId: 'nodes:filter:labels', searchable: true, multiple: true,
         emptyText: t('node.list.noLabels'),
-        options: classificationFacets(facets.data?.labels ?? []).map(({ key, value, count }) => ({
+        options: classificationFacets(stats.data?.labels ?? []).map(({ key, value, count }) => ({
           value: `${key}=${value}`,
           // Readable name first when we have one, then the value — and the raw pair
           // as the hint, because that is what `kubectl get -l` takes.

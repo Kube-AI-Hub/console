@@ -18,6 +18,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-11
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-12
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-29
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-13
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
@@ -30,6 +31,8 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28
 
@@ -1468,7 +1471,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **同类风险**：任何反色表面都有这个陷阱。`Navigation.tsx` 的折叠提示与 `Toggles.tsx` 的角标也用 `bg-ai-fg text-ai-bg`，它们目前只放纯文本，没有前景色类；若将来在其中加内容，契约测试会拦下。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-59 — 当前值走即时读，趋势单独走范围读（2026-11-22）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-62 — 当前值走即时读，趋势单独走范围读（2026-11-22）
 
 承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`、`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27`。
 
@@ -1490,7 +1493,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **验证**：`node-resources.test.ts` 覆盖即时读的请求形状（`last=true`、无 `start`/`step`）、矩阵解析取最后一点、`NaN` 不变成 0、GPU/显存两列、`podTrends` 的 `resources_filter` 与按 `namespace/pod` 归组、空页不发请求；`node-pods-tab.test.tsx` 覆盖四条迷你趋势、无序列的列不画图、切换窗口触发第二次读取；ai-kit `trend-chart.test.tsx` 覆盖 `height` 默认 96 与指定 40。mlu370 实测（2026-11-22）：`host` / `njc-0f06-ai02-ds4` 的 174 条 CPU、174 条内存、1 条 GPU 与 1 条显存序列全部解析成功，页面 CPU 显示 `420 m` 而不是 `-`。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-60 — 指标列是「值 + 行内趋势」，不是四个额外列（2026-11-22）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-63 — 指标列是「值 + 行内趋势」，不是四个额外列（2026-11-22）
 
 承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27`。
 
@@ -1511,7 +1514,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **验证**：`node-pods-tab.test.tsx` 断言 `node-pods:trend:cpu:<pod>` 存在且 `data-ai-points="2"`、`data-ai-trend-height="40"`，无序列的内存格没有趋势节点；ai-kit `trend-chart.test.tsx` 断言默认 96 与显式 40 两种高度、viewBox 与路径不变。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-61 — 容器列表用弹窗承载，内容按旧容器行补齐（2026-11-22）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-64 — 容器列表用弹窗承载，内容按旧容器行补齐（2026-11-22）
 
 承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28`。
 
@@ -1560,3 +1563,37 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若运维希望自己挑选「哪几个标签固定在列里显示」（而不是按前缀推断），改为在「显示列」里提供标签键勾选；那时前缀表退化为默认建议而不是唯一依据。
 
 **验证**：`node-label-classification.test.ts` 锁住 13 个系统/厂商前缀被排除、`xpu*` 被排除、未知前缀保留、facets 按使用数排序；`node-label-selector.test.ts` 锁住同键 OR、跨键 AND、空值即存在性、含斜杠的键、去重；`node-label-chips.test.tsx` 锁住空态「-」、三个以内全显示、第四个起折叠、浮层列出全部。mlu370 `agent` 实测：标签列显示 `lubricant-demo/node-purpose=flash-next-training` 与 `vgpu=off`（无系统前缀）；筛选 `node-purpose` 后行数 3→1 且请求为 `labelSelector=!node-role.kubernetes.io/edge,lubricant-demo/node-purpose+in+(flash-next-training)`；再选 `vgpu=off` 得到两键 AND；`+3` 浮层列出全部 6 个标签且可滚动；全选后「已选 3 项」且批量编辑污点可用；1024px 以下该列带 `hidden lg:table-cell` 收起。console-next 509 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-60 — 筛选项由服务端聚合，节点选择器改服务端搜索（2026-11-22）
+
+**关联需求**：`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-29`
+
+**为什么**：NODES-59 的筛选选项是客户端拉全量节点后聚合的。`agent` 集群实测单个节点响应体 **33.9 KB**（44 个标签 + 整个 status），按此推算：
+
+| 节点数 | 单次全量读 | 页面实际发生 |
+| --- | --- | --- |
+| 1000 | 32.3 MiB | 64.6 MiB（roles + facets 各一次） |
+| 10000 | **323.4 MiB** | **646.8 MiB** |
+
+而且这份 JSON 要在主线程 `JSON.parse`，再逐条构造对象、遍历 44 万次标签拼 Map 键。10000 节点下页面会冻结数秒，不是「慢一点」而是不可用。
+
+**做法**：
+1. **`GET /nodes/stats` 同时返回 facets**。它本来就从 informer 的对象里统计厂商计数，角色与标签聚合是同一批对象上的另一次遍历，不额外读 API。响应保持扁平数值（`total`/`healthy`/`nvidia`…）不变，另加 `roles` 与 `labels` 两个数组——既有调用方读到的数字一模一样。
+2. **角色/标签的排除规则移到服务端**。客户端不再看到单个节点，`worker`/`control-plane`/`master` 的排除只能跟着搬。标签**不过滤**：哪些值得展示是展示层的判断，服务端不该编码它。
+3. **结果排序**。Go 的 map 迭代是随机的，不排序的筛选下拉会在每次刷新后重排，无法使用。
+4. **facets 失败不影响计数**。计数是主答案且已算出；facets 出错时降级为空选项，统计条仍然正确。
+5. **显卡页的节点选择器改为服务端搜索**。`ListFilter` 新增可选的 `loadOptions(query)`：存在时搜索走服务端（250ms 防抖），面板显示「搜索中…」，`options` 被忽略。节点选择器用它，每次按键发 `?name=<输入>&limit=50`，不再 `pageSize: -1`。
+6. **空查询返回空列表**，而不是「前 50 个节点」——后者会把任意切片当作全集呈现。
+
+**为什么合并进 `/stats` 而不是新端点**：两者都是「这个集群里有什么」的答案，都从同一批对象派生，新端点意味着再走一遍。用户选择了这个方案。
+
+**被否方案**：
+- 新增 `/nodes/facets` 端点。多一次遍历，且与 `/stats` 的缓存/失效生命周期要各管一套。
+- 保留客户端聚合，只加节点数上限保护。上限之上仍然不可用，等于把问题推给「别用大集群」。
+- 节点选择器继续拉全量、只加超时。323 MiB 不是超时能解决的问题。
+
+**已知限制**：`/stats` 的 facets 遍历的是 informer 里缓存的全部节点（受 `labelSelector` 约束）。10000 节点时这是内存里的一次遍历，毫秒级，但响应体随标签组合数增长——若某个集群有上千种不同标签组合，`labels` 数组本身会变大。届时应改为「按前缀/分页返回选项」。
+
+**何时重新考虑**：若 `/stats` 的 facets 响应超过 ~100 KB，或需要按标签前缀分组展示，改为独立的、可分页的选项端点。
+
+**验证**：`nodes_test.go` 的 `TestListFacets` 锁住计数、角色排除、标签不过滤、排序稳定。前端 `list-filters.test.tsx` 锁住「不发 `limit=-1`」「请求带 `name`」「空查询返回空」「IP 作为副行与搜索关键词」；`gpu-parity.test.tsx` 锁住显卡页节点选择器需要先输入才出现选项。Go `resource` 与 `kapis` 包测试通过。

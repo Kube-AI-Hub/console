@@ -64,6 +64,16 @@ export interface NodeListStats {
   total: number;
   healthy: number;
   vendors: Array<{ vendor: string; count: number }>;
+  /**
+   * Filter options the cluster's nodes imply, aggregated server-side.
+   *
+   * Built from the same `/stats` read as the counts: the alternative was a
+   * `limit=-1` fetch of every node (34 KB each — 323 MiB at 10000 nodes) just to
+   * populate two dropdowns. Absent when an older server does not send them, which is
+   * why the callers treat `[]` and `undefined` the same.
+   */
+  roles: Array<{ role: string; count: number }>;
+  labels: Array<{ key: string; value: string; count: number }>;
 }
 
 export const NODE_LIST_METRICS = [
@@ -140,13 +150,26 @@ export function nodeListApi(client: Client) {
       return toNodeSummary(body);
     },
     async stats(params: { cluster: string; signal?: AbortSignal }): Promise<NodeListStats> {
-      const body = await client.request<Record<string, number>>(`${base(params.cluster)}/stats`, {
+      const body = await client.request<Record<string, unknown>>(`${base(params.cluster)}/stats`, {
         query: { labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),
       });
-      if (!Number.isFinite(body.total) || !Number.isFinite(body.healthy)) throw new Error('Invalid node statistics');
-      return { total: body.total!, healthy: body.healthy!,
-        vendors: Object.entries(body).filter(([key, value]) => !['total', 'healthy'].includes(key) && Number.isFinite(value))
-          .map(([vendor, count]) => ({ vendor, count })).sort((a, b) => a.vendor.localeCompare(b.vendor)) };
+      const numbers = body as Record<string, number>;
+      if (!Number.isFinite(numbers.total) || !Number.isFinite(numbers.healthy)) throw new Error('Invalid node statistics');
+      /*
+       * The vendor counts are flat keys on the same object as the counts (`nvidia: 5`),
+       * so the facet arrays are the only non-numeric keys to exclude. Reading the body
+       * as `unknown` first is what lets both shapes live in one response without the
+       * numeric walk tripping over an array.
+       */
+      return {
+        total: numbers.total!, healthy: numbers.healthy!,
+        vendors: Object.entries(numbers)
+          .filter(([key, value]) => !['total', 'healthy', 'roles', 'labels'].includes(key) && Number.isFinite(value))
+          .map(([vendor, count]) => ({ vendor, count: count as number }))
+          .sort((a, b) => a.vendor.localeCompare(b.vendor)),
+        roles: Array.isArray(body.roles) ? (body.roles as Array<{ role: string; count: number }>) : [],
+        labels: Array.isArray(body.labels) ? (body.labels as Array<{ key: string; value: string; count: number }>) : [],
+      };
     },
     async controlPlaneCount(params: { cluster: string; signal?: AbortSignal }): Promise<number> {
       const body = await client.request<{ totalItems?: number }>(base(params.cluster), {
@@ -157,85 +180,6 @@ export function nodeListApi(client: Client) {
       return body.totalItems!;
     },
     metrics: (params: { cluster: string; names: string[]; signal?: AbortSignal }) => metrics(params.cluster, params.names, false, params.signal),
-    /**
-     * Every role the cluster actually uses, with how many nodes carry it.
-     *
-     * The filter offers these rather than a hard-coded list: a cluster administrator
-     * can label nodes with any role, and a filter that only knows the four roles this
-     * console ships would leave their nodes unreachable from the dropdown.
-     *
-     * One `limit=-1` read, the same shape `timeMetrics` already makes — the API has
-     * no role aggregate, and the alternative (a request per candidate role) is worse
-     * on every count.
-     */
-    async roles(params: { cluster: string; signal?: AbortSignal }): Promise<Array<{ role: string; count: number }>> {
-      const body = await client.request<{ items?: KubeObject[] }>(base(params.cluster), {
-        query: { limit: -1, labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),
-      });
-      const counts = new Map<string, number>();
-      for (const item of body.items ?? []) {
-        const labels = (item.metadata?.labels ?? {}) as Record<string, string>;
-        for (const key of Object.keys(labels)) {
-          if (!key.startsWith('node-role.kubernetes.io/')) continue;
-          const role = key.slice('node-role.kubernetes.io/'.length);
-          /*
-           * Two exclusions, both because the filter already covers them:
-           *
-           * - `worker` is the default role and is an explicit filter value meaning
-           *   "not control-plane", so counting the label would offer two ways to ask
-           *   the same question.
-           * - `control-plane` (and its pre-1.20 alias `master`) is what the `master`
-           *   filter matches. Listing it separately put 「控制平面节点」and「控制平面」
-           *   side by side, filtering identically.
-           */
-          if (!role || role === 'worker' || role === 'control-plane' || role === 'master') continue;
-          counts.set(role, (counts.get(role) ?? 0) + 1);
-        }
-      }
-      return [...counts.entries()].map(([role, count]) => ({ role, count })).sort((a, b) => a.role.localeCompare(b.role));
-    },
-    /**
-     * The filter options a cluster's nodes imply: its roles and its label pairs.
-     *
-     * One `limit=-1` read for both. `roles()` already paid that cost on its own, and
-     * the label filter needs the same rows — issuing two full reads of the same
-     * collection to build one toolbar is the kind of waste that only shows up on a
-     * cluster with hundreds of nodes.
-     *
-     * Labels are returned **unfiltered**: which of them are worth offering is a
-     * display decision (`isClassificationLabel`), and the API layer has no business
-     * knowing that `nvidia.com/gpu.product` is a driver fact rather than an
-     * operator's classification.
-     */
-    async facets(params: { cluster: string; signal?: AbortSignal }): Promise<{
-      roles: Array<{ role: string; count: number }>;
-      labels: Array<{ key: string; value: string; count: number }>;
-    }> {
-      const body = await client.request<{ items?: KubeObject[] }>(base(params.cluster), {
-        query: { limit: -1, labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),
-      });
-      const roles = new Map<string, number>();
-      const labels = new Map<string, { key: string; value: string; count: number }>();
-      for (const item of body.items ?? []) {
-        const nodeLabels = (item.metadata?.labels ?? {}) as Record<string, string>;
-        for (const [key, value] of Object.entries(nodeLabels)) {
-          if (key.startsWith('node-role.kubernetes.io/')) {
-            const role = key.slice('node-role.kubernetes.io/'.length);
-            if (!role || role === 'worker' || role === 'control-plane' || role === 'master') continue;
-            roles.set(role, (roles.get(role) ?? 0) + 1);
-            continue;
-          }
-          const pair = `${key}=${value}`;
-          const entry = labels.get(pair);
-          if (entry) entry.count += 1;
-          else labels.set(pair, { key, value, count: 1 });
-        }
-      }
-      return {
-        roles: [...roles.entries()].map(([role, count]) => ({ role, count })).sort((a, b) => a.role.localeCompare(b.role)),
-        labels: [...labels.values()].sort((a, b) => a.key.localeCompare(b.key) || a.value.localeCompare(b.value)),
-      };
-    },
     async timeMetrics(params: { cluster: string; signal?: AbortSignal }) {
       const body = await client.request<{ items?: KubeObject[] }>(base(params.cluster), {
         query: { limit: -1, labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),

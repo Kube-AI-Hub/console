@@ -225,9 +225,14 @@ describe('GPU pages', () => {
     await screen.findByText('GPU-x');
 
     await userEvent.click(document.querySelector<HTMLElement>('[data-ai-id="cluster-gpus:filter:node"]')!);
-    // Both nodes are options, so the reader picks instead of typing blind.
-    expect(await screen.findByRole('option', { name: 'gpu02' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'a100-64' })).toBeInTheDocument();
+    /*
+     * The picker searches on the server now, so the panel is empty until something is
+     * typed — a 10000-node cluster cannot ship every name to the browser. Typing is
+     * part of the interaction, not a shortcut around it.
+     */
+    const searchBox = await screen.findByRole('textbox', { name: '节点' });
+    await userEvent.type(searchBox, 'a100');
+    expect(await screen.findByRole('option', { name: 'a100-64' }, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('option', { name: 'a100-64' }));
     await waitFor(() => expect(lastListCall(calls)?.searchParams.get('nodeName')).toBe('a100-64'));
   });
