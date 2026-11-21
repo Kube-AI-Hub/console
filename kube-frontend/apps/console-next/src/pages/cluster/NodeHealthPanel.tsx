@@ -27,7 +27,14 @@ const CONDITION_ICONS: Record<string, IconName> = {
 
 export function NodeHealthPanel({ node, cluster }: { node: NodeDetail; cluster: string }): React.ReactElement {
   const t = useT();
-  const time = useNodesTime(cluster);
+  /*
+   * One node, so ask for that node. The offset is relative to the cluster median, which
+   * `timeOffsets` computes from whatever the response contains — on this page that is a
+   * single sample, so the value is the node's own reading rather than a comparison. The
+   * list page, where the median matters, passes every name from the statistics
+   * aggregation.
+   */
+  const time = useNodesTime(cluster, [node.name]);
   const clock = timeOffsets(time.data ?? {})[node.name];
   const clockSeconds = time.data?.[node.name]?.node_time_seconds;
   const clockDate = clockSeconds === undefined ? undefined : new Date(clockSeconds * 1000);

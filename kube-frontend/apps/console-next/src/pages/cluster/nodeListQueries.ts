@@ -33,9 +33,17 @@ export function useNodesMetrics(cluster: string, names: string[]) {
   });
 }
 
-export function useNodesTime(cluster: string) {
-  return useQuery({ queryKey: ['node-list-time', cluster], retry: false, staleTime: 30_000,
-    queryFn: ({ signal }) => nodeListApi(api).timeMetrics({ cluster, signal }) });
+/**
+ * NTP offsets for the given nodes.
+ *
+ * The names come from `useNodesStats` rather than from its own full read: the
+ * statistics aggregation already walks every node, and reading them again just to
+ * learn the names meant 34 KB per node for ~20 bytes of information.
+ */
+export function useNodesTime(cluster: string, names: string[]) {
+  return useQuery({ queryKey: ['node-list-time', cluster, names], retry: false, staleTime: 30_000,
+    enabled: names.length > 0,
+    queryFn: ({ signal }) => nodeListApi(api).timeMetrics({ cluster, names, signal }) });
 }
 
 /*

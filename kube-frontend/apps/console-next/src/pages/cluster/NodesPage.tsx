@@ -79,9 +79,14 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
   const rows = nodes.data?.items ?? [];
   const names = React.useMemo(() => rows.map((row) => row.name), [nodes.data?.items]);
   const metrics = useNodesMetrics(cluster, names);
-  const time = useNodesTime(cluster);
-  const offsets = React.useMemo(() => timeOffsets(time.data ?? {}), [time.data]);
   const { stats, controlPlane } = useNodesStats(cluster);
+  /*
+   * The NTP offsets are keyed by node name, and the names come from the statistics
+   * aggregation — which already walks every node. Asking for them separately meant a
+   * `limit=-1` read of 34 KB per node to extract ~20 bytes.
+   */
+  const time = useNodesTime(cluster, stats.data?.names ?? []);
+  const offsets = React.useMemo(() => timeOffsets(time.data ?? {}), [time.data]);
   /*
    * The role and label options arrive with the statistics, not from their own read.
    *

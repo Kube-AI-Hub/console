@@ -74,6 +74,8 @@ export interface NodeListStats {
    */
   roles: Array<{ role: string; count: number }>;
   labels: Array<{ key: string; value: string; count: number }>;
+  /** Every node name the counts were computed from, for the per-node metrics reads. */
+  names: string[];
 }
 
 export const NODE_LIST_METRICS = [
@@ -169,6 +171,7 @@ export function nodeListApi(client: Client) {
           .sort((a, b) => a.vendor.localeCompare(b.vendor)),
         roles: Array.isArray(body.roles) ? (body.roles as Array<{ role: string; count: number }>) : [],
         labels: Array.isArray(body.labels) ? (body.labels as Array<{ key: string; value: string; count: number }>) : [],
+        names: Array.isArray(body.names) ? (body.names as string[]) : [],
       };
     },
     async controlPlaneCount(params: { cluster: string; signal?: AbortSignal }): Promise<number> {
@@ -180,12 +183,15 @@ export function nodeListApi(client: Client) {
       return body.totalItems!;
     },
     metrics: (params: { cluster: string; names: string[]; signal?: AbortSignal }) => metrics(params.cluster, params.names, false, params.signal),
-    async timeMetrics(params: { cluster: string; signal?: AbortSignal }) {
-      const body = await client.request<{ items?: KubeObject[] }>(base(params.cluster), {
-        query: { limit: -1, labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),
-      });
-      const names = (body.items ?? []).map((item) => String(item.metadata?.name ?? '')).filter(Boolean);
-      return metrics(params.cluster, names, true, params.signal);
+    /*
+     * NTP offsets for every node, keyed by the names `/stats` reports.
+     *
+     * This used to read every node (`limit=-1`) just to learn the names — 34 KB per
+     * node to extract ~20 bytes. The names now arrive with the statistics aggregation,
+     * which already walks the same objects.
+     */
+    async timeMetrics(params: { cluster: string; names: string[]; signal?: AbortSignal }) {
+      return metrics(params.cluster, params.names, true, params.signal);
     },
   };
 }
