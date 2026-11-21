@@ -32,7 +32,7 @@ OLD = REPO / "src/pages"
 #: 这样「没写」和「决定不做」不会混在一起。
 #: Route directories kept only as redirects for old bookmarks. They intentionally have no
 #: navigation entry, so "not in the registry" is not a finding for them.
-ALIAS_ROUTES = {"cluster": {"snapshots"}}
+ALIAS_ROUTES = {"cluster": {"snapshots", "node-usage"}}
 
 PROJECT_PAGES = {
     "overview": "overview",

@@ -1,3 +1,4 @@
+import type { NodeRankMetric } from '@kube-ai-hub/api-client';
 import type { LocaleKey } from '@kube-ai-hub/locales';
 
 /**
@@ -105,6 +106,13 @@ export type MonitorTabState = 'loading' | 'ready' | 'empty' | 'error';
  */
 export interface WindowContext {
   cluster: string;
+  /**
+   * Opening metric for the ranking tab, from `?metric=`.
+   *
+   * The overview's "查看更多" preview and the retired `/node-usage` redirect both name a
+   * metric; without it they land on the ranking showing the default one.
+   */
+  metric?: NodeRankMetric;
   /**
    * Identity of the selected window, e.g. `1h` or `custom`.
    *

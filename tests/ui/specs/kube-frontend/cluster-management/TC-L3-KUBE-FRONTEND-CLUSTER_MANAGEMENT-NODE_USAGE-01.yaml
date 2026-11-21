@@ -5,7 +5,7 @@ module: kube-frontend
 submodule: cluster-management
 feature: node-usage
 title: 节点用量 · 默认按 CPU 降序与百分比换算
-entry_url: '{BASE_URL}/kube-frontend/clusters/host/node-usage'
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/monitor?tab=ranking'
 prd: prd/kube-frontend/cluster-management/node-usage.md
 design: design/kube-frontend/cluster-management/node-usage.md
 
@@ -23,7 +23,8 @@ preconditions:
 - 监控后端返回节点指标
 steps:
 - 捕获页面同次 type=rank 响应，记下当前页节点与 CPU 比例
-- 打开节点用量页，等待 surface 就绪
+- 打开集群监控「资源用量排行」页签，等待 surface 就绪
+- 另开 /kube-frontend/clusters/host/node-usage，确认被重定向到该页签且 URL 带 tab=ranking
 - 核对行数与当前页一致，总数来自 total_item
 - 读取每行的三个使用率，核对都是 0-100 的整数
 - 核对首行 CPU 使用率等于接口算出的最大值（乘 100 后取整）

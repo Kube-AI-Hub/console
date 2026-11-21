@@ -22,7 +22,6 @@ const files = [
   'cluster/ClusterListPage.tsx',
   'cluster/NodesPage.tsx',
   'cluster/GpusPage.tsx',
-  'cluster/NodeUsagePage.tsx',
 ];
 
 /**

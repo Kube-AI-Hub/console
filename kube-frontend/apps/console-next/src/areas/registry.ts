@@ -263,8 +263,9 @@ export const AREAS: readonly Area[] = [
       { key: 'monitor-resource', path: 'monitor-resource', titleKey: 'cluster.resourceMonitor.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
       { key: 'monitor', path: 'monitor', titleKey: 'cluster.monitor.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
       { key: 'custom-monitoring', path: 'custom-monitoring', titleKey: 'customMonitoring.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      // The ranking under 集群监控: which node is hot, not every attribute of every node.
-      { key: 'node-usage', path: 'node-usage', titleKey: 'cluster.nodeUsage.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+      // 资源用量排行 is a **tab** of 集群监控, not a page: the old console's 集群状态 has six
+      // tabs, and a separate sidebar entry would render the same ranking twice. The route
+      // survives as a redirect for bookmarks (see `node-usage/index.tsx`).
       { key: 'gpus', path: 'gpus', titleKey: 'cluster.gpu.title', status: 'ready', groupKey: 'cluster.nav.groupResource' },
       { key: 'alerting-messages', path: 'alerting-messages', titleKey: 'cluster.alerting.messages.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
       { key: 'alerting-policies', path: 'alerting-policies', titleKey: 'cluster.alerting.policies.title', status: 'ready', groupKey: 'nav.groupMonitoring' },

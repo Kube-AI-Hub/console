@@ -67,13 +67,18 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODE_USAGE_01(cluster_management
     assert ui.api is not None
 
     with ui.page.expect_response(lambda response: "type=rank" in response.url and "sort_metric=node_cpu_utilisation" in response.url) as captured:
-        ui.page.goto(f"{ui.base_url}/kube-frontend/clusters/{ui.cluster}/node-usage")
+        ui.page.goto(f"{ui.base_url}/kube-frontend/clusters/{ui.cluster}/monitor?tab=ranking")
     assert captured.value.status == 200
     expected_names, values = _rank_rows(captured.value.json(), "node_cpu_utilisation")
     cpu = {name: metrics["node_cpu_utilisation"] for name, metrics in values.items()
            if "node_cpu_utilisation" in metrics}
     if not cpu:
         pytest.skip("本次排行没有返回节点 CPU 指标")
+
+    # The standalone page is retired: the ranking is a tab of 集群监控, and /node-usage
+    # redirects here. Both entries must land on the same surface.
+    ui.page.goto(f"{ui.base_url}/kube-frontend/clusters/{ui.cluster}/node-usage")
+    expect(ui.page).to_have_url(re.compile(r"/clusters/[^/]+/monitor\?tab=ranking"))
     surface = ui.page.locator('[data-ai-id="node-usage:surface"]').last
     expect(surface).to_be_visible(timeout=30_000)
     expect(surface).not_to_have_attribute("data-ai-state", "loading", timeout=60_000)

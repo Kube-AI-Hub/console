@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useQuery, useIsFetching } from '@tanstack/react-query';
-import { ApiError, clusterStatusApi, rangeMetricsApi, type MetricSeries } from '@kube-ai-hub/api-client';
+import { ApiError, clusterStatusApi, rangeMetricsApi, type MetricSeries, type NodeRankMetric } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { AiSurface, Button, Icon, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import { ChartSkeleton, TimeRangePicker, TimeSeriesChart, rangePresets } from '@kube-ai-hub/ui/charts';
@@ -58,6 +58,14 @@ export interface ClusterMonitorPageProps {
   node?: string;
   /** The tab to show; the route reads it from `?tab=`. Defaults to overview. */
   tab?: MonitorTabKey;
+  /**
+   * The ranking tab's opening metric, from `?metric=`.
+   *
+   * Two callers set it: the overview's "查看更多" preview, and the retired `/node-usage`
+   * redirect. Without it those links land on the ranking with the default metric, which
+   * looks like the link did nothing.
+   */
+  metric?: NodeRankMetric;
   /** Called when the reader picks another tab; the route writes it to the URL. */
   onTabChange?: (tab: MonitorTabKey) => void;
 }
@@ -76,7 +84,7 @@ const NODE_CHARTS: readonly NodeChart[] = [
   { key: 'pods', metric: 'node_pod_running_count', kind: 'count' },
 ];
 
-export function ClusterMonitorPage({ cluster, node, tab, onTabChange }: ClusterMonitorPageProps): React.ReactElement {
+export function ClusterMonitorPage({ cluster, node, tab, metric, onTabChange }: ClusterMonitorPageProps): React.ReactElement {
   const t = useT();
   /*
    * The window is a `TimeRange`, not a fixed key: the reader can pick any preset
@@ -230,8 +238,9 @@ export function ClusterMonitorPage({ cluster, node, tab, onTabChange }: ClusterM
       live: autoRefresh,
       manualTick,
       onStateChange: reportTabState,
+      ...(metric ? { metric } : {}),
     }),
-    [cluster, resolved, autoRefresh, manualTick, reportTabState],
+    [cluster, resolved, autoRefresh, manualTick, reportTabState, metric],
   );
 
   /*
@@ -378,6 +387,7 @@ function renderTab(
         <ClusterRankingTab
           cluster={context.cluster}
           onStateChange={onStateChange}
+          {...(context.metric ? { initialMetric: context.metric } : {})}
           {...(context.live !== undefined ? { live: context.live } : {})}
         />
       );

@@ -123,7 +123,9 @@ describe('overview completion', () => {
     await userEvent.click(screen.getByRole('combobox'));
     await userEvent.click(screen.getByRole('option', { name: '1 分钟 CPU 平均负载' }));
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('sort_metric')).toBe('node_load1'));
-    expect(screen.getByRole('link', { name: '查看更多' })).toHaveAttribute('href', '/kube-frontend/clusters/host/node-usage?metric=node_load1');
+    // The ranking is a tab of 集群监控 now; the preview links into it directly rather than
+    // through the retired /node-usage redirect.
+    expect(screen.getByRole('link', { name: '查看更多' })).toHaveAttribute('href', '/kube-frontend/clusters/host/monitor?tab=ranking&metric=node_load1');
   });
   it('filters component groups without changing the cluster', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json([

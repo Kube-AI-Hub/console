@@ -254,7 +254,9 @@ export function NodeRankingPanel({ cluster, preview = false, initialMetric = 'no
               </span>;
             } },
           ]} />}
-      <Link to="/kube-frontend/clusters/$cluster/node-usage" params={{ cluster }} search={{ metric }}
+      {/* Straight into the tab, not through the `/node-usage` redirect: the preview's job is to
+          hand over to the ranking, and a link that bounces costs a round trip for nothing. */}
+      <Link to="/kube-frontend/clusters/$cluster/monitor" params={{ cluster }} search={{ tab: 'ranking', metric }}
         className="mt-auto inline-block pt-3 text-xs text-ai-link underline-offset-4 hover:underline" data-ai-id="overview:rank-more">{t('cluster.overview.viewMore')}</Link>
     </Panel>;
   }
