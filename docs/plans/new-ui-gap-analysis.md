@@ -144,7 +144,7 @@ $ python3 prd/tools/parity_check.py
 
 #### A. 列表字段被简化——子页面内嵌列表最严重
 
-**已验证案例：节点详情 ›「容器组」Tab**（`/clusters/host/nodes/<node>`）
+**已验证案例：节点详情 ›「容器组」Tab**（`/clusters/host/nodes/<node>`）— **2026-11-21 已修复，见本节末「修复记录」**
 
 | 维度 | 旧 console | 新 UI | 结论 |
 | --- | --- | --- | --- |
@@ -171,11 +171,31 @@ $ python3 prd/tools/parity_check.py
 | 项目级容器组列表 `WorkloadListPage` | 8 | ✅ 都有（11-17 补） |
 | **节点详情「容器组」Tab** `NodeResourcesPanel` | **3** | ❌ 都没有 |
 
+#### 修复记录（2026-11-21）
+
+节点详情「容器组」页签已按旧卡片补齐，**保留 项目 / 状态 两列**，新增四列：
+
+| 列 | 来源 | 说明 |
+| --- | --- | --- |
+| 容器组 IP | `WorkloadSummary.podIP` | 未上报显示 `-` |
+| CPU / 内存 | `nodes/<node>/pods` 监控读 | 未采集显示 `-`，**不显示 0**；监控整体失败时列表照常可用并给出「监控不可用」 |
+| 容器 | pod 的 `spec.containers` + `status.containerStatuses` | 显示「就绪数/总数」，点开容器列表弹窗（镜像/就绪/重启次数/请求与上限），初始化容器置顶 |
+
+实现落点：`packages/api-client/src/node-resources.ts`（`pods()` 补容器、新增 `podMetrics()`）、
+`pages/cluster/NodeResourcesPanel.tsx`、新增 `NodePodContainersDialog.tsx`；
+数值格式化抽到 `lib/metrics.ts`，与「应用资源监控」共用一份（原先各写一份）。
+证据：`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`、`DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-41`、
+`TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`、组件测试 `test/node-pods-tab.test.tsx`（5 条）、
+API 测试 `packages/api-client/test/node-resources.test.ts`（5 条）。
+
+> **仍未在真实环境验证**：`nodes/<node>/pods` 的请求形状取自旧 console 源码；本轮无可用集群
+> （mlu370 缺凭据、A100/B200 跑重构前构建），监控两列的正分支待部署环境复核。失败路径已由测试覆盖。
+
 **待逐列审计的清单**（按「子页面内嵌列表」优先级，机械扫出的候选，**不是结论**）：
 
 | 面 | 文件 | 现状列 | 要对照的旧页 |
 | --- | --- | --- | --- |
-| 节点详情 › 容器组 Tab | `pages/cluster/NodeResourcesPanel.tsx` | name / namespace / status | `Cards/Pods`（IP + 4 指标 + 容器） |
+| ~~节点详情 › 容器组 Tab~~ | `pages/cluster/NodeResourcesPanel.tsx` | **已修**：7 列 + 容器弹窗 | `Cards/Pods`（IP + 指标 + 容器） |
 | 节点详情 › 事件 Tab | 同上 | type / reason / message / count / lastSeen | `Cards/Events` |
 | 节点详情 › 运行状态 › 显卡卡列表 | `NodeRunningStatus` 相关 | 待核 | `Nodes/Detail/RunningStatus/GpuCardList`（10 列） |
 | 节点详情 › 运行状态 › RDMA 端口列表 | 同上 | 待核 | `RdmaPortList`（8 列） |

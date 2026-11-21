@@ -84,3 +84,90 @@ describe('node scoped resources and writes', () => {
     expect(path).toBe('/kapis/monitoring.kubesphere.io/v1alpha3/nodes/gpu01');
   });
 });
+
+/**
+ * The 容器组 tab of the node detail used to render three columns (名称 / 项目 / 状态) while
+ * the old console's card carried the pod IP, a per-pod CPU/memory reading and an expandable
+ * container list. The data was in the response all along — `WorkloadSummary.podIP` and the
+ * pod object behind it — so these cases pin the mapping rather than a new read.
+ */
+describe('node pod rows carry what the container tab shows', () => {
+  const pod = {
+    metadata: { name: 'api-0', namespace: 'llm-apps', creationTimestamp: '2026-11-21T10:00:00Z' },
+    spec: {
+      nodeName: 'node-a',
+      containers: [
+        { name: 'api', image: 'registry/api:1.4', resources: { requests: { cpu: '250m' }, limits: { memory: '2Gi' } } },
+        { name: 'sidecar', image: 'registry/envoy:1.30', resources: {} },
+      ],
+      initContainers: [{ name: 'init-db', image: 'registry/wait:1' }],
+    },
+    status: {
+      phase: 'Running',
+      podIP: '10.233.71.9',
+      containerStatuses: [
+        { name: 'api', ready: true, restartCount: 2 },
+        { name: 'sidecar', ready: false, restartCount: 0 },
+      ],
+    },
+  };
+
+  it('keeps the pod IP and adds the container list, init containers first', async () => {
+    const client = createClient({ fetchImpl: (async () =>
+      Response.json({ items: [pod], metadata: {} })) as typeof fetch });
+    const rows = await nodeResourcesApi(client).pods({ cluster: 'host', node: 'node-a' });
+
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    // The IP column: present in the summary since the pod list work, never rendered here.
+    expect(row.podIP).toBe('10.233.71.9');
+    expect(row.containers.map((entry) => entry.name)).toEqual(['init-db', 'api', 'sidecar']);
+    expect(row.totalContainers).toBe(3);
+    // Only reported containers count as ready; init containers have no status here.
+    expect(row.readyContainers).toBe(1);
+    expect(row.containers.find((entry) => entry.name === 'api')).toMatchObject({
+      image: 'registry/api:1.4', ready: true, restarts: 2,
+      cpuRequest: '250m', cpuLimit: '-', memoryRequest: '-', memoryLimit: '2Gi',
+    });
+    // A container that declares nothing reports '-', not an empty string that reads as zero.
+    expect(row.containers.find((entry) => entry.name === 'sidecar')).toMatchObject({
+      cpuRequest: '-', memoryRequest: '-', memoryLimit: '-',
+    });
+  });
+
+  it('reads the node’s pod metrics from nodes/<node>/pods with the cluster in the path', async () => {
+    let url: URL | undefined;
+    const client = createClient({ fetchImpl: (async (input) => {
+      url = new URL(String(input));
+      return Response.json({ results: [] });
+    }) as typeof fetch });
+    await nodeResourcesApi(client).podMetrics({ cluster: 'agent', node: 'node-a' });
+
+    /*
+     * Two things break silently here and neither is caught by a type: the cluster must be
+     * a path segment (the monitoring handler ignores `?cluster=` and the host answers for
+     * a member cluster), and the scope is `nodes/<node>/pods` — the path the old console
+     * read for the same card.
+     */
+    expect(url?.pathname).toBe('/kapis/clusters/agent/monitoring.kubesphere.io/v1alpha3/nodes/node-a/pods');
+    expect(url?.searchParams.get('metrics_filter')).toBe('pod_cpu_usage$|pod_memory_usage_wo_cache$');
+    expect(url?.searchParams.get('cluster')).toBeNull();
+  });
+
+  it('keys usage by namespace/pod and leaves an unreported metric absent', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({
+      results: [
+        { metric_name: 'pod_cpu_usage', data: { result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, value: [1, '0.42'] }] } },
+        // Memory missing on purpose: unreported must stay absent so the column renders '-'
+        // instead of claiming the pod uses 0 bytes.
+        { metric_name: 'pod_cpu_usage', data: { result: [{ metric: { namespace: 'llm-apps' }, value: [1, '9'] }] } },
+      ],
+    })) as typeof fetch });
+    const usage = await nodeResourcesApi(client).podMetrics({ cluster: 'host', node: 'node-a' });
+
+    expect(usage['llm-apps/api-0']).toEqual({ cpu: 0.42 });
+    expect(usage['llm-apps/api-0']!.memory).toBeUndefined();
+    // A sample with no pod identity must not become a row.
+    expect(Object.keys(usage)).toHaveLength(1);
+  });
+});

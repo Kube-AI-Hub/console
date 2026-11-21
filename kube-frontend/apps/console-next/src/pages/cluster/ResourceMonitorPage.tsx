@@ -15,6 +15,7 @@ import { useResourceListState } from '@/components/resource/useResourceListState
 import { TimeRangePicker, presetRange, type TimeRange } from '@kube-ai-hub/ui/charts';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
 import { useListRefresh } from '@/components/resource/useListRefresh';
+import { formatCpuCores, formatMetricBytes } from '@/lib/metrics';
 import {
   toPodRows,
   toWorkloadRows,
@@ -80,29 +81,6 @@ function objectHref(params: {
     '/' +
     encodeURIComponent(params.name)
   );
-}
-
-/**
- * CPU in the old console's shape: cores when at least one core, millicores below.
- *
- * A fixed two-decimal core value would print `0.00` for every idle workload, hiding
- * the difference between "almost nothing" and "a few millicores".
- */
-function formatCpu(cores: number, coreUnit: string): string {
-  if (cores > 0 && cores < 1) return Math.round(cores * 1000) + ' m';
-  return cores.toFixed(2) + ' ' + coreUnit;
-}
-
-/** Bytes with the binary prefixes the monitoring values use. */
-function formatBytes(bytes: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  let value = Math.max(0, bytes);
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index += 1;
-  }
-  return value.toFixed(index === 0 ? 0 : 2) + ' ' + units[index];
 }
 
 export function ResourceMonitorPage({ cluster }: ResourceMonitorPageProps): React.ReactElement {
@@ -215,7 +193,7 @@ export function ResourceMonitorPage({ cluster }: ResourceMonitorPageProps): Reac
         width: 140,
         render: (row) => (
           <span className="tabular-nums text-ai-fg-secondary" data-ai-id={AI_ID + ':cpu:' + row.key}>
-            {formatCpu(row.cpu, t('cluster.resourceMonitor.cores'))}
+            {formatCpuCores(row.cpu, t('cluster.resourceMonitor.cores'))}
           </span>
         ),
       },
@@ -226,7 +204,7 @@ export function ResourceMonitorPage({ cluster }: ResourceMonitorPageProps): Reac
         width: 140,
         render: (row) => (
           <span className="tabular-nums text-ai-fg-secondary" data-ai-id={AI_ID + ':memory:' + row.key}>
-            {formatBytes(row.memory)}
+            {formatMetricBytes(row.memory)}
           </span>
         ),
       },

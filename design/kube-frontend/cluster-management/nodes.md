@@ -16,6 +16,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-09
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-10
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-11
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-12
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-13
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
@@ -1147,3 +1148,24 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若将来需要「宿主与读者都能改、且以最后写入为准」，那是一个真正的受控/非受控混合组件，需要 `hidden` + `onHiddenChange` 一对，而不是靠当前这种种子语义。
 
 **验证**：`time-series-legend.test.tsx` 新增「applies the `hidden` prop the host sends back」——模拟宿主在回调后回传 `hidden: true`，断言曲线隐藏且 `aria-pressed` 变 `false`。mlu370 实测（`njc-0f06-ai02-ds4` 监控页签）：点「卡 0」曲线 8→7、`aria-pressed` `true`→`false`、`data-ai-legend-hidden` 变 `true`；再点一次 7→8 并恢复 `pressed`。ai-kit 378 passed，console-next 368 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-41 — 容器组页签按旧卡片补齐七列，容器列表用弹窗而不是行内展开（2026-11-21）
+
+**为什么**：这一页的容器组列表在迁移时退化成了「名称 / 项目 / 状态」三列。旧 console 在这一页渲染的是**卡片**（`components/Cards/Pods`），卡片上还有容器组 IP、每容器组的 CPU/内存读数、以及可展开的容器列表——它们不是装饰，是「这个节点上哪个容器组在吃资源、哪个容器在重启」的答案。
+
+数据一直存在：`WorkloadSummary` 早在做容器组列表时就带了 `podIP` / `node` / `statusReason`（`podPlacement`），容器则在同一份 pod 对象里。**这是渲染缺口，不是读取缺口**——同一个类型在集群级容器组页（6 列）和项目级容器组页（8 列）都画了 IP，只有这个消费面没画。
+
+**列与顺序**：名称 → 项目 → 状态（徽标 + kubectl 原因副行）→ 容器组 IP → CPU → 内存 → 容器。项目列保留：一个节点上跑多个项目的容器组，这是该页签原有列。**不加「节点」列**：旧卡片在 `/nodes` 路径下就主动隐藏了节点列（`location.pathname.indexOf('/nodes')` 判断），本页签已经在节点上下文中。
+
+**被否方案一：行内展开容器列表**（照旧卡片的交互）。`ResourceList` 没有行展开槽，为**一个页面**加一套展开 API 违反迁移指南 §5「抽象等到第二个使用者出现」；而容器列表的信息量（八列）本来就适合独立容器。改为从「容器」列点开弹窗，弹窗内容与旧卡片逐字段对齐。**何时重新考虑**：出现第二个需要行内展开的列表时，再给 `ResourceList` 加槽位，两处一起迁。
+
+**被否方案二：只补 IP、不做监控列**。旧卡片的四张小图是「这个容器组忙不忙」的唯一线索，只补 IP 等于把最关键的一半留空。监控值来自 `nodes/<node>/pods`（旧 console 同一路径，`stores/monitoring/pod.js` 的 `getApi`），一次请求覆盖该节点全部容器组，不是每行一次。
+
+**不变量**：
+1. **未采集 ≠ 0**。某容器组没有该指标时显示 `-`，不显示 0；监控接口整体失败时列表照常可用，只在表格上方说明「监控不可用」——行本身仍然是真的，不能因为指标缺失把列表换成错误页。
+2. **集群段在路径里**。`/kapis/clusters/<c>/monitoring.../nodes/<node>/pods`，不用 `?cluster=`：监控 handler 只读路径参数，查询参数会被忽略并由主集群作答（宪法 C6）。
+3. **容器计数按已上报状态算**。没有 `containerStatuses` 的容器组显示 `-` 而不是 `0/0`。
+4. **格式化只有一份**。CPU 与内存的数值格式抽到 `lib/metrics.ts`，与「应用资源监控」共用——两页各写一份必然分叉（迁移指南 §3.2）。
+
+**待环境核实**：`nodes/<node>/pods` 的请求形状取自旧 console 源码，本轮没有可用集群（mlu370 缺凭据、A100/B200 跑重构前构建），因此**监控两列的正分支未在真实环境验证**；失败路径由单元测试与「监控不可用」提示覆盖，不会静默显示 0。
+

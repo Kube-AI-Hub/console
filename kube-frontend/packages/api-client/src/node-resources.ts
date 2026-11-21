@@ -1,7 +1,88 @@
 import type { Client } from './client';
 import { clusterScoped, corePath } from './paths';
-import { toWorkloadSummary } from './workloads';
+import { toWorkloadSummary, type WorkloadSummary } from './workloads';
+import { podContainersOf, type PodLike } from './pods';
 import type { KubeObject } from './resources';
+
+/**
+ * One container of a pod, flattened for the node detail's 容器组 tab.
+ *
+ * The old console's node detail showed each pod as a card that could expand into its
+ * containers (`components/Cards/Pods/Item.jsx` → `Cards/Containers/Item`), and the
+ * container row carried exactly these fields. Keeping the same set is the point: the
+ * reader who used that card is looking for "which container is restarting, with which
+ * image, asking for how much".
+ */
+export interface NodePodContainer {
+  name: string;
+  /** `-` when the pod has not been scheduled far enough to report an image. */
+  image: string;
+  /** `status.containerStatuses[].ready`; false for a container that never started. */
+  ready: boolean;
+  /** Restart count, 0 when the status has not been reported yet. */
+  restarts: number;
+  /** Init containers are listed first and marked, as the old card did. */
+  init: boolean;
+  cpuRequest: string;
+  cpuLimit: string;
+  memoryRequest: string;
+  memoryLimit: string;
+}
+
+/**
+ * A pod row for the node detail tab: the shared summary **plus** what the tab shows.
+ *
+ * `WorkloadSummary` already carries `podIP` / `node` / `statusReason` (see
+ * `podPlacement`), so the IP column is a rendering omission rather than a missing read.
+ * Containers are the one thing the summary drops, because every other consumer of the
+ * type lists pods and never opens them.
+ */
+export interface NodePodRow extends WorkloadSummary {
+  containers: NodePodContainer[];
+  /** `n` in the old card's `n/m` container counter. */
+  readyContainers: number;
+  totalContainers: number;
+}
+
+/** Current CPU/memory of one pod, as the monitoring API reports it. */
+export interface NodePodUsage {
+  /** Average CPU over the sampled window, in cores. */
+  cpu?: number;
+  /** Average memory over the sampled window, in bytes. */
+  memory?: number;
+}
+
+function containersOf(pod: KubeObject): { containers: NodePodContainer[]; ready: number } {
+  const status = ((pod as PodLike).status ?? {}) as Record<string, unknown>;
+  const statuses = Array.isArray(status['containerStatuses'])
+    ? (status['containerStatuses'] as Array<Record<string, unknown>>)
+    : [];
+  const readyByName = new Map<string, Record<string, unknown>>();
+  for (const entry of statuses) readyByName.set(String(entry['name'] ?? ''), entry);
+
+  let ready = 0;
+  const containers = podContainersOf(pod as PodLike).map(({ container, init }) => {
+    const name = String(container['name'] ?? '');
+    const state = readyByName.get(name) ?? {};
+    const resources = (container['resources'] ?? {}) as Record<string, Record<string, string>>;
+    const requests = resources['requests'] ?? {};
+    const limits = resources['limits'] ?? {};
+    const isReady = state['ready'] === true;
+    if (isReady) ready += 1;
+    return {
+      name,
+      image: String(container['image'] ?? '') || '-',
+      ready: isReady,
+      restarts: Number(state['restartCount'] ?? 0) || 0,
+      init,
+      cpuRequest: String(requests['cpu'] ?? '') || '-',
+      cpuLimit: String(limits['cpu'] ?? '') || '-',
+      memoryRequest: String(requests['memory'] ?? '') || '-',
+      memoryLimit: String(limits['memory'] ?? '') || '-',
+    };
+  });
+  return { containers, ready };
+}
 
 /**
  * Read the collection that honours `spec.nodeName` / `involvedObject` field selectors.
@@ -13,7 +94,7 @@ import type { KubeObject } from './resources';
 export function nodeResourcesApi(client: Client) {
   const path = (cluster: string, resource: string) => corePath(cluster, resource);
   return {
-    async pods(params: { cluster: string; node: string; signal?: AbortSignal }) {
+    async pods(params: { cluster: string; node: string; signal?: AbortSignal }): Promise<NodePodRow[]> {
       const pods: KubeObject[] = [];
       let continuation = '';
       do {
@@ -36,8 +117,69 @@ export function nodeResourcesApi(client: Client) {
         pods.push(...(body.items ?? []));
         continuation = body.metadata?.continue ?? '';
       } while (continuation);
-      return pods.map((pod) => toWorkloadSummary('pods', pod));
+      return pods.map((pod) => {
+        const { containers, ready } = containersOf(pod);
+        return {
+          ...toWorkloadSummary('pods', pod),
+          containers,
+          readyContainers: ready,
+          totalContainers: containers.length,
+        };
+      });
     },
+
+    /**
+     * CPU and memory of every pod on one node, keyed `namespace/pod`.
+     *
+     * The path is `nodes/<node>/pods` on the monitoring group, which is what the old
+     * console read for the same card (`stores/monitoring/pod.js` `getApi` builds
+     * `…/nodes/<nodeName>/pods`). The cluster segment stays in the **path** rather than
+     * a `?cluster=` parameter: the monitoring handler reads the cluster from the path
+     * parameter only, and a member cluster would otherwise be answered by the host
+     * (constitution C6, measured 2026-11-17).
+     *
+     * The window is a single 60s bucket ending now: a list column wants "how busy is it
+     * right now", not a trend, and asking for a range would download every point of it.
+     * A missing series means *unreported*, which the caller must render as `-` — never
+     * as 0, because "idle" and "not collected" are different facts.
+     */
+    async podMetrics(params: { cluster: string; node: string; signal?: AbortSignal }): Promise<Record<string, NodePodUsage>> {
+      const end = Math.floor(Date.now() / 1000);
+      const body = await client.request<{
+        results?: Array<{
+          metric_name?: string;
+          data?: { result?: Array<{ metric?: Record<string, string>; value?: [number, string] }> };
+        }>;
+      }>(clusterScoped('/kapis/monitoring.kubesphere.io/v1alpha3', params.cluster, `nodes/${encodeURIComponent(params.node)}/pods`), {
+        query: {
+          metrics_filter: 'pod_cpu_usage$|pod_memory_usage_wo_cache$',
+          start: end - 60,
+          end,
+          step: '60s',
+        },
+        ...(params.signal ? { signal: params.signal } : {}),
+      });
+
+      const usage: Record<string, NodePodUsage> = {};
+      for (const result of body?.results ?? []) {
+        const metric = result.metric_name;
+        if (metric !== 'pod_cpu_usage' && metric !== 'pod_memory_usage_wo_cache') continue;
+        for (const sample of result.data?.result ?? []) {
+          const labels = sample.metric ?? {};
+          const namespace = labels['namespace'] ?? '';
+          const pod = labels['pod'] ?? '';
+          if (!namespace || !pod) continue;
+          const parsed = Number.parseFloat(String(sample.value?.[1] ?? ''));
+          if (!Number.isFinite(parsed)) continue;
+          const key = `${namespace}/${pod}`;
+          const row = (usage[key] ??= {});
+          if (metric === 'pod_cpu_usage') row.cpu = parsed;
+          else row.memory = parsed;
+        }
+      }
+      return usage;
+    },
+
     async events(params: { cluster: string; node: string; signal?: AbortSignal }) {
       /*
        * Events come from the `events.k8s.io/v1` group, not the core group.
