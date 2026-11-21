@@ -83,5 +83,141 @@ describe('bulk taint editing', () => {
     // `resourceVersion` comes from the detail read, not from the list payload.
     expect(patches.map((patch) => (patch.body.metadata as { resourceVersion: string }).resourceVersion).sort())
       .toEqual(['rv-a', 'rv-b']);
+
+    /*
+     * And the dialog closes by itself.
+     *
+     * The write went through; leaving the panel on its result page makes the reader
+     * dismiss something that has nothing left to say, while the list behind it already
+     * shows the new state.
+     */
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]')).toBeNull());
+  });
+
+  it('stays open and names the node when a write fails', async () => {
+    const shared = { key: 'shared', value: '', effect: 'NoSchedule' };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/stats')) return Response.json({ total: 1, healthy: 1, nvidia: 1 });
+      if (url.pathname.includes('/monitoring.')) return Response.json({ results: [] });
+      if (url.pathname.includes('/selfsubjectaccessreviews')) return Response.json({ status: { allowed: true } });
+      if (init?.method === 'PATCH') return Response.json({ message: 'conflict' }, { status: 409 });
+      if (/\/nodes\/[^/]+$/.test(url.pathname)) {
+        const name = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+        return Response.json(node(name, [shared]));
+      }
+      return Response.json({ items: [node('a', [shared])], totalItems: 1 });
+    }));
+
+    mount();
+    await screen.findByText('a');
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择第 1 行' }));
+    await userEvent.click(screen.getByRole('button', { name: '编辑污点' }));
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'ready'));
+
+    const common = document.querySelector('[data-ai-id="node-taints:common:editor"]') as HTMLElement;
+    await userEvent.click(within(common).getByRole('button', { name: '添加污点' }));
+    const rows = common.querySelectorAll('[data-ai-id^="node-taints:common:row:"]');
+    const added = rows[rows.length - 1] as HTMLElement;
+    await userEvent.type(within(added).getByRole('combobox', { name: '键' }), 'dedicated');
+    await userEvent.click(screen.getByRole('button', { name: '确认' }));
+
+    /*
+     * A failure must stay on screen: it is the only place that says which node still
+     * needs attention. Closing would make the run look clean.
+     */
+    const result = await waitFor(() => {
+      const panel = document.querySelector('[data-ai-id="node-taints-bulk:result"]');
+      expect(panel).toBeTruthy();
+      return panel as HTMLElement;
+    });
+    expect(result.textContent).toContain('a');
+    expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]')).toBeTruthy();
+  });
+
+  it('stays open when nothing changed, so the reader is not told it saved', async () => {
+    const shared = { key: 'shared', value: '', effect: 'NoSchedule' };
+    const patches: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/stats')) return Response.json({ total: 1, healthy: 1, nvidia: 1 });
+      if (url.pathname.includes('/monitoring.')) return Response.json({ results: [] });
+      if (url.pathname.includes('/selfsubjectaccessreviews')) return Response.json({ status: { allowed: true } });
+      if (init?.method === 'PATCH') { patches.push(url.pathname); return Response.json({}); }
+      if (/\/nodes\/[^/]+$/.test(url.pathname)) {
+        const name = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+        return Response.json(node(name, [shared]));
+      }
+      return Response.json({ items: [node('a', [shared])], totalItems: 1 });
+    }));
+
+    mount();
+    await screen.findByText('a');
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择第 1 行' }));
+    await userEvent.click(screen.getByRole('button', { name: '编辑污点' }));
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'ready'));
+
+    // Confirm without editing: every node is skipped, so nothing is written.
+    await userEvent.click(screen.getByRole('button', { name: '确认' }));
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:result"]')).toBeTruthy());
+    expect(patches).toHaveLength(0);
+    // Closing here would read as success when nothing happened.
+    expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]')).toBeTruthy();
+    expect(document.querySelector('[data-ai-id="node-taints-bulk:result"]')!.textContent)
+      .toContain('没有需要写入的变更');
+  });
+
+  it('starts from the node again when reopened, not from the last draft', async () => {
+    /*
+     * Reopening used to show the previous visit's rows.
+     *
+     * The baseline is frozen while the dialog is open — that is what keeps the diff
+     * stable while the reader types. It must be dropped when the dialog goes away, or
+     * the next open diffs against a list nobody is looking at any more.
+     */
+    const shared = { key: 'shared', value: '', effect: 'NoSchedule' };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/stats')) return Response.json({ total: 1, healthy: 1, nvidia: 1 });
+      if (url.pathname.includes('/monitoring.')) return Response.json({ results: [] });
+      if (url.pathname.includes('/selfsubjectaccessreviews')) return Response.json({ status: { allowed: true } });
+      if (/\/nodes\/[^/]+$/.test(url.pathname)) {
+        const name = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+        return Response.json(node(name, [shared]));
+      }
+      return Response.json({ items: [node('a', [shared])], totalItems: 1 });
+    }));
+
+    mount();
+    await screen.findByText('a');
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择第 1 行' }));
+
+    const openAndType = async () => {
+      await userEvent.click(screen.getByRole('button', { name: '编辑污点' }));
+      await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+        .toHaveAttribute('data-ai-state', 'ready'));
+      const common = document.querySelector('[data-ai-id="node-taints:common:editor"]') as HTMLElement;
+      await userEvent.click(within(common).getByRole('button', { name: '添加污点' }));
+      const rows = common.querySelectorAll('[data-ai-id^="node-taints:common:row:"]');
+      const added = rows[rows.length - 1] as HTMLElement;
+      await userEvent.type(within(added).getByRole('combobox', { name: '键' }), 'draft-only');
+      return common.querySelectorAll('[data-ai-id^="node-taints:common:row:"]').length;
+    };
+
+    // First visit: the shared taint plus the row just added.
+    expect(await openAndType()).toBe(2);
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    // Second visit: back to the one taint the node actually has.
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: '编辑污点' }));
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'ready'));
+    const common = document.querySelector('[data-ai-id="node-taints:common:editor"]') as HTMLElement;
+    expect(common.querySelectorAll('[data-ai-id^="node-taints:common:row:"]').length).toBe(1);
+    expect((common.querySelector('[data-ai-id="node-taints:common:key:0"]') as HTMLInputElement).value)
+      .toBe('shared');
   });
 });

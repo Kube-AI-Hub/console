@@ -70,14 +70,54 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
    * under the editor and resurrect taints the reader just deleted.
    */
   const [baseline, setBaseline] = React.useState<NodeDetail[] | null>(null);
+  /*
+   * Which node set the current baseline describes.
+   *
+   * The dialog is mounted per open (`{kind === 'taints' ? <Dialog/> : null}`), so a
+   * fresh mount starts clean. But the same component instance survives when the page
+   * re-renders with a different selection — bulk-editing A then B, or a save that
+   * refreshes the node — and then the frozen baseline described the *previous* nodes.
+   * That is what made a second open show the first visit's rows.
+   */
+  const baselineKey = names.join('\u0000');
+  const [baselineOf, setBaselineOf] = React.useState<string | null>(null);
   React.useEffect(() => {
+    // A different selection invalidates everything the reader edited for the old one.
+    if (baselineOf !== null && baselineOf !== baselineKey) {
+      setBaseline(null);
+      setDraft(null);
+      setOutcomes(null);
+      setLocalError('');
+      setBaselineOf(null);
+      return;
+    }
     if (baseline || loading || nodes.length !== names.length) return;
     setBaseline(nodes);
+    setBaselineOf(baselineKey);
     const shared = commonTaints(nodes);
     setDraft({ common: shared, perNode: Object.fromEntries(nodes.map((node) => [node.name, distinctTaints(node, shared)])) });
-  }, [baseline, loading, names.length, nodes]);
+  }, [baseline, baselineOf, baselineKey, loading, names.length, nodes]);
 
   const oldCommon = React.useMemo(() => (baseline ? commonTaints(baseline) : []), [baseline]);
+
+  /*
+   * Every way out goes through here.
+   *
+   * `onClose` only tells the page to unmount this dialog; it does not clear what the
+   * reader typed. The page is free to keep the instance mounted across opens (the
+   * `Modal` stays in the tree while its exit animation runs), and when it does, the
+   * frozen `baseline` and the edited `draft` survive — so a second open showed the
+   * previous visit's rows. Clearing here makes "closed" mean "nothing carried over",
+   * whatever the parent does with the component.
+   */
+  const dismiss = React.useCallback(() => {
+    setDraft(null);
+    setBaseline(null);
+    setBaselineOf(null);
+    setOutcomes(null);
+    setLocalError('');
+    onClose();
+  }, [onClose]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -104,6 +144,12 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
       setOutcomes(results);
       // Partial success still changes the cluster, so the list must refresh either way.
       if (results.some((result) => result.status === 'saved')) onSaved();
+      /*
+       * Closing is decided by `submit`, on the awaited result: a failure has to stay on
+       * screen to name the nodes that still need attention, and "nothing changed" stays
+       * too — the reader pressed confirm, and a dialog that vanishes with no words
+       * would read as success.
+       */
     },
   });
 
@@ -144,7 +190,19 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
       }
     }
     setLocalError('');
-    void save.mutateAsync().catch(() => undefined);
+    /*
+     * Close from here, not from `onSuccess`.
+     *
+     * `onSuccess` runs after the mutation's own state update, and by then the parent
+     * may already have re-rendered; closing on the awaited result keeps the decision
+     * in one place and lets the two cases that must stay open be stated next to the
+     * result that decides them.
+     */
+    void save.mutateAsync().then((results) => {
+      const saved = results.some((result) => result.status === 'saved');
+      const failed = results.some((result) => result.status === 'failed');
+      if (saved && !failed) dismiss();
+    }).catch(() => undefined);
   };
 
   const failed = outcomes?.filter((result) => result.status === 'failed') ?? [];
@@ -154,10 +212,10 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
 
   return <Modal open size="xl" title={t('node.taints.bulkTitle')} closeAiId="node-taints-bulk:close"
     closeDisabled={save.isPending} closeLabel={t('common.close')}
-    onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}
+    onOpenChange={(open) => { if (!open && !save.isPending) dismiss(); }}
     description={t('node.taints.bulkDescription', { count: names.length })}
     footer={<div className="flex justify-end gap-2">
-      <Button variant="ghost" disabled={save.isPending} onClick={() => { if (!save.isPending) onClose(); }}
+      <Button variant="ghost" disabled={save.isPending} onClick={() => { if (!save.isPending) dismiss(); }}
         {...{ 'data-ai-id': 'node-taints-bulk:cancel' }}>{done ? t('common.close') : t('common.cancel')}</Button>
       {done ? null : <Button disabled={!draft || loading || save.isPending} loading={save.isPending}
         onClick={submit} {...{ 'data-ai-id': 'node-taints-bulk:submit' }}>{t('common.confirm')}</Button>}
