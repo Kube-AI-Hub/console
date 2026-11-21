@@ -27,7 +27,17 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
   };
   return <div className="flex min-w-0 flex-col gap-4">
     <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:cards">
-      <h2 className="mb-3 text-sm font-semibold">{t('node.hardware.cards')} · {cards.data?.length ?? '-'}</h2>
+      {/*
+        * Count on the right, like the RDMA panel beside it: "7 / 7 正常" is the
+        * health summary, and the title alone ("物理显卡 · 7") made the reader add up
+        * the status column to find out whether any card was down.
+        */}
+      <header className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold">{t('node.hardware.cards')}</h2>
+        {cards.data ? <Badge tone={cards.data.every((card) => card.health) ? 'success' : 'warning'}>
+          {cards.data.filter((card) => card.health).length} / {cards.data.length} {t('node.health.normal')}
+        </Badge> : null}
+      </header>
       {cards.isError ? <ResourceErrorPanel error={cards.error} onRetry={() => void cards.refetch()} retryAiId="node-detail:cards-retry" /> :
         /*
          * The same ten columns the old console's 显卡列表 has. The first version showed
