@@ -7,7 +7,7 @@ import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatAge, formatDuration, formatTimestamp } from '@/lib/time';
-import { statusLabel } from '@/lib/status';
+import { eventTypeLabel, statusLabel } from '@/lib/status';
 import { formatCpuCores, formatMetricBytes } from '@/lib/metrics';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
 import { useClusterReady } from './useClusterReady';
@@ -167,7 +167,7 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
       { key: 'type', title: t('cluster.column.status'), render: (row) => {
         // `Warning` is the only type that needs attention; `Normal` is the default.
         const type = (row as NodeEvent).type || '-';
-        return <Badge tone={type === 'Warning' ? 'warning' : 'success'}>{type}</Badge>;
+        return <Badge tone={type === 'Warning' ? 'warning' : 'success'}>{eventTypeLabel(t, type)}</Badge>;
       } },
       { key: 'reason', title: t('node.event.reason') },
       { key: 'lastSeen', title: t('node.event.lastSeen'), render: (row) => {

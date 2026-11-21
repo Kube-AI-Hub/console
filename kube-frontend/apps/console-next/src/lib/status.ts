@@ -84,3 +84,22 @@ export function rdmaStateLabel(t: (key: never) => string, state: string): string
   const key = RDMA_STATE_KEYS[state.trim().toLowerCase()];
   return key ? t(key as never) : state;
 }
+
+/**
+ * Event types, which are their own two-value vocabulary.
+ *
+ * Kept out of `STATUS_LOCALE_KEYS` on purpose: `Warning` is also a node condition
+ * tone (「告警」), and an event's `Warning` is the old console's 「一般告警」 — the
+ * same word means a different thing in each place. Folding them together would make
+ * one of the two wrong.
+ */
+const EVENT_TYPE_KEYS: Record<string, string> = {
+  normal: 'node.event.type.normal',
+  warning: 'node.event.type.warning',
+};
+
+/** The translated label for an event type, or the value itself when unknown. */
+export function eventTypeLabel(t: (key: never) => string, type: string): string {
+  const key = EVENT_TYPE_KEYS[type.trim().toLowerCase()];
+  return key ? t(key as never) : type;
+}

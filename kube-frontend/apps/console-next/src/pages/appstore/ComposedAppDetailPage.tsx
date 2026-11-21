@@ -9,6 +9,7 @@ import { EditInfoDialog } from '@/components/resource/EditInfoDialog';
 import { ComposedAppRouteDialog } from './ComposedAppRouteDialog';
 import { MutationAlert } from '@/components/resource/ResourceErrorPanel';
 import { useT } from '@/i18n';
+import { eventTypeLabel } from '@/lib/status';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatTimestamp } from '@/lib/time';
@@ -242,7 +243,7 @@ export function ComposedAppDetailPage({ workspace, cluster, namespace, name }: C
                       {events.data.map((event, index) => (
                         <tr key={index} className="border-b border-ai-line/60" data-ai-id={'composed-app-detail:event:' + index}>
                           <td className="py-2 pr-3 tabular-nums text-ai-fg-secondary">{event.lastTimestamp ? formatTimestamp(event.lastTimestamp) : '-'}</td>
-                          <td className="py-2 pr-3 text-ai-fg-secondary">{event.type}</td>
+                          <td className="py-2 pr-3 text-ai-fg-secondary">{eventTypeLabel(t, event.type)}</td>
                           <td className="py-2 pr-3 font-mono text-ai-fg-secondary">{event.objectKind}/{event.objectName}</td>
                           <td className="py-2 pr-3 text-ai-fg-secondary">{event.reason}</td>
                           <td className="py-2 pr-3 text-ai-fg-secondary">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rdmaStateLabel, statusLabel } from '../src/lib/status';
+import { eventTypeLabel, rdmaStateLabel, statusLabel } from '../src/lib/status';
 
 /**
  * Status vocabulary.
@@ -64,5 +64,37 @@ describe('rdmaStateLabel', () => {
     // `Pending` is a pod phase, not an RDMA state; borrowing its label here would
     // put 「等待中」 beside a port the agent called something else entirely.
     expect(rdmaStateLabel(translate, 'Pending')).toBe('Pending');
+  });
+});
+
+/**
+ * Event types are their own vocabulary.
+ *
+ * The node page and the composed-app page both render an event's `type`, and both
+ * printed the raw enum — the node list showed `Normal` in a column otherwise Chinese.
+ * It is deliberately not in `STATUS_LOCALE_KEYS`: `Warning` there means a node
+ * condition's 「告警」, while an event's `Warning` is the old console's 「一般告警」.
+ */
+describe('eventTypeLabel', () => {
+  it('translates the two event types', () => {
+    expect(eventTypeLabel(translate, 'Normal')).toBe('t:node.event.type.normal');
+    expect(eventTypeLabel(translate, 'Warning')).toBe('t:node.event.type.warning');
+  });
+
+  it('is case-insensitive', () => {
+    // The API capitalizes, but a hand-written fixture may not.
+    expect(eventTypeLabel(translate, 'normal')).toBe('t:node.event.type.normal');
+    expect(eventTypeLabel(translate, ' WARNING ')).toBe('t:node.event.type.warning');
+  });
+
+  it('returns an unknown type unchanged', () => {
+    expect(eventTypeLabel(translate, 'SomethingNew')).toBe('SomethingNew');
+    expect(eventTypeLabel(translate, '')).toBe('');
+  });
+
+  it('does not borrow the node-condition label for Warning', () => {
+    // `statusLabel('Warning')` is a different string on purpose; if the two tables
+    // were merged, one of the two pages would read wrong.
+    expect(eventTypeLabel(translate, 'Warning')).not.toBe(statusLabel(translate, 'Warning'));
   });
 });
