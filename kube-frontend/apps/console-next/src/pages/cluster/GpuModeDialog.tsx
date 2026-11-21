@@ -59,6 +59,12 @@ export function GpuModeDialog({ cluster, name, onClose, onUpdated }: {
         disabled: monitoring, options: modes.map((mode) => ({ value: mode.value, label: t(mode.labelKey) })) },
       ...(selected?.parameters ?? []).map((parameter) => ({
         key: parameter.key, label: t(parameter.labelKey), type: 'number', required: true, disabled: monitoring,
+        /*
+         * The sentence under the field, as the old console had it. The label carries the
+         * API key; the hint says what the number means and what the default is — without
+         * it "设备分片数量" is a number a reader has to look up before typing.
+         */
+        hint: t(parameter.descKey),
         min: parameter.integer ? 1 : 0.000001, step: parameter.integer ? 1 : 0.01,
         rules: [{ validate: (value: unknown) => Number.isFinite(Number(value)) && Number(value) > 0 &&
           (!parameter.integer || Number.isInteger(Number(value))) ? null : t('node.mode.invalid') }],

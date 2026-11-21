@@ -87,14 +87,39 @@ describe('node list and mode behavior', () => {
     const user = userEvent.setup();
     await screen.findByRole('combobox', { name: 'GPU 模式' });
     await user.click(screen.getByRole('combobox', { name: 'GPU 模式' }));
-    await user.click(screen.getByRole('option', { name: 'HAMi-core' }));
-    expect(screen.getByRole('textbox', { name: '设备切分数量' })).toHaveValue('10');
+    await user.click(screen.getByRole('option', { name: 'hami-core' }));
+    expect(screen.getByRole('textbox', { name: '设备分片数量 (devicesplitcount)' })).toHaveValue('10');
     await user.click(screen.getByRole('button', { name: '确认提交模式变更' }));
     expect(sent).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: /^确认$/ }));
     await screen.findByText('已提交，等待 agent 处理');
     expect(sent).toEqual([{ mode: 'hami-core', params: { devicesplitcount: '10', devicememoryscaling: '1', devicecorescaling: '1' } }]);
     expect(screen.queryByText('模式切换完成')).toBeNull();
+  });
+  it('names every parameter with its API key and explains it, as the old console does', async () => {
+    /*
+     * The labels are the contract with the values file: a reader types these keys into
+     * a CR or a helm values file, so a label without the key ("显存缩放系数") leaves them
+     * guessing which field the number lands in. The sentence under each field is the old
+     * console's explanation of what the number means.
+     */
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(raw)));
+    mount(<GpuModeDialog cluster="host" name="gpu01" onClose={vi.fn()} onUpdated={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('combobox', { name: 'GPU 模式' }));
+    await user.click(screen.getByRole('option', { name: 'hami-core' }));
+
+    // Three fields, each labelled with its API key.
+    expect(screen.getByRole('textbox', { name: '设备分片数量 (devicesplitcount)' })).toHaveValue('10');
+    expect(screen.getByRole('textbox', { name: '显存超分比 (devicememoryscaling)' })).toHaveValue('1');
+    expect(screen.getByRole('textbox', { name: '算力超分比 (devicecorescaling)' })).toHaveValue('1');
+    // And each carries its explanation.
+    expect(screen.getByText('单个设备允许共享的最大任务数量。')).toBeInTheDocument();
+    expect(screen.getByText('设备显存的超分配比例，默认 1（不超分）。')).toBeInTheDocument();
+    expect(screen.getByText('设备算力核心的超分配比例，默认 1（不超分）。')).toBeInTheDocument();
+    // The mode itself is explained too: "MIG" vs "hami-core" is not a choice made from
+    // the names alone.
+    expect(screen.getByText(/HAMi hami-core 虚拟化模式/)).toBeInTheDocument();
   });
   it('reads existing string parameters as numbers and prevents unchanged submission', async () => {
     const fetcher = vi.fn(async () => Response.json({
@@ -104,8 +129,8 @@ describe('node list and mode behavior', () => {
     }));
     vi.stubGlobal('fetch', fetcher);
     mount(<GpuModeDialog cluster="host" name="gpu01" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    expect(await screen.findByRole('textbox', { name: '设备切分数量' })).toHaveValue('12');
-    expect(screen.getByRole('textbox', { name: '显存缩放系数' })).toHaveValue('1.5');
+    expect(await screen.findByRole('textbox', { name: '设备分片数量 (devicesplitcount)' })).toHaveValue('12');
+    expect(screen.getByRole('textbox', { name: '显存超分比 (devicememoryscaling)' })).toHaveValue('1.5');
     const count = fetcher.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: '确认提交模式变更' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('当前模式和参数没有变化');
