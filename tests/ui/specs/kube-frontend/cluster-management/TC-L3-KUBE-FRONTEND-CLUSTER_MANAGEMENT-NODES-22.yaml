@@ -4,30 +4,30 @@ suite: point
 module: kube-frontend
 submodule: cluster-management
 feature: nodes
-title: 节点事件 · 状态与时间列
+title: 节点列表 · 状态列污点浮层的可读信息
 entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
 prd: prd/kube-frontend/cluster-management/nodes.md
 design: design/kube-frontend/cluster-management/nodes.md
 covers:
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
 story:
-- US5
-product: 一眼看出事件是刚发生的还是反复了很久，不必在两列之间换算。
+- US2
+product: 看到一个节点「无法调度」时，直接读出是哪条污点造成的、它叫什么。
 preconditions:
-- 当前账号可读节点与事件；节点上至少有一条事件
+- 当前账号可读节点；至少有一个节点带污点并因此处于「无法调度」状态
 steps:
-- 打开该节点的详情，切到「事件」页签
-- 读取「状态」列任一单元格的文本
-- 读取「已发生时间」列同一行的文本，以及该单元格的 title
-- 找到一条重复发生的事件，读它的「已发生时间」
-- 确认列表里没有独立的「次数」列
-- 切换语言到英文，再读「状态」与「已发生时间」
+- 打开节点列表
+- 悬停状态列里的「N 条污点」计数徽标（节点不必处于「无法调度」）
+- 读取浮层文本，逐条核对可读名、原始键、值、Effect
+- 找到一条值为空的内置污点，确认浮层没有多出一行「值」
+- 找到一条未知键的污点（如 dedicated），确认没有臆造可读名
 - finally 不做写入，用例只读
 expected:
-- 状态列显示读者语言（正常 / 一般告警），不是 Normal / Warning 原始枚举
-- Warning 用警示色、Normal 用常规色
-- 只发生一次的事件显示相对时间（如「3 分钟前」）
-- 重复发生的事件在同一格内追加「（近 N 天发生 M 次）」，M 与事件的 count 一致
-- 单元格的 title 是绝对时间，格式为 YYYY-MM-DD HH:mm:ss
-- 表头没有「次数」列
-- 切到英文后状态与时间文案都变化，原始数据不变
+- 状态列在状态徽标下方显示「N 条污点」；无污点的节点不显示该徽标
+- 节点处于「运行中」时同样显示计数，不只在「无法调度」时
+- 浮层逐条列出污点，多条之间有分隔，不挤成一段
+- 每条含可读名（内置键才有）与原始键，原始键以等宽小字保留
+- 有值时显示「值」行：可读值（如 true → 是）与原始值并存；值为空时不显示该行
+- Effect 显示中文说明与原始枚举（如 拒绝调度（仅限新 Pod） / NoSchedule）
+- 未知键只显示原始键，不出现臆造的可读名
+

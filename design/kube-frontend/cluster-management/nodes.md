@@ -1597,3 +1597,31 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若 `/stats` 的 facets 响应超过 ~100 KB，或需要按标签前缀分组展示，改为独立的、可分页的选项端点。
 
 **验证**：`nodes_test.go` 的 `TestListFacets` 锁住计数、角色排除、标签不过滤、排序稳定。前端 `list-filters.test.tsx` 锁住「不发 `limit=-1`」「请求带 `name`」「空查询返回空」「IP 作为副行与搜索关键词」；`gpu-parity.test.tsx` 锁住显卡页节点选择器需要先输入才出现选项。Go `resource` 与 `kapis` 包测试通过。
+
+### GOT-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-06 — 控制器拥有的污点：写进去会被几秒内删掉（2026-11-22）
+
+**现象**：在「编辑污点」里选 `node.kubernetes.io/unschedulable`，确认后界面提示「已更新 1 个节点」，刷新后节点上没有任何污点。
+
+**原因**：候选列表里的 10 个键归属不同。实测（mlu370 `njc-0f06-ai02-ds4`，每个键写入后观察 7 秒）：
+
+| 键 | 手动写入后 | 归属 |
+| --- | --- | --- |
+| `unschedulable` | 被删 | node lifecycle controller（cordon 的实现） |
+| `not-ready` / `unreachable` | 被删 | node lifecycle controller（心跳） |
+| `memory-pressure` / `disk-pressure` / `pid-pressure` / `network-unavailable` | 被删 | kubelet（按实测状态写） |
+| `uninitialized` | 保留 | 云厂商 controller（自己不删） |
+| `node-role.kubernetes.io/*` | 保留 | 运维/安装器 |
+
+这 7 个描述的是**节点当前状况**，不是「我要求调度器怎么做」。owner 在协调循环里把不一致的状态改回去，所以手写的值活不过下一轮。真正的 cordon 是设置 `spec.unschedulable: true`，由控制器补上污点——实测 `kubectl cordon` 后污点立刻出现，`uncordon` 后立刻消失。
+
+**为什么界面看不出来**：候选里有、能选中、PATCH 返回 200、界面报成功——四层都「成功」，只有结果不成立。读者没有任何线索判断问题在哪。
+
+**修法**：
+
+1. 候选只留运维真的能加的 3 个键（`node-role.*` 两个 + `uninitialized`）。
+2. 输入受控键时，值字段下方改为警示（警示色 + `role="alert"`）：`unschedulable` 指向「停止调度」操作，其余说明由控制器按状态写入、会在几秒内被清除。行上带 `data-ai-state="controller-owned"` 供自动化识别。
+3. 提交时整批拒绝并说明是哪条键、哪个节点——让「什么都没写」成为一个可以推理的状态，而不是先写再回滚。
+
+**验证**：`taint-editor-key.test.tsx` 断言候选里不再出现受控键、受控键的行显示警示且 `role="alert"`、`unschedulable` 的提示指向「停止调度」；mlu370 实测候选只剩 3 项，输入 `memory-pressure` 出现警示文案。
+
+**顺带**：节点列表的状态列改为**任何状态**都显示「N 条污点」+ 浮层，不再只在「无法调度」时显示——`dedicated=gpu` 会让普通工作负载避开一个健康节点，只在 cordon 时显示会把这种常见情况藏起来。实测两条运维自有污点：行内显示「2 条污点」，浮层逐条列出 `dedicated=gpu`（拒绝调度）与 `example.com/maintenance=batch-7`（尽量不调度）。

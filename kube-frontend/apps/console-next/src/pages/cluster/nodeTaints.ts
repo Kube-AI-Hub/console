@@ -15,21 +15,17 @@ export const TAINT_EFFECTS = ['NoSchedule', 'PreferNoSchedule', 'NoExecute'] as 
 export type TaintEffect = (typeof TAINT_EFFECTS)[number];
 
 /**
- * Taint keys Kubernetes itself writes, offered as suggestions in the editor.
+ * Taint keys an administrator can add by hand, offered as suggestions in the editor.
  *
- * Ordered by how often an administrator adds one by hand, not alphabetically: the
- * cordon taint and the pressure taints are the ones people reach for, while
- * `node-role.*` is usually already on the node. The order is what makes the list
- * usable — a curated list sorted alphabetically starts with `node.cloudprovider…`,
- * which nobody picks first.
+ * Ordered by how often one is added by hand, not alphabetically: `node-role.*` is the
+ * one people reach for, while `uninitialized` is usually already on the node. The
+ * order is what makes the list usable — a curated list sorted alphabetically starts
+ * with `node.cloudprovider…`, which nobody picks first.
  *
  * Only the key is suggested, never the effect. The row's effect may already be a
  * deliberate choice, and filling it in from a suggestion would silently overwrite
  * that; the effect each key normally carries is documented next to it instead:
  *
- * - `unschedulable` — NoSchedule, written by the cordon action (no value).
- * - `not-ready` / `unreachable` — NoExecute, written by the node controller.
- * - `memory-` / `disk-` / `pid-pressure`, `network-unavailable` — NoSchedule.
  * - `uninitialized` — NoSchedule, with the value `true`, until a cloud provider
  *   initialises the node.
  * - `node-role.*` — NoSchedule, on dedicated control-plane nodes.
@@ -39,6 +35,32 @@ export type TaintEffect = (typeof TAINT_EFFECTS)[number];
  * will be written.
  */
 export const COMMON_TAINT_KEYS = [
+  'node-role.kubernetes.io/control-plane',
+  'node-role.kubernetes.io/master',
+  'node.cloudprovider.kubernetes.io/uninitialized',
+] as const;
+
+/**
+ * Taint keys a controller owns, which a hand-written patch cannot keep.
+ *
+ * These are not settings, they are mirrors of node state. `kubelet` writes the
+ * pressure and network taints from what it measures; the node lifecycle controller
+ * writes `unschedulable` from `spec.unschedulable` and `not-ready` / `unreachable`
+ * from the node's heartbeat. The owner reconciles them on a loop, so a value written
+ * by hand is deleted seconds later.
+ *
+ * Measured on mlu370 (`njc-0f06-ai02-ds4`): each key below was patched onto a healthy
+ * node and read back — every one was gone within 7 seconds, while `node-role.*` and
+ * `uninitialized` survived. That is why they are no longer suggestions: offering them
+ * produced a write that reported success and then quietly undid itself.
+ *
+ * The fix is not "never write these" — the point is that the reader must be told which
+ * control actually owns the outcome:
+ *
+ * - `unschedulable` → the cordon action on the node (停止调度).
+ * - the rest → nothing in this console; they follow from the node's real condition.
+ */
+export const CONTROLLER_OWNED_TAINT_KEYS = [
   'node.kubernetes.io/unschedulable',
   'node.kubernetes.io/not-ready',
   'node.kubernetes.io/unreachable',
@@ -46,10 +68,12 @@ export const COMMON_TAINT_KEYS = [
   'node.kubernetes.io/disk-pressure',
   'node.kubernetes.io/pid-pressure',
   'node.kubernetes.io/network-unavailable',
-  'node.cloudprovider.kubernetes.io/uninitialized',
-  'node-role.kubernetes.io/control-plane',
-  'node-role.kubernetes.io/master',
 ] as const;
+
+/** Whether a controller owns this key, so a manual write would be reverted. */
+export function isControllerOwnedTaint(key: string): boolean {
+  return (CONTROLLER_OWNED_TAINT_KEYS as readonly string[]).includes(key.trim());
+}
 
 /** Identity of a taint: Kubernetes keys taints by `key` + `effect`, not by value. */
 export function taintId(taint: Pick<NodeTaint, 'key' | 'effect'>): string {

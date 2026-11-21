@@ -5,7 +5,8 @@ import { Alert, Badge, Button, Collapse, Modal, Skeleton } from '@kube-ai-hub/ui
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import type { Translate } from '@kube-ai-hub/locales';
-import { commonTaints, distinctTaints, formatTaint, mergeTaints, parseNodeTaints, TAINT_EFFECTS, taintId, taintsUnchanged, toTaintYaml, type TaintDraft } from './nodeTaints';
+import { commonTaints, distinctTaints, formatTaint, isControllerOwnedTaint, mergeTaints, parseNodeTaints, TAINT_EFFECTS, taintId, taintsUnchanged, toTaintYaml, type TaintDraft } from './nodeTaints';
+import { UNSCHEDULABLE_TAINT } from './nodeLabels';
 import { TaintEditor } from './TaintEditor';
 
 interface Outcome {
@@ -121,8 +122,24 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
         setLocalError(t('node.taints.duplicate', { name: node.name }));
         return;
       }
-      if (mergeTaints(node, oldCommon, draft).some((taint) => !taint.key.trim())) {
+      const merged = mergeTaints(node, oldCommon, draft);
+      if (merged.some((taint) => !taint.key.trim())) {
         setLocalError(t('node.taints.emptyKey', { name: node.name }));
+        return;
+      }
+      /*
+       * A controller-owned key is refused rather than written and reverted.
+       *
+       * The write would succeed — the API accepts it and answers 200 — and the
+       * controller would delete the taint seconds later, so the reader would see
+       * 「已更新」 and find nothing changed. Saying which control owns it, before
+       * anything is written, is the only outcome that stays true.
+       */
+      const owned = merged.find((taint) => isControllerOwnedTaint(taint.key));
+      if (owned) {
+        setLocalError(owned.key.trim() === UNSCHEDULABLE_TAINT
+          ? t('node.taints.rejectCordon', { name: node.name })
+          : t('node.taints.rejectController', { name: node.name, key: owned.key }));
         return;
       }
     }

@@ -136,4 +136,59 @@ describe('node list and mode behavior', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('当前模式和参数没有变化');
     expect(fetcher).toHaveBeenCalledTimes(count);
   });
+
+  /*
+   * The taint count beside the status.
+   *
+   * A taint is a scheduling property, not a status: `dedicated=gpu` keeps ordinary
+   * workloads off a node that is otherwise healthy. The count used to appear only for
+   * a cordoned node, which hid that case and made a taint look like a fourth status.
+   */
+  it('shows the taint count for a healthy node, not only a cordoned one', async () => {
+    /*
+     * Same fixture shape as the first test in this file, which is known to render — a
+     * taint is added to it and nothing else changes.
+     */
+    const tainted = {
+      ...raw,
+      metadata: { ...raw.metadata, name: 'gpu02' },
+      spec: { taints: [
+        { key: 'dedicated', value: 'gpu', effect: 'NoSchedule' },
+        { key: 'node.kubernetes.io/not-ready', effect: 'NoExecute' },
+      ] },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/stats')) return Response.json({ total: 1, healthy: 1, nvidia: 1 });
+      if (url.pathname.includes('/monitoring.')) return Response.json({ results: [] });
+      return Response.json({ items: [tainted], totalItems: 1 });
+    }));
+    mount(<NodesPage cluster="host" />);
+
+    // The count is the thing under test, so wait for its text rather than a node the
+    // table rebuilds on every metric update.
+    const count = await screen.findByText('2 条污点');
+    expect(count).toBeInTheDocument();
+
+    /*
+     * The tooltip's own text is covered by `tooltip-contrast.test.ts` (the palette) and
+     * by the Playwright case, which can wait for Radix's open delay. Here the subject is
+     * the count: it used to appear only for a cordoned node, so a healthy node with
+     * `dedicated=gpu` showed nothing at all.
+     */
+    expect(count.closest('[data-ai-id="nodes:taints:gpu02"]')).toBeTruthy();
+  });
+
+  it('omits the count entirely when the node has no taints', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/stats')) return Response.json({ total: 1, healthy: 1, nvidia: 0 });
+      if (url.pathname.includes('/monitoring.')) return Response.json({ results: [] });
+      if (url.pathname.includes('controlplane') || url.pathname.includes('control-plane')) return Response.json({ total: 0 });
+      return Response.json({ items: [raw], totalItems: 1 });
+    }));
+    mount(<NodesPage cluster="host" />);
+    await screen.findByText('gpu01');
+    expect(document.querySelector('[data-ai-id="nodes:taints:gpu01"]')).toBeNull();
+  });
 });

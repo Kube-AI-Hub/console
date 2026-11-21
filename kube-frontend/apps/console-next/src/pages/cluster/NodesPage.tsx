@@ -94,6 +94,7 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
    * with anything, and a fixed list would leave their label unreachable from the
    * dropdown. One read serves both the role and the label dropdowns.
    */
+
   const refresh = () => { void nodes.refetch(); void metrics.refetch(); void time.refetch(); void stats.refetch(); void controlPlane.refetch(); };
   const invalidate = () => {
     for (const key of ['node-list', 'node-list-stats', 'node-list-control-plane', 'node-list-metrics', 'node-list-time', 'node-detail', 'node-taints-bulk', 'cluster']) {
@@ -294,62 +295,21 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
       {/*
         * Three states, the way `kube-server` derives them: cordoned, a condition out
         * of its expected value, or healthy. The old console shows the same three.
-        *
-        * A cordoned node gets a tooltip listing the taints that explain it — there can
-        * be several, and "无法调度" alone leaves the reader guessing which one (or
-        * whether it was a manual cordon at all).
         */}
-      {row.status === 'Unschedulable' && row.taints.length > 0 ? (
-        <Tooltip content={<span className="flex flex-col gap-1.5" data-ai-id={`nodes:taints:tip:${row.name}`}>
-          <span className="font-medium">{t('node.status.taints')}</span>
-          {row.taints.map((taint) => {
-            /*
-             * Each taint reads as a small block rather than one `key=value:effect`
-             * string: the raw form is three facts glued by punctuation, and the reader
-             * has to know which colon is which to tell 「内存压力」 from 「拒绝调度」.
-             *
-             * The readable name is the line the reader scans; the raw key and value
-             * stay under it because that is what `kubectl describe` prints and what
-             * they will paste into a ticket. Same shape as the metadata tab's taint
-             * table, so the two screens describe one object one way.
-             */
-            const name = friendlyName(taint.key);
-            const effect = t(`node.taints.effect.${taint.effect}` as 'node.taints.effect.NoSchedule');
-            const valueText = taintValueText(taint.value);
-            /*
-             * No `text-ai-fg-*` anywhere in here: the panel is inverted (`bg-ai-fg`
-             * with `text-ai-bg`), so a foreground token is ink on ink. The readable
-             * line inherits the panel's own colour; the raw key and value step back
-             * with opacity rather than a second token, which keeps them legible
-             * whatever the panel's palette is.
-             */
-            return <span key={`${taint.key}=${taint.value}:${taint.effect}`}
-              className="flex flex-col gap-0.5 border-t border-current/25 pt-1.5 first:border-t-0 first:pt-0"
-              data-ai-row={`${taint.key}=${taint.value}:${taint.effect}`}>
-              <span className="flex flex-col">
-                {name ? <span>{name}</span> : null}
-                <span className="break-all font-ai-mono text-[11px] opacity-75">{taint.key}</span>
-              </span>
-              {taint.value ? <span className="flex items-baseline gap-1.5">
-                <span className="opacity-75">{t('node.taints.value')}</span>
-                {valueText ? <span>{valueText}</span> : null}
-                <span className="break-all font-ai-mono text-[11px] opacity-75">{taint.value}</span>
-              </span> : null}
-              <span className="flex items-baseline gap-1.5">
-                <span className="opacity-75">{t('node.taints.effect')}</span>
-                <span>{effect}</span>
-                <span className="font-ai-mono text-[11px] opacity-75">{taint.effect}</span>
-              </span>
-            </span>;
-          })}
-        </span>}>
-          <span data-ai-id={`nodes:taints:${row.name}`}><Badge tone="warning">{nodeStatusLabel(row.status)}</Badge></span>
-        </Tooltip>
-      ) : (
-        <Badge tone={row.status === 'Running' ? 'success' : row.status === 'Warning' ? 'warning' : 'danger'}>
-          {nodeStatusLabel(row.status)}
-        </Badge>
-      )}
+      <Badge tone={row.status === 'Running' ? 'success' : row.status === 'Warning' ? 'warning' : 'danger'}>
+        {nodeStatusLabel(row.status)}
+      </Badge>
+      {/*
+        * Taints get their own line, in every state — not only when the node is
+        * cordoned.
+        *
+        * The old console lists the count beside the status because a taint changes who
+        * can land on the node even when the node is healthy: `dedicated=gpu` keeps
+        * ordinary workloads off it without making it 「无法调度」. Showing the count
+        * only for cordon made the common case invisible, and made a taint look like a
+        * status rather than a property.
+        */}
+      {row.taints.length > 0 ? <NodeTaintsTooltip row={row} /> : null}
     </span> },
     { key: 'role', title: t('cluster.column.role'), hideable: true, render: (row) => (
       /*
@@ -594,4 +554,57 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
       onSaved={invalidate} /> : null}
     <NodeJoinDialog cluster={cluster} open={joinOpen} onOpenChange={setJoinOpen} />
   </AiSurface>;
+}
+
+/**
+ * The taint count and its tooltip, shown beside the status in every state.
+ *
+ * A taint is a scheduling property, not a status: `dedicated=gpu` keeps ordinary
+ * workloads off a node that is otherwise healthy. Showing the count only when the node
+ * was cordoned hid that case, and made the taint look like a fourth status value.
+ *
+ * The tooltip is where the raw form lives. Each taint reads as a small block instead of
+ * one `key=value:effect` string: the reader scans the readable name, and the raw key and
+ * value stay underneath because that is what `kubectl describe` prints and what they
+ * will paste into a ticket. Same shape as the metadata tab's taint table, so the two
+ * screens describe one object one way.
+ */
+function NodeTaintsTooltip({ row }: { row: NodeSummary }): React.ReactElement {
+  const t = useT();
+  return <Tooltip content={<span className="flex flex-col gap-1.5" data-ai-id={`nodes:taints:tip:${row.name}`}>
+    <span className="font-medium">{t('node.status.taints')}</span>
+    {row.taints.map((taint) => {
+      const name = friendlyName(taint.key);
+      const effect = t(`node.taints.effect.${taint.effect}` as 'node.taints.effect.NoSchedule');
+      const valueText = taintValueText(taint.value);
+      /*
+       * No `text-ai-fg-*` anywhere in here: the panel is inverted (`bg-ai-fg` with
+       * `text-ai-bg`), so a foreground token is ink on ink. The readable line inherits
+       * the panel's own colour; the raw key and value step back with opacity rather
+       * than a second token, which keeps them legible whatever the panel's palette is.
+       */
+      return <span key={`${taint.key}=${taint.value}:${taint.effect}`}
+        className="flex flex-col gap-0.5 border-t border-current/25 pt-1.5 first:border-t-0 first:pt-0"
+        data-ai-row={`${taint.key}=${taint.value}:${taint.effect}`}>
+        <span className="flex flex-col">
+          {name ? <span>{name}</span> : null}
+          <span className="break-all font-ai-mono text-[11px] opacity-75">{taint.key}</span>
+        </span>
+        {taint.value ? <span className="flex items-baseline gap-1.5">
+          <span className="opacity-75">{t('node.taints.value')}</span>
+          {valueText ? <span>{valueText}</span> : null}
+          <span className="break-all font-ai-mono text-[11px] opacity-75">{taint.value}</span>
+        </span> : null}
+        <span className="flex items-baseline gap-1.5">
+          <span className="opacity-75">{t('node.taints.effect')}</span>
+          <span>{effect}</span>
+          <span className="font-ai-mono text-[11px] opacity-75">{taint.effect}</span>
+        </span>
+      </span>;
+    })}
+  </span>}>
+    <span data-ai-id={`nodes:taints:${row.name}`} className="cursor-help">
+      <Badge tone="warning">{t('node.taints.countLabel', { count: row.taints.length })}</Badge>
+    </span>
+  </Tooltip>;
 }

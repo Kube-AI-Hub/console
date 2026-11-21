@@ -1,9 +1,9 @@
 import * as React from 'react';
 import type { NodeTaint } from '@kube-ai-hub/api-client';
-import { AutoComplete, Button, Icon, Input, Select, Tooltip } from '@kube-ai-hub/ui';
+import { AutoComplete, Button, Icon, Input, Select, Tooltip, cn } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
-import { friendlyName } from './nodeLabels';
-import { COMMON_TAINT_KEYS, COMMON_TAINT_VALUES, TAINT_EFFECTS, taintId, taintValueText } from './nodeTaints';
+import { UNSCHEDULABLE_TAINT, friendlyName } from './nodeLabels';
+import { COMMON_TAINT_KEYS, COMMON_TAINT_VALUES, TAINT_EFFECTS, isControllerOwnedTaint, taintId, taintValueText } from './nodeTaints';
 
 /**
  * Row editor for a taint list.
@@ -84,17 +84,28 @@ export function TaintEditor({ value, onChange, disabled, aiId = 'node-taints' }:
        */
       const convention = COMMON_TAINT_VALUES[taint.key.trim()];
       const readableValue = taintValueText(taint.value);
-      const valueHint = convention
-        ? (taint.value === convention.value
-            ? `${t('node.taints.valueConventional', { value: convention.value })}${readableValue ? `（${readableValue}）` : ''}`
-            /* The empty case names both the string to type and what happens without
-             * it: "缺少该值控制器不会匹配" alone leaves the reader to guess the value. */
-            : `${t('node.taints.valueExpected', { value: convention.value })}${convention.note}`)
-        : readableValue
-          ? `${t('node.taints.valueReadable', { raw: taint.value, readable: readableValue })}`
-          : '';
+      /*
+       * A controller-owned key outranks both other hints: writing it is not a mistake
+       * of wording, it is a write that will be reverted, and the reader needs to know
+       * which control actually owns the outcome before they submit.
+       */
+      const controllerOwned = isControllerOwnedTaint(taint.key);
+      const valueHint = controllerOwned
+        ? taint.key.trim() === UNSCHEDULABLE_TAINT
+          ? t('node.taints.ownedByCordon')
+          : t('node.taints.ownedByController')
+        : convention
+          ? (taint.value === convention.value
+              ? `${t('node.taints.valueConventional', { value: convention.value })}${readableValue ? `（${readableValue}）` : ''}`
+              /* The empty case names both the string to type and what happens without
+               * it: "缺少该值控制器不会匹配" alone leaves the reader to guess the value. */
+              : `${t('node.taints.valueExpected', { value: convention.value })}${convention.note}`)
+          : readableValue
+            ? `${t('node.taints.valueReadable', { raw: taint.value, readable: readableValue })}`
+            : '';
       const valueHintId = `${aiId}-value-hint-${index}`;
-      return <div key={index} className="flex flex-wrap items-start gap-2" data-ai-id={`${aiId}:row:${index}`}>
+      return <div key={index} className="flex flex-wrap items-start gap-2" data-ai-id={`${aiId}:row:${index}`}
+        data-ai-state={controllerOwned ? 'controller-owned' : undefined}>
         <div className="min-w-[8rem] flex-1">
           {/*
             * A combobox, not a Select: a taint key is free text (`dedicated`,
@@ -125,14 +136,17 @@ export function TaintEditor({ value, onChange, disabled, aiId = 'node-taints' }:
           {/*
             * The value field's own line of help.
             *
-            * Two cases, both of which the field alone cannot express: a well-known key
-            * whose value must be a specific string (`uninitialized=true` is the one
-            * that silently does nothing when the value is missing), and a value the
-            * reader typed that has a readable form (`true` → 是). The second is shown
-            * under the field rather than replacing what they typed, because the raw
-            * string is what gets written to the node.
+            * Three cases the field alone cannot express: a controller-owned key whose
+            * write will be reverted (a warning, not a tip), a well-known key whose
+            * value must be a specific string (`uninitialized=true` silently does
+            * nothing when the value is missing), and a value with a readable form
+            * (`true` → 是). The last is shown under the field rather than replacing
+            * what they typed, because the raw string is what gets written to the node.
             */}
-          {valueHint ? <p id={valueHintId} className="mt-1 text-[11px] leading-4 text-ai-fg-muted" data-ai-id={`${aiId}:value-hint:${index}`}>
+          {valueHint ? <p id={valueHintId}
+            className={cn('mt-1 text-[11px] leading-4', controllerOwned ? 'text-ai-warning' : 'text-ai-fg-muted')}
+            role={controllerOwned ? 'alert' : undefined}
+            data-ai-id={`${aiId}:value-hint:${index}`}>
             {valueHint}
           </p> : null}
         </div>

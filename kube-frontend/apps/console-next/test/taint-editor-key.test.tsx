@@ -45,30 +45,30 @@ describe('taint editor key field', () => {
 
     // `option.name` is computed from the whole element, so the two lines read as one
     // accessible name; assert on the element to see both.
-    const option = screen.getByRole('option', { name: /node\.kubernetes\.io\/memory-pressure/ });
+    const option = screen.getByRole('option', { name: /node-role\.kubernetes\.io\/control-plane/ });
     // Both lines, because the reader recognises one and pastes the other.
-    expect(option).toHaveTextContent('内存压力');
-    expect(option).toHaveTextContent('node.kubernetes.io/memory-pressure');
+    expect(option).toHaveTextContent('控制平面');
+    expect(option).toHaveTextContent('node-role.kubernetes.io/control-plane');
   });
 
   it('filters by the readable name, not only by the raw key', async () => {
     mount();
     const input = screen.getByRole('combobox', { name: '键' });
     await userEvent.click(input);
-    // 「内存压力」 is what the list displays; a reader who types it must find the entry
-    // rather than get 无匹配项 for a word already on screen.
-    await userEvent.type(input, '内存');
+    // 「云厂商未初始化」 is what the list displays; a reader who types it must find the
+    // entry rather than get 无匹配项 for a word already on screen.
+    await userEvent.type(input, '云厂商');
 
-    expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /磁盘压力/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /云厂商未初始化/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /控制平面节点/ })).not.toBeInTheDocument();
   });
 
   it('writes the raw key when a suggestion is picked', async () => {
     const { onChange } = mount();
     await userEvent.click(screen.getByRole('combobox', { name: '键' }));
-    await userEvent.click(screen.getByRole('option', { name: /节点不可达/ }));
+    await userEvent.click(screen.getByRole('option', { name: /云厂商未初始化/ }));
 
-    expect(onChange).toHaveBeenLastCalledWith([{ key: 'node.kubernetes.io/unreachable', value: '', effect: 'NoSchedule' }]);
+    expect(onChange).toHaveBeenLastCalledWith([{ key: 'node.cloudprovider.kubernetes.io/uninitialized', value: '', effect: 'NoSchedule' }]);
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   });
 
@@ -79,7 +79,7 @@ describe('taint editor key field', () => {
     await userEvent.click(screen.getByRole('combobox', { name: '键' }));
 
     expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
-    expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /云厂商未初始化/ })).toBeInTheDocument();
   });
 
   it('clears the key with one click instead of backspacing an identifier', async () => {
@@ -114,7 +114,7 @@ describe('taint editor key field', () => {
     const second = within(rows[1] as HTMLElement);
     expect(second.getByRole('combobox', { name: '键' })).toHaveAttribute('aria-invalid', 'true');
     await userEvent.click(second.getByRole('combobox', { name: '键' }));
-    expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /云厂商未初始化/ })).toBeInTheDocument();
   });
 
   /*
@@ -158,5 +158,44 @@ describe('taint editor key field', () => {
     // restating it would be noise on every row.
     mount([{ key: 'dedicated', value: 'gpu', effect: 'NoSchedule' }]);
     expect(document.querySelector('[data-ai-id="node-taints:value-hint:0"]')).toBeNull();
+  });
+
+  /*
+   * Controller-owned keys.
+   *
+   * `node.kubernetes.io/unschedulable` and the kubelet's pressure taints are mirrors of
+   * node state, not settings: measured on mlu370, a hand-written patch for any of them
+   * was gone within 7 seconds. Offering them as suggestions produced a write that
+   * reported success and then quietly undid itself.
+   */
+  it('no longer suggests a key a controller owns', async () => {
+    mount();
+    await userEvent.click(screen.getByRole('combobox', { name: '键' }));
+    const offered = screen.getAllByRole('option').map((option) => option.textContent ?? '');
+    // The cordon taint and the kubelet's pressure taints are the ones that get reverted.
+    for (const owned of ['unschedulable', 'memory-pressure', 'disk-pressure', 'not-ready']) {
+      expect(offered.some((text) => text.includes(owned))).toBe(false);
+    }
+    // The operator-owned ones stay: these are the ones a human really does add.
+    expect(offered.some((text) => text.includes('control-plane'))).toBe(true);
+  });
+
+  it('warns, on the row, that a controller-owned key will be reverted', () => {
+    mount([{ key: 'node.kubernetes.io/memory-pressure', value: '', effect: 'NoSchedule' }]);
+    const row = document.querySelector('[data-ai-id="node-taints:row:0"]')!;
+    expect(row.getAttribute('data-ai-state')).toBe('controller-owned');
+    const hint = document.querySelector('[data-ai-id="node-taints:value-hint:0"]')!;
+    // A warning, not a tip: the write will not survive.
+    expect(hint.getAttribute('role')).toBe('alert');
+    expect(hint.textContent).toContain('几秒内被清除');
+  });
+
+  it('points the cordon taint at the action that owns it', () => {
+    mount([{ key: 'node.kubernetes.io/unschedulable', value: '', effect: 'NoSchedule' }]);
+    const hint = document.querySelector('[data-ai-id="node-taints:value-hint:0"]')!;
+    // 「停止调度」 is the control that actually writes this taint; naming it is the
+    // whole point, since a manual entry is deleted by the node lifecycle controller.
+    expect(hint.textContent).toContain('停止调度');
+    expect(hint.textContent).toContain('几秒内被清除');
   });
 });
