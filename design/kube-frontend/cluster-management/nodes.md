@@ -352,7 +352,7 @@ return "running"
 
 **验证**：`nodes-stats-filter.test.tsx` 覆盖三态（含「内存压力 True + Ready True → 告警」这个区分新旧实现的用例）与无法调度时的 tooltip 锚点。mlu370 `agent` 实测：三个节点显示「运行中」；注入 cordon + 两条污点后显示「无法调度」，tooltip 内容为「污点 / node.kubernetes.io/unschedulable=:NoSchedule / dedicated=gpu-a100:NoExecute」，徽章为警示色（琥珀 30 像素、绿色 0 像素）；状态筛选下拉为「全部 / 运行中 / 告警 / 无法调度」，与老 console 截图一致。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16 — 列表固定首末列与列口径提示（2026-11-19）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-51 — 列表固定首末列与列口径提示（2026-11-19）
 
 **为什么**：节点列表有十几列，横向滚动时读者失去参照——滚到右边看 GPU 数字，就不知道这一行是哪台机器了；要操作这一行，还得滚回去。同时，「GPU 用量」这类表头只有两三个字，装不下「实时利用率」与「调度器已分配」的区别，而这个区别正是数字被误读的原因。
 
@@ -424,7 +424,7 @@ return "running"
 
 **验证**：`node-taints.test.ts` 10 条覆盖交集/差集、按 effect 区分、公共块替换且保留独有、按节点删除、无变化判定；`node-taints-bulk.test.tsx` 覆盖勾选两行 → 打开弹窗 → 加公共污点 → 提交，断言两次 PATCH 且 `resourceVersion` 来自详情读取（`rv-a`/`rv-b`）而非列表行。host 集群实测：`njc-0f06-ai02-ds4` 加 `ui-verify=tmp:NoSchedule` 后提示「已更新 1 个节点。」，API 回读一致，清理后 `spec.taints` 为空。`agent` 实测两个节点返回 404 后改为明确的成员集群提示。弹窗实测：标题 14px/600、描述 12px、警告条 40px、公共块 x=180 宽 827、节点块 x=166 宽 853、按钮 36px 高、页面无横向溢出；污点行两个输入框各 296px、效果下拉 176px、删除按钮 36px，同一基线。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18 — 名称列默认升序，表头循环不得空转（2026-11-19）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-52 — 名称列默认升序，表头循环不得空转（2026-11-19）
 
 **为什么**：节点列表点「名称」表头没有任何反应——`aria-sort` 一直是 `descending`，行顺序不动，也不发请求。后端排序本身是好的（实测 `?sortBy=name&ascending=true/false` 分别返回升序与降序），问题在表头的状态机。
 
@@ -494,7 +494,7 @@ sagesuite-demo -> control-plane, storage, worker
 
 **验证**：`node-roles.test.ts` 覆盖已知角色翻译、未知角色保留原文、多角色拆分、空条目丢弃、`master`/`control-plane` 都识别为控制面。mlu370 实测：列表页 `a100-04`/`a100-64` 显示「存储」，`sagesuite-demo` 显示「控制平面」+「存储」两行（y 相差 24px，列宽 84px）；详情页显示同样两个徽章；角色筛选为「全部 / 控制平面节点 / 存储 / 工作节点」，选「存储」返回全部 3 个节点。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20 — 恢复「资源总量」区块，资源名按读者词汇（2026-11-20）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-53 — 恢复「资源总量」区块，资源名按读者词汇（2026-11-20）
 
 **为什么**：重建的节点详情页从百分比开始——「CPU 6%」——没有先回答「这台机器多大」。老 console 的阅读顺序是「资源总量 → 资源用量 → 已分配资源」：先看规模，再看占用。异构节点上这个顺序尤其重要：128 核 / 2 TiB / 7 张卡比「CPU 6%」更能说明这是台什么机器。
 
@@ -539,7 +539,7 @@ sagesuite-demo -> control-plane, storage, worker
 
 **验证**：mlu370 `agent` 实测六张卡片 `getBoundingClientRect().height` 全为 **90px**，每张都是「标题行 + 2 个 `<p>`」；页面上不再出现「偏移相对集群节点时间中位数」。console-next 330 passed。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21 — 标签面板与标签栏之间留出间距（2026-11-20）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-54 — 标签面板与标签栏之间留出间距（2026-11-20）
 
 **为什么**：`TabsContent` 之前是 `TabsPrimitive.Content` 的直接导出，没有任何外边距。标签栏底部是一条 1px 下划线，面板紧贴着它开始——「我在哪个标签」和「里面是什么」之间没有边界，内容看起来像标签的一部分。节点详情页实测：`tablist.bottom = 197`、`totals.y = 197`，间距 **0**。
 
@@ -560,7 +560,7 @@ sagesuite-demo -> control-plane, storage, worker
 
 **验证**：`tabs-panel-spacing.test.tsx` 覆盖默认 `mt-4`（含 Radix 保留的非活动面板）、调用点 `mt-8` 覆盖默认而不叠加、非间距类保留、`role="tabpanel"` 仍可访问。mlu370 `agent` 实测节点详情页：标签栏底部 197、面板顶部 213，间距 **16px**（此前 0），「资源总量」区块与下划线之间留白清晰。ai-kit 322 passed、console-next 330 passed。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21 — 加速卡名称与单位来自后端配置，不内置副本（2026-11-20）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-55 — 加速卡名称与单位来自后端配置，不内置副本（2026-11-20）
 
 **为什么**：异构节点上「卡数」不是一个资源键就能表达的。NVIDIA 只发布 `nvidia.com/gpu`（卡数），寒武纪把一张卡拆成多个键——`cambricon.com/mlu.smlu.vmemory` 是显存、`.smlu.vcore` 是核心。原样打印时，一行四个形似的标识符，读者分不出哪个是卡数、哪个是显存。
 
@@ -630,7 +630,7 @@ sagesuite-demo -> control-plane, storage, worker
 
 **验证**：mlu370 `host` / `njc-0f06-ai02-ds4` 实测用量区块顺序为 `gpu → gpuMemory → cpu → memory → pods → disk`，6 个 `svg` 图标；总量区块 8 格、图标统一 22px、两行各 6/2；六条 tooltip 文案形如「GPU 显存用量：0.0 GiB / 182.5 GiB（0%）」。产品设计原则写入 `docs/SDD.md` §2「指标区块：优先、有标记、可解释」与 `docs/constitution.md` 的 UI 原则。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22 — 自建页签全部改用共享 `Tabs`（2026-11-20）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-56 — 自建页签全部改用共享 `Tabs`（2026-11-20）
 
 **为什么**：NODES-21 把面板间距放进 `TabsContent` 后，我按 `role="tablist"` 扫全仓，发现 4 个页面绕过了共享控件、自己用 `Button` 拼了一套：
 
@@ -1051,7 +1051,7 @@ const state = query.isPending ? 'loading' : ...   // 错
 
 **验证**：`node-monitor-panel.test.tsx` 新增两条——「keeps the drill-down plot on screen through an auto tick」（单图形态过 tick 后仍 `ready`、无 `:loading`、无 `:refreshing`）与「states this page's own cadence」（按钮文案含「30 秒」且不含「5 秒」）。mlu370 实测：开启自动刷新后 70 秒内观察 DOM 变化，`data-ai-state` 一次都没变过（始终 `ready`），`[data-ai-id$=":loading"]` 与 `[data-ai-id$=":refreshing"]` 均未出现；请求间隔 30 秒，按钮 `aria-label` 为「暂停自动刷新（每 30 秒）」。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23 — 容量与分配表的 GPU / CPU 行补单位（2026-11-21）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-57 — 容量与分配表的 GPU / CPU 行补单位（2026-11-21）
 
 **为什么**：「容量与资源分配」表的四列在 GPU 行显示成裸数字——`7 | 7 | 7 (100%) | 7 (100%)`，而相邻行是 `128 Core`、`2.0 TiB`。读者得记住哪一行按张算、哪一行按核算。老 console 同一行是 `7 卡 (100%)`。
 
