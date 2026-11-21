@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 监控页签共享时间范围与自动刷新
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes/{node}"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
+story:
+- US5
+product: 十九张图共用页签顶部一套时间范围 / 自动刷新 / 刷新；自动刷新每 30 秒滚动窗口且不显示遮罩，手动刷新保留旧曲线并显示遮罩。
+preconditions:
+- 已登录 admin，目标节点已上报监控
+- 用例只读，不产生任何写入
+steps:
+- 打开节点详情，切到「监控」页签
+- 断言顶部只有一个时间范围选择器、一个自动刷新按钮与一个刷新按钮，且没有任何图内再出现第二个时间范围选择器
+- 断言自动刷新按钮初始为按下状态（aria-pressed=true）
+- 读取当前图的时间轴右端与最新采样时间，等待超过 30 秒后再次读取，断言窗口右移且曲线出现新点
+- 在自动刷新期间观察图表容器，断言没有出现 :refreshing 遮罩节点
+- 点击「刷新」，断言旧曲线仍在且出现 :refreshing 遮罩，随后遮罩消失
+- 打开时间范围选择器选「自定义」，断言自动刷新按钮变为禁用且就地出现说明
+- 切回「最近 1 小时」，断言自动刷新可再次开启
+- 切到「运行状态」页签再切回「监控」，断言时间范围与自动刷新开关保持
+expected:
+- 页签内只有一套控件；十九张图内不再各自出现时间范围选择器
+- 自动刷新默认开启，每 30 秒推进滚动窗口并新增采样点，全程无遮罩
+- 手动刷新保留旧曲线并显示遮罩，读取结束后遮罩消失
+- 自定义区间下自动刷新禁用并说明原因，切回预设后可再开启
+- 页签切换后时间范围与自动刷新开关不被重置
+- 标签页不可见时停止定时读取，回到前台立即更新一次
+troubleshoot:
+- 30 秒后窗口未移动：确认页面未被隐藏（Playwright 默认前台），且上一次读取已结束
+- 自动刷新一直显示遮罩：检查是否把 isFetching 接到了 manualRefresh，自动 tick 不得置真
+- 自定义区间后仍自动刷新：确认 range.kind 为 absolute 时 setAuto(false) 已执行
+update_automation:
+- 句柄：node-detail:monitor:toolbar、node-detail:monitor:range、node-detail:monitor:auto-refresh、node-detail:monitor:refresh、node-detail:monitor:auto-fixed-hint、node-detail:chart:<key>:refreshing

@@ -1,0 +1,40 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 监控页签六组十九图与空态
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes/{node}"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
+story:
+- US5
+product: 监控页签按 GPU / CPU 与负载 / 内存 / 磁盘 / 网络 / RDMA 六组展示十九张趋势图，多序列同图、单位正确、缺指标说明「未上报」。
+preconditions:
+- 已登录 admin，目标节点在基础范围且已上报监控；GPU 节点还需 gpu-agent 的卡级指标
+- 记录节点名，用例只读，不产生任何写入
+steps:
+- 打开节点详情，切到「监控」页签，断言出现六个组标题
+- 逐组核对图表标题，断言共十九张图
+- 读取平均负载图的图例，断言三条曲线且标签为 1 / 5 / 15 分钟
+- 在 GPU 节点上读取功耗与温度图的图例，断言条数等于该节点上报的卡数
+- 读取磁盘 IOPS、磁盘吞吐、网络流量、RDMA 吞吐的图例，断言各为两条（读/写、发送/接收）
+- 选一张有数据的图，断言其 SVG path 的 d 含 L 且点数大于 0
+- 找一个本节点未上报的指标（无 RDMA 节点取 RDMA 组任一张），断言该图显示「本节点未上报该指标」且不画零线
+- 三档视口 1024 / 1280 / 1600 核对网格收拢与页面无横向溢出
+expected:
+- 六个组标题与十九张图全部渲染，顺序为 GPU、CPU 与负载、内存、磁盘、网络、RDMA
+- 多序列图的图例条数等于该指标上报的序列数，同图共用一条时间轴
+- 有数据的图画出曲线（path 含 L），不是空白也不是 0 直线
+- 未上报的指标显示「本节点未上报该指标」，不出现 0 值直线
+- 整页读取失败时只出现一个错误说明与一个重试入口
+- 1024 / 1280 下网格收成一列，页面不横向溢出
+troubleshoot:
+- 某组整组空白：先确认该指标在 Prometheus 有序列（用 nodes/<node> range query 直接请求），不要先怀疑前端
+- 功耗/温度只有一条线：确认 gpu-agent 是否带 device_index 标签；缺该标签时按 uuid 分线
+- RDMA 组全为未上报：确认集群已部署 cluster-ib-k8s-rules 且节点有 InfiniBand 端口
+update_automation:
+- 句柄：node-detail:monitor、node-detail:monitor:group:<group>、node-detail:chart:<key>、node-detail:chart:<key>:empty
