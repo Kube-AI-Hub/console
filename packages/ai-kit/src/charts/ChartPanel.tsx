@@ -230,8 +230,23 @@ export function ChartPanel({
   const toggle = (key: string): void => {
     setHidden((current) => {
       const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(key)) {
+        next.delete(key);
+        return next;
+      }
+      /*
+       * Never hide the last line that carries data.
+       *
+       * Hiding it collapses the plot into its empty state, which reads as "the data
+       * disappeared" rather than "I switched a line off". `TimeSeriesChart` enforces
+       * the same rule for the set it owns; when the host owns the toggles (this
+       * component), the rule has to live here or the guard is bypassed — the node
+       * monitor's per-card charts are exactly that case.
+       */
+      const withData = series.filter((entry) => entry.points.length > 0);
+      const visible = withData.filter((entry) => entry.key !== key && !current.has(entry.key));
+      if (visible.length === 0 && withData.some((entry) => entry.key === key)) return current;
+      next.add(key);
       return next;
     });
   };

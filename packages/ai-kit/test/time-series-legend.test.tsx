@@ -68,6 +68,45 @@ describe('TimeSeriesChart legend', () => {
     expect(isHidden(view.container, 'b')).toBe(false);
   });
 
+  it('applies the `hidden` prop the host sends back', () => {
+    /*
+     * The bug this pins: with `onToggleSeries` given, `isHidden` read only the
+     * component's own set — which the callback branch never writes. The host did
+     * update its state, the prop did arrive, and the curve stayed drawn with
+     * `aria-pressed` still true. Every legend click on the node monitor's per-card
+     * charts was inert for exactly this reason.
+     */
+    const onToggleSeries = vi.fn();
+    const { container, rerender } = render(
+      <TimeSeriesChart
+        label="趋势"
+        emptyText="无数据"
+        start={0}
+        end={100}
+        series={SERIES}
+        animate={false}
+        onToggleSeries={onToggleSeries}
+      />,
+    );
+    expect(isHidden(container, 'b')).toBe(false);
+
+    // What a host does after its callback fires: mark the line hidden and re-render.
+    rerender(
+      <TimeSeriesChart
+        label="趋势"
+        emptyText="无数据"
+        start={0}
+        end={100}
+        series={[{ ...SERIES[0]! }, { ...SERIES[1]!, hidden: true }]}
+        animate={false}
+        onToggleSeries={onToggleSeries}
+      />,
+    );
+
+    expect(isHidden(container, 'b')).toBe(true);
+    expect(legendButton(container, 'b')).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('starts from the `hidden` prop and lets the reader bring that line back', () => {
     const view = render(
       <TimeSeriesChart

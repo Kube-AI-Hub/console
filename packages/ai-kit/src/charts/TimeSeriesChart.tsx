@@ -336,7 +336,23 @@ export function TimeSeriesChart({
     // `series` is covered by `seriesKey`; naming it would re-seed on every new array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seriesKey]);
-  const isHidden = (key: string): boolean => ownHidden.has(key);
+  /*
+   * Whether a series is hidden — and which owner decides.
+   *
+   * Two callers exist:
+   *
+   * - **Host-owned** (`onToggleSeries` given): the host keeps the set and hands it
+   *   back through `series[i].hidden`, so the prop is the authority. This is the
+   *   `ChartPanel` case, and reading the local set here was the bug: the host's
+   *   state updated, the prop arrived, and this line ignored it — so a legend click
+   *   left the curve drawn and `aria-pressed` unchanged.
+   * - **Chart-owned** (no callback): the local set decides, seeded once from the
+   *   `hidden` prop so a host can start with a line switched off and the reader can
+   *   still bring it back.
+   */
+  const isHidden = (key: string): boolean => onToggleSeries
+    ? series.some((entry) => entry.key === key && entry.hidden === true)
+    : ownHidden.has(key);
   /**
    * How many series carry data — the floor the legend cannot go below.
    *

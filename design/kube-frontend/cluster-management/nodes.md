@@ -1110,3 +1110,40 @@ emptyText={emptyText ?? labels.loading}
 **何时重新考虑**：若后端能明确告知「该对象是否支持该指标」（例如返回 `supported: false`），`notReported` 可以由服务端给出，届时不需要靠「有没有 series」推断。
 
 **验证**：`chart-panel-state.test.tsx` 八条（首屏骨架、点刷新遮罩、自动刷新无遮罩无骨架、错误分支、显式 state、两种空态、有数据时不画空态标记）。`node-monitor-panel.test.tsx` 新增「换指标出占位条」与「未上报文案」两条。mlu370 实测：自动 tick 期间 `data-ai-state` 始终 `ready`、无 `:loading` 无 `:refreshing`；点刷新出现 `refreshing` 与遮罩；切到「内存」卡出现 `loading` 后转 `ready` 且标题变「内存使用率」；`a100-04`（无 GPU）的监控页签显示「本节点未上报该指标」而不是「加载中」，骨架数量为 0。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-40 — 图例切换按「谁拥有」分流（2026-11-21）
+
+**为什么**：监控页签里「GPU 功耗」「GPU 温度」这类每卡一条曲线的图表，点图例没有任何反应——曲线不消失，`aria-pressed` 也不变。实测 `njc-0f06-ai02-ds4`：8 条曲线，点「卡 0」后仍是 8 条，按钮仍是 `pressed`。
+
+根因在 `TimeSeriesChart` 的状态归属判断：
+
+```ts
+const isHidden = (key: string): boolean => ownHidden.has(key);   // 只读本地集合
+```
+
+当 `ChartPanel` 传了 `onToggleSeries` 时，`toggleLegend` 走宿主分支后立即 `return`，**本地集合永远不更新**。于是：
+
+1. 点击 → `ChartPanel.toggle` → 更新它自己的 `hidden` 状态
+2. `ChartPanel` 重渲染，`plotted[i].hidden = true`
+3. `TimeSeriesChart` 收到新的 `series`，但 `isHidden` 只看 `ownHidden`（空的）
+4. `plotted` 里 `hidden` 被重算成 `false` —— 曲线照画，按钮照旧
+
+**做法**：按「谁拥有这组开关」分流，而不是把两个来源并起来：
+
+```ts
+const isHidden = (key: string): boolean => onToggleSeries
+  ? series.some((entry) => entry.key === key && entry.hidden === true)   // 宿主拥有
+  : ownHidden.has(key);                                                  // 图表拥有
+```
+
+**为什么不用并集**：并集会让「宿主传入 `hidden` 但没传回调」的图表**永久隐藏那条线**——读者再也点不回来。而现有测试 `starts from the hidden prop and lets the reader bring that line back` 正是这个契约：`hidden` 只是**初始种子**，读者点击必须能覆盖。两条路径互斥才能同时满足。
+
+**顺带补上宿主侧的最后一条保护**：`TimeSeriesChart` 原本有「不能隐藏最后一条有数据的曲线」的守卫，但它只检查本地集合——宿主接管时该守卫被完全绕过，读者可以把 8 条线全关掉，图表塌成空态，读起来像「数据没了」。`ChartPanel.toggle` 现在做同样的判断。
+
+**被否方案**：
+- 让 `ChartPanel` 不传 `onToggleSeries`、改用图表自己的集合。这样 `ChartPanel` 就无法在 series 变化时重置（它现在按 `seriesKey` 重置），跨指标会带着隐藏状态过去。
+- 把 `hidden` 从 `series` 里拆成独立 prop。`TimeSeriesChart` 的 `series[i].hidden` 是既有契约，拆掉要改所有调用点，收益只是让「谁拥有」更显式一点。
+
+**何时重新考虑**：若将来需要「宿主与读者都能改、且以最后写入为准」，那是一个真正的受控/非受控混合组件，需要 `hidden` + `onHiddenChange` 一对，而不是靠当前这种种子语义。
+
+**验证**：`time-series-legend.test.tsx` 新增「applies the `hidden` prop the host sends back」——模拟宿主在回调后回传 `hidden: true`，断言曲线隐藏且 `aria-pressed` 变 `false`。mlu370 实测（`njc-0f06-ai02-ds4` 监控页签）：点「卡 0」曲线 8→7、`aria-pressed` `true`→`false`、`data-ai-legend-hidden` 变 `true`；再点一次 7→8 并恢复 `pressed`。ai-kit 378 passed，console-next 368 passed。
