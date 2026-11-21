@@ -92,7 +92,10 @@ export function MonitoringListPage({ kind, workspace, cluster, namespace }: Moni
   });
   const toggle = useToggleRule({ cluster, namespace: effectiveNamespace });
   const [detail, setDetail] = React.useState<Row | null>(null);
-  const projectFilterControl = useProjectFilter(cluster, t('monitoring.filter.projectLabel'), t('monitoring.filter.project'), undefined, 'monitoring:filter:project');
+  const projectFilterControl = useProjectFilter({
+    cluster, title: t('monitoring.filter.projectLabel'), allLabel: t('monitoring.filter.project'),
+    aiId: 'monitoring:filter:project',
+  });
 
   const rows = (query.data?.items ?? []) as Row[];
   const total = query.data?.total ?? 0;

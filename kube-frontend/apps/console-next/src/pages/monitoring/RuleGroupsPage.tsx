@@ -149,13 +149,12 @@ export function RuleGroupsPage({ cluster, namespace }: RuleGroupsPageProps): Rea
     [],
   );
 
-  const projectFilterControl = useProjectFilter(
+  const projectFilterControl = useProjectFilter({
     cluster,
-    t('monitoring.filter.projectLabel'),
-    t('monitoring.filter.project'),
-    undefined,
-    'alertingrules:filter:project',
-  );
+    title: t('monitoring.filter.projectLabel'),
+    allLabel: t('monitoring.filter.project'),
+    aiId: 'alertingrules:filter:project',
+  });
 
   const all = groups.data?.items ?? [];
   const keyword = list.search.trim().toLowerCase();

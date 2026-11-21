@@ -69,13 +69,12 @@ export function ServiceAccountsPage({ workspace, cluster, namespace }: ServiceAc
   const t = useT();
   ensureServiceAccountsRegistered();
 
-  const projectFilterControl = useProjectFilter(
+  const projectFilterControl = useProjectFilter({
     cluster,
-    t('serviceaccounts.filter.projectLabel'),
-    t('serviceaccounts.filter.project'),
-    undefined,
-    'serviceaccounts:filter:project',
-  );
+    title: t('serviceaccounts.filter.projectLabel'),
+    allLabel: t('serviceaccounts.filter.project'),
+    aiId: 'serviceaccounts:filter:project',
+  });
   const projectOptions = useProjectOptions(cluster);
 
   const [projectFilter, setProjectFilter] = React.useState(namespace);

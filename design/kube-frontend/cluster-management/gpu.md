@@ -171,3 +171,25 @@ rangeMetricsApi.gpuCard 校验返回样本 node/uuid，忽略其他卡和非有�
 **何时重新考虑**：后端提供 `vendor+model` 复合筛选时，可让型号项同时设两个条件以消除重名歧义。
 
 **验证**：`gpu-parity.test.tsx` 覆盖点型号发出 `type=`、再点取消、点总数清空、健康比例不是按钮（`queryByRole('button', {name:/健康比例/})` 为 null 且 `[data-stat-key="health"]` 不是 BUTTON）、以及统计条不随筛选变化。mlu370 实测 `host` 集群（8 张寒武纪 MLU370-S4）：统计条为「显卡 8 / 健康比例 100%（环内 8/8）/ 按型号 寒武纪 MLU370-S4 8」，点型号后请求带 `type=MLU370-S4`、表头「型号」筛选 chip `data-active="true"`、tile `aria-pressed="true"`；再点后三者全部复位；点总数同样清空。可点 tile 为 `BUTTON` + `cursor: pointer` + `ai-lift`/`ai-pressable`，健康比例为 `DIV` + `cursor: auto` 且无 `ai-lift`。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-GPU-07 — 筛选器上收为共享模块；健康环按数量级缩写（2026-11-21）
+
+**为什么**：厂商选项每个页面自己拼一遍，已经漂移过：节点页是「内置厂商 ∪ 集群实际上报的厂商」，显卡页只有内置厂商——运维装了一个控制台不认识的新厂商，节点页能筛、显卡页筛不到。节点筛选是自由文本，读者得先知道节点名才能筛，而输入框也不提示有哪些节点存在。
+
+**做法**：
+1. **厂商与节点筛选上收到 `components/resource/listFilters.ts`**，返回 `ListFilter` 描述符而不是组件：`ResourceList` 已经知道怎么渲染（表头或工具栏、单选或多选、带不带搜索框），页面拿到的是一份数据，没法把渲染写错，接新页面只要一行。
+   - `useVendorFilter({ discovered, multiple, includeCpu, column })`：内置厂商 ∪ 集群上报的厂商，`searchable: true`。`multiple` 是显式参数而不是从调用方的 API 推断——节点接口按逗号拆分、显卡接口只做单一子串匹配，猜 API 会变成隐式耦合。
+   - `useNodeFilter({ cluster, column })`：列出该集群全部节点，可搜索。`pageSize: -1` 一次读完；节点多到需要远程搜索时，改动只落在这个 hook 里。
+2. **项目筛选也统一到同一形状**：`useProjectFilter` 从五个位置参数改成具名对象，并支持 `column`（挂表头）。五个位置字符串正是「把 emptyText 传到 title 位置」的成因。
+3. **健康环按数量级缩写**：`formatCardCount` 在 ≥1000 时用「千」、≥10000 时用「万」，且**取整不能跨越数量级**——`9994` 不能写成 `10.0千`（读起来是一万），要写成 `1.0万`；`100` 不能写成 `0.1千`（单位与首位数字不匹配）。环内因此恒为不超过 9 个字符（`1.0万/1.0万`），一个字号适配任意规模。精确值仍在 tooltip 与 `data-ai-total`/`data-ai-healthy` 上。
+
+**为什么环内不靠缩字号**：`MetricRing` 的中心是 `absolute inset-0` 的 span，**没有宽度约束**，长文本会溢出圆环而不是换行。节点页按字符数降字号在 5 位数下无解（9px 也放不下 `10000/10000`），所以必须先缩写。
+
+**被否方案**：
+- 厂商列表留在各页面、只复制一份常量。这正是已经发生的漂移。
+- `useVendorFilter` 自动从 API 推断单选/多选。显卡接口传 `nvidia,cambricon` 匹配不到任何卡，而推断会让这个失败变成静默的空列表。
+- 环内只显示百分比、把计数完全移出。百分比在值列已经有了，环内再放一次是重复。
+
+**何时重新考虑**：节点数大到一次拉全量不可接受时，`useNodeOptions` 改成远程搜索（保持返回形状不变）；后端给显卡接口加上逗号分隔的 `deviceVendor` 时，显卡页可改 `multiple: true`。
+
+**验证**：`list-filters.test.tsx` 覆盖厂商并集（内置 + 集群上报 + 未内置的 `acme`）、默认单选与 `multiple` 开关、`includeCpu`、节点筛选是可搜索选择器且可挂表头。`gpu-parity.test.tsx` 覆盖万卡缩写（`formatCardCount(9994) === '1.0万'`、`formatCardCount(100) === '100'`、环内 `1.0万/1.0万`）与节点下拉列出真实节点。mlu370 实测 `host`：表头 5 个筛选 chip（节点/显卡 ID/状态/型号/厂商），节点下拉为「全部节点 + njc-0f06-ai02-ds4」且带搜索框，厂商下拉列出 11 个内置厂商且带搜索框，标签选择器与工具栏搜索框均已移除，环内显示 `8/8`。

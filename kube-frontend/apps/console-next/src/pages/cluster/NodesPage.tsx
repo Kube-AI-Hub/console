@@ -6,6 +6,7 @@ import { AiSurface, Badge, Button, Icon, MetricCell, MetricRing, ResourceList, S
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
+import { useVendorFilter } from '@/components/resource/listFilters';
 import { MutationAlert, ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { ExecConsoleDialog } from '@/components/resource/ExecConsoleDialog';
 import { formatCpu, formatBytes } from '@/lib/quantity';
@@ -94,6 +95,12 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
     if (list.page > pages) list.setPage(pages);
   }, [nodes.data, nodes.isPlaceholderData, list.page, list.pageSize]);
   const vendorName = (vendor: string) => { const key = vendorKey(vendor); return key ? t(GPU_VENDOR_LABEL_KEYS[key]) : vendor || t('node.list.unknown'); };
+  /* Multi-select: this endpoint splits `deviceVendor` on commas. */
+  const vendorFilter = useVendorFilter({
+    discovered: (stats.data?.vendors ?? []).map((entry) => entry.vendor),
+    title: t('node.filter.vendor'), allLabel: t('node.filter.all'), label: vendorName,
+    aiId: 'nodes:filter:vendor', column: 'vendor', multiple: true, emptyText: t('common.empty'),
+  });
   /*
    * The API's status values are English because `kube-server` derives them; the
    * catalogue carries the three the list can actually see.
@@ -391,9 +398,12 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
         { value: 'master', label: t('node.list.controlPlane') },
         ...(roles.data ?? []).map((entry) => ({ value: entry.role, label: roleLabel(entry.role, t) })),
         { value: 'worker', label: t('node.list.worker') }] },
-      { key: 'vendor', column: 'vendor', title: t('node.filter.vendor'), multiple: true, searchable: true, aiId: 'nodes:filter:vendor', emptyText: t('common.empty'),
-        options: Array.from(new Set([...Object.keys(GPU_VENDOR_LABEL_KEYS), ...(stats.data?.vendors ?? []).map((entry) => entry.vendor)]))
-          .map((vendor) => ({ value: vendor, label: vendorName(vendor) })) },
+      /*
+       * Multi-select here, single-select on the GPU list: this page's endpoint splits
+       * `deviceVendor` on commas, that one matches a single substring. The shared
+       * filter takes the flag rather than guessing from the caller's API.
+       */
+      vendorFilter,
       { key: 'model', title: t('node.filter.model'), type: 'text', aiId: 'nodes:filter:model' },
     ],
     columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'nodes:columns' },

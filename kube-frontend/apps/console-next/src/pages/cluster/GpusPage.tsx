@@ -3,28 +3,66 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { gpusApi, type GpuDevice, type GpuSortKey } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiSurface, Badge, Icon, MetricCell, MetricRing, ResourceList, StatisticsGroup, cn, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Icon, MetricCell, MetricRing, ResourceList, StatisticsGroup, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatGpuMemory, formatGpuUsage, gpuHealthTone } from './gpuFormat';
 import { useResourceListState } from '@/components/resource/useResourceListState';
+import { useNodeFilter, useVendorFilter } from '@/components/resource/listFilters';
 import { GPU_VENDOR_LABEL_KEYS, vendorKey } from './gpuVendors';
 import { GPU_MODES } from './gpuModeConfig';
 import { VendorIcon } from './VendorIcon';
 
 /**
- * Text size for the health ring's centre label.
+ * Compact card counts for the health ring's centre.
  *
- * Same reasoning as the node band: `8/8` fits a 40px ring at 11px, but `100/128`
- * measures wider than the ring and spills outside the arc. Stepping the size down
- * keeps the counts inside the circle at any fleet size.
+ * `10000/10000` is eleven characters and cannot fit a 40px ring at any readable size —
+ * the ring has no width constraint on its centre (`MetricRing` centres an
+ * absolutely-positioned span), so a long label spills outside the arc instead of
+ * shrinking. Abbreviating bounds the label regardless of fleet size, which is what lets
+ * one font size serve every cluster.
+ *
+ * Two rules keep the abbreviation honest:
+ *
+ * - A unit is only used when it is the value's own magnitude. `100` is not `0.1千` and
+ *   `1000` is not `0.1万`; the unit has to match the leading digit, or the label reads
+ *   as a different order of magnitude.
+ * - Rounding must not promote the value to a new order. `9994` is not `10.0千` (ten
+ *   thousand); it is `1.0万`. The check is on the rounded result, so the cutover lands
+ *   exactly where the shorter label would start lying.
+ *
+ * The exact numbers stay available: the tooltip spells them out and `data-ai-total` /
+ * `data-ai-healthy` carry them for automation. The ring is a shape you read at a
+ * glance, not the place to count to five digits.
  */
-function healthRatioLabelSize(healthy: number | undefined, total: number | undefined): string {
-  const label = `${healthy ?? 0}/${total ?? 0}`;
-  if (label.length >= 7) return 'text-[9px]';
-  if (label.length >= 5) return 'text-[10px]';
-  return 'text-[11px]';
+export function formatCardCount(value: number | undefined): string {
+  if (value === undefined || !Number.isFinite(value)) return '-';
+  if (value >= 10000) {
+    const wan = Number((value / 10000).toFixed(1));
+    return `${wan.toFixed(1)}万`;
+  }
+  if (value >= 1000) {
+    const qian = Number((value / 1000).toFixed(1));
+    // `9994` rounds to `10.0千`, which is a ten-thousand-scale label written in the
+    // thousand unit. Say it in the unit it now belongs to.
+    if (qian >= 10) return `${(value / 10000).toFixed(1)}万`;
+    return `${qian.toFixed(1)}千`;
+  }
+  return String(value);
+}
+
+/**
+ * The ring's centre label: `healthy/total`, abbreviated when the numbers are large.
+ *
+ * A single font size, because the abbreviation already bounds the length. Stepping
+ * the size down by character count (what the node band does) works while the label
+ * stays inside the ring; at five digits no size fits, so the abbreviation has to
+ * come first and the size second.
+ */
+export function healthRatioLabel(healthy: number | undefined, total: number | undefined): string {
+  if (healthy === undefined || total === undefined) return '-';
+  return `${formatCardCount(healthy)}/${formatCardCount(total)}`;
 }
 
 /**
@@ -47,17 +85,33 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
   const [filters, setFilters] = React.useState<Record<string, string>>({});
   const [applied, setApplied] = React.useState<Record<string, string>>({});
   const [visibleColumns, setVisibleColumns] = React.useState<string[]>();
+  /*
+   * Text filters are debounced, pickers are not.
+   *
+   * Typing is a stream of decisions the reader has not finished making; choosing from
+   * a dropdown is one finished decision. Debouncing the second makes the list lag the
+   * control by a quarter second for no benefit, so the split is by *kind* of control
+   * rather than by field name — a new text filter is debounced and a new picker is
+   * not, without anyone having to remember to add its key to a list.
+   */
+  const TEXT_FILTERS = React.useMemo(() => new Set(['type', 'uuid']), []);
   React.useEffect(() => {
     if (JSON.stringify(filters) === JSON.stringify(applied)) return;
+    const changed = Object.keys(filters).filter((key) => filters[key] !== applied[key]);
+    if (changed.some((key) => !TEXT_FILTERS.has(key))) {
+      setApplied(filters);
+      list.setPage(1);
+      return;
+    }
     const timer = setTimeout(() => { setApplied(filters); list.setPage(1); }, 250);
     return () => clearTimeout(timer);
-  }, [filters, applied]);
+  }, [filters, applied, TEXT_FILTERS]);
   React.useEffect(() => { setFilters({}); setApplied({}); }, [cluster]);
   const devices = useQuery({
-    queryKey: ['cluster-gpus', cluster, list.page, list.pageSize, list.sortBy, list.order, list.search, applied],
+    queryKey: ['cluster-gpus', cluster, list.page, list.pageSize, list.sortBy, list.order, applied],
     queryFn: ({ signal }) => gpusApi(apiClient).list({
       cluster, page: list.page, limit: list.pageSize, sortBy: list.sortBy, ascending: list.order === 'asc',
-      uuid: list.search, nodeName: applied.nodeName ?? '', labelSelector: applied.labelSelector ?? '',
+      uuid: applied.uuid ?? '', nodeName: applied.nodeName ?? '',
       type: applied.type ?? '', deviceVendor: applied.vendor ?? '',
       ...(applied.status ? { status: applied.status as 'healthy' | 'unhealthy' } : {}), signal,
     }),
@@ -77,6 +131,27 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
     staleTime: 30_000,
     retry: false,
   });
+  const vendorLabel = (vendor: string) => {
+    const key = vendorKey(vendor);
+    return key ? t(GPU_VENDOR_LABEL_KEYS[key]) : vendor || '-';
+  };
+
+  /*
+   * Vendor and node pickers come from the shared filter module.
+   *
+   * The vendor list is the bundled names unioned with what this cluster reports, so a
+   * vendor installed without a console rebuild is still filterable — the drift this
+   * page had when it built its own list from the bundled names alone.
+   */
+  const vendorFilter = useVendorFilter({
+    discovered: (stats.data?.byModel ?? []).map((entry) => entry.vendor),
+    title: t('cluster.gpu.column.vendor'), allLabel: `${t('node.filter.all')} ${t('cluster.gpu.column.vendor')}`,
+    label: vendorLabel, aiId: 'cluster-gpus:filter:vendor', column: 'deviceVendor', emptyText: t('common.empty'),
+  });
+  const nodeFilter = useNodeFilter({
+    cluster, title: t('cluster.gpu.column.node'), aiId: 'cluster-gpus:filter:node',
+    column: 'nodeName', emptyText: t('common.empty'),
+  });
 
   const rows = devices.data?.items ?? [];
   const total = devices.data?.total ?? 0;
@@ -85,10 +160,6 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
     const last = Math.max(1, Math.ceil(devices.data.total / list.pageSize));
     if (list.page > last) list.setPage(last);
   }, [devices.data, devices.isPlaceholderData, list.page, list.pageSize]);
-  const vendorLabel = (vendor: string) => {
-    const key = vendorKey(vendor);
-    return key ? t(GPU_VENDOR_LABEL_KEYS[key]) : vendor || '-';
-  };
   const modeLabel = (row: GpuDevice) => {
     const mode = GPU_MODES[row.vendor.toLowerCase()]?.find((entry) => entry.value === row.mode);
     return mode ? t(mode.labelKey) : row.mode || '-';
@@ -104,21 +175,22 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
         // an agent guess which attribute is the handle.
         'data-ai-id': `cluster-gpus:row:${row.uuid}`,
       }),
-      search: { placeholder: t('gpu.list.uuidSearch'), aiId: 'cluster-gpus:search' },
       /*
-       * Filters that belong to a field are rendered in that field's header, not in the
-       * toolbar — the same split the node list uses. The toolbar keeps only the
-       * controls that are not a field: the UUID search and the node label selector,
-       * which locates rows rather than narrowing a column's values.
+       * Every filter now lives on the field it narrows.
+       *
+       * There is no toolbar search any more: the UUID search was a second way to say
+       * "this one card", and the card's own column header is where that belongs. The
+       * node label selector is gone too — it only existed for debugging, and picking
+       * the node is what a reader actually wants.
        */
       filters: [
-        { key: 'nodeName', column: 'nodeName', type: 'text', title: t('cluster.gpu.column.node'), aiId: 'cluster-gpus:filter:node' },
-        { key: 'labelSelector', type: 'text', title: t('gpu.list.nodeLabels'), aiId: 'cluster-gpus:filter:labels' },
+        nodeFilter,
         { key: 'type', column: 'type', type: 'text', title: t('cluster.gpu.column.model'), aiId: 'cluster-gpus:filter:model' },
-        { key: 'vendor', column: 'deviceVendor', title: t('cluster.gpu.column.vendor'), allLabel: `${t('node.filter.all')} ${t('cluster.gpu.column.vendor')}`, aiId: 'cluster-gpus:filter:vendor',
-          options: Object.keys(GPU_VENDOR_LABEL_KEYS).filter((key) => key !== 'CPU').map((key) => ({ value: key, label: vendorLabel(key) })) },
+        vendorFilter,
         { key: 'status', column: 'health', title: t('cluster.column.status'), allLabel: `${t('node.filter.all')} ${t('cluster.column.status')}`, aiId: 'cluster-gpus:filter:status', options: [
           { value: 'healthy', label: t('cluster.gpu.healthy') }, { value: 'unhealthy', label: t('cluster.gpu.unhealthy') }] },
+        /* The card id, where the id is shown. */
+        { key: 'uuid', column: 'uuid', type: 'text', title: t('cluster.gpu.column.uuid'), aiId: 'cluster-gpus:filter:uuid' },
       ],
       columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'cluster-gpus:columns' },
       refresh: { label: t('common.refresh'), aiId: 'cluster-gpus:refresh', busy: devices.isFetching || stats.isFetching },
@@ -213,7 +285,7 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
         { key: 'vgpu', title: t('cluster.gpu.detail.vgpu'), hideable: true, render: (row) => <span className="whitespace-nowrap">{formatGpuUsage(row.vgpuUsed, row.vgpuTotal, '')}</span> },
         { key: 'core', title: t('cluster.gpu.list.column.core'), hideable: true, render: (row) => <span className="whitespace-nowrap">{formatGpuUsage(row.coreUsed, row.coreTotal, '')}</span> },
       ],
-      empty: { title: list.search || Object.values(applied).some(Boolean) ? t('gpu.list.noMatch') : t('cluster.gpu.emptyTitle'), description: t('cluster.gpu.emptyDescription') },
+      empty: { title: Object.values(applied).some(Boolean) ? t('gpu.list.noMatch') : t('cluster.gpu.emptyTitle'), description: t('cluster.gpu.emptyDescription') },
       labels: {
         selectAll: t('table.selectAll'),
         selectRow: (index) => t('table.selectRow', { index }),
@@ -224,12 +296,12 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
         pageSize: t('table.pageSize'), pageSizeSuffix: t('table.pageSizeSuffix'),
         range: (from, to, count) => t('table.range', { from, to, total: count }),
         goToPage: t('table.goToPage'), jumpTo: t('table.jumpTo'),
-        clearSearch: t('gpu.list.clearSearch'), clearFilters: t('node.filter.clearAll'),
+        clearFilters: t('node.filter.clearAll'),
         clearFilter: (title) => t('node.filter.clear', { title }),
       },
       pagination: { page: list.page, pageSize: list.pageSize, total, pageSizeOptions: [10, 20, 50, 100] },
     }),
-    [cluster, list, total, applied, devices.isFetching, stats.isFetching, t],
+    [cluster, list, total, applied, devices.isFetching, stats.isFetching, vendorFilter, nodeFilter, t],
   );
 
   const health = stats.data;
@@ -261,7 +333,7 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
     applyNow({ type: applied.type === model ? '' : model });
   };
   const noFilters = !applied.type && !applied.vendor && !applied.status
-    && !applied.nodeName && !applied.labelSelector && !list.search;
+    && !applied.nodeName && !applied.uuid;
   const healthTooltip = health
     ? t('cluster.gpu.summary', { healthy: health.healthy, total: health.total })
     : undefined;
@@ -274,7 +346,7 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
      */
     { key: 'total', label: t('cluster.gpu.title'), value: health?.total, state: statState,
       icon: <Icon name="gpu" size={40} />,
-      onSelect: () => applyNow({ type: '', vendor: '', status: '', nodeName: '', labelSelector: '' }),
+      onSelect: () => applyNow({ type: '', vendor: '', status: '', nodeName: '', uuid: '' }),
       selected: noFilters, selectHint: t('gpu.stats.filterHint') },
     /*
      * Health is a readout, not a control.
@@ -295,9 +367,14 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
       icon: healthRatio === undefined ? <Icon name="gpu" size={40} /> :
         <MetricRing value={healthRatio * 100} tone={healthRatio === 1 ? 'success' : 'warning'} className="size-10"
           aria-label={healthTooltip}>
-          <span className={cn('font-semibold tabular-nums', healthRatioLabelSize(health?.healthy, health?.total))}
+          {/*
+            * Abbreviated, not shrunk: see `healthRatioLabel`. The ring is 40px and its
+            * centre span has no width constraint, so a five-digit pair would spill
+            * outside the arc rather than wrap.
+            */}
+          <span className="text-[11px] font-semibold tabular-nums"
             data-ai-id="cluster-gpus:health-ratio">
-            {health ? `${health.healthy}/${health.total}` : '-'}
+            {healthRatioLabel(health?.healthy, health?.total)}
           </span>
         </MetricRing> },
     /*
@@ -336,10 +413,7 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
       {stats.isError && cluster === 'host' ? <ResourceErrorPanel error={stats.error} onRetry={() => void stats.refetch()} retryAiId="cluster-gpus:stats-retry" /> : null}
       <ResourceList schema={schema} rows={rows} loading={state === 'loading'} refreshing={devices.isFetching && !devices.isPending}
         errorContent={devices.isError ? <ResourceErrorPanel error={devices.error} onRetry={() => void devices.refetch()} retryAiId="cluster-gpus:retry" retryable={cluster === 'host'} /> : undefined}
-        filters={filters} onFiltersChange={(next) => {
-          setFilters(next);
-          if (next.vendor !== filters.vendor || next.status !== filters.status) { setApplied(next); list.setPage(1); }
-        }} searchValue={list.keyword} onSearchChange={list.setKeyword}
+        filters={filters} onFiltersChange={setFilters}
         onPageChange={list.setPage} onPageSizeChange={list.setPageSize}
         onSortChange={(next) => { if (next) list.setSort(next); }}
         {...(visibleColumns ? { visibleColumnKeys: visibleColumns } : {})} onVisibleColumnsChange={setVisibleColumns}

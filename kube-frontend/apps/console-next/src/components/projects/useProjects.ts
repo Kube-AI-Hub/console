@@ -102,19 +102,26 @@ export function useProjectsByWorkspace(cluster: string): Map<string, Project[]> 
 }
 
 /**
- * A list filter for projects.
+ * A list filter for projects (namespaces).
  *
- * Returns a plain object so a page can place it in a schema without importing
- * query machinery; every resource list gets the same picker from one line.
+ * Returns a plain object so a page can place it in a schema without importing query
+ * machinery; every resource list gets the same picker from one line.
+ *
+ * Named arguments rather than positional ones: five positional strings is how a call
+ * site ends up passing the empty text where the label was. The two existing callers
+ * pass the same things they always did.
  */
-export function useProjectFilter(
-  cluster: string,
-  title: string,
-  allLabel: string,
-  emptyText?: string,
+export function useProjectFilter(args: {
+  cluster: string;
+  title: string;
+  allLabel: string;
+  emptyText?: string;
   /** Stable automation handle for the trigger, e.g. `secrets:filter:project`. */
-  aiId?: string,
-) {
+  aiId?: string;
+  /** Column key, to render the filter on that header instead of in the toolbar. */
+  column?: string;
+}) {
+  const { cluster, title, allLabel, emptyText, aiId, column } = args;
   const options = useProjectOptions(cluster);
   return React.useMemo(
     () => ({
@@ -129,8 +136,9 @@ export function useProjectFilter(
       // Wider than the default 160px so a typical name fits; the trigger still
       // ellipsises anything longer instead of stretching the toolbar.
       widthClass: 'w-full sm:w-64',
+      ...(column ? { column } : {}),
       ...(aiId ? { aiId } : {}),
     }),
-    [options, title, allLabel, emptyText, aiId],
+    [options, title, allLabel, emptyText, aiId, column],
   );
 }

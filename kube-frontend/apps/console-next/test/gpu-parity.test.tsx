@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
 import { I18nProvider } from '@/i18n';
-import { GpusPage } from '@/pages/cluster/GpusPage';
+import { GpusPage, formatCardCount, healthRatioLabel } from '@/pages/cluster/GpusPage';
 import { GpuMonitorPanel } from '@/pages/cluster/GpuMonitorPanel';
 import { GpuDetailPage } from '@/pages/cluster/GpuDetailPage';
 
@@ -24,6 +24,7 @@ describe('GPU pages', () => {
     const calls: URL[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input)); calls.push(url);
+      if (url.pathname.endsWith('/nodes')) return Response.json({ items: [{ metadata: { name: 'gpu02' } }], totalItems: 1 });
       return url.pathname.endsWith('/stats') ? Response.json({ total: 45, healthy: 40, 'nvidia-B200': 45 }) :
         Response.json({ items: [raw], totalItems: 45 });
     }));
@@ -33,13 +34,14 @@ describe('GPU pages', () => {
     await user.click(screen.getByRole('button', { name: '下一页' }));
     await waitFor(() => expect(calls.some((url) => url.searchParams.get('page') === '2')).toBe(true));
     /*
-     * The model filter now lives in the 型号 column header, so the field's own filter
-     * sits where the field is. Opening the header's filter chip is part of the
-     * interaction a reader performs; the toolbar keeps only the UUID search.
+     * Every filter now lives on its column header, including the card id: the toolbar
+     * search was a second way to say "this one card", and the 显卡 ID column is where
+     * that id is shown. Opening each header's chip is part of the interaction.
      */
     await user.click(document.querySelector<HTMLElement>('[data-ai-id="cluster-gpus:filter:model"]')!);
     await user.type(screen.getByRole('textbox', { name: '型号' }), 'B200');
-    await user.type(screen.getByRole('searchbox', { name: '按完整 GPU UUID 搜索' }), 'GPU-x');
+    await user.click(document.querySelector<HTMLElement>('[data-ai-id="cluster-gpus:filter:uuid"]')!);
+    await user.type(screen.getByRole('textbox', { name: '显卡 ID' }), 'GPU-x');
     await waitFor(() => expect(calls.some((url) => url.searchParams.get('uuid') === 'GPU-x' && url.searchParams.get('type') === 'B200' && url.searchParams.get('page') === '1')).toBe(true));
     expect(document.querySelector('[data-ai-id="cluster-gpus:health"]')).toHaveAttribute('data-ai-total', '45');
     /*
@@ -100,6 +102,7 @@ describe('GPU pages', () => {
   it('keeps the health tile a readout, not a control', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
+      if (url.pathname.endsWith('/nodes')) return Response.json({ items: [], totalItems: 0 });
       return url.pathname.endsWith('/stats')
         ? Response.json({ total: 3, healthy: 2, 'nvidia-B200': 3 })
         : Response.json({ items: [raw], totalItems: 3 });
@@ -113,6 +116,93 @@ describe('GPU pages', () => {
     expect(document.querySelector('[data-stat-key="health"]')?.tagName).not.toBe('BUTTON');
     // The counts live inside the ring, the percentage in the value column.
     expect(document.querySelector('[data-ai-id="cluster-gpus:health-ratio"]')).toHaveTextContent('2/3');
+  });
+
+  /**
+   * The ring's centre has no width constraint — `MetricRing` centres an absolutely
+   * positioned span — so a five-digit pair spills outside the 40px circle instead of
+   * wrapping. Abbreviating is what makes one font size work at any fleet size.
+   */
+  it('abbreviates the ring label so ten thousand cards still fit', () => {
+    // Units follow the value's own magnitude: `100` is never `0.1千`.
+    expect(formatCardCount(8)).toBe('8');
+    expect(formatCardCount(999)).toBe('999');
+    expect(formatCardCount(1000)).toBe('1.0千');
+    expect(formatCardCount(9994)).toBe('1.0万');
+    expect(formatCardCount(10000)).toBe('1.0万');
+    expect(formatCardCount(12345)).toBe('1.2万');
+    expect(formatCardCount(undefined)).toBe('-');
+
+    // The label never exceeds the nine characters a 40px ring holds at 11px.
+    expect(healthRatioLabel(10000, 10000)).toBe('1.0万/1.0万');
+    expect(healthRatioLabel(10000, 10000).length).toBeLessThanOrEqual(9);
+    expect(healthRatioLabel(8, 8)).toBe('8/8');
+    expect(healthRatioLabel(undefined, undefined)).toBe('-');
+  });
+
+  it('renders the abbreviated label when the fleet is ten thousand cards', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/nodes')) return Response.json({ items: [], totalItems: 0 });
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 10000, healthy: 9999, 'nvidia-B200': 10000 })
+        : Response.json({ items: [raw], totalItems: 10000 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
+    const label = document.querySelector('[data-ai-id="cluster-gpus:health-ratio"]')!;
+    expect(label).toHaveTextContent('1.0万/1.0万');
+    // Exact numbers stay available for automation even though the ring abbreviates.
+    expect(document.querySelector('[data-ai-id="cluster-gpus:health"]')).toHaveAttribute('data-ai-total', '10000');
+    expect(document.querySelector('[data-ai-id="cluster-gpus:health"]')).toHaveAttribute('data-ai-healthy', '9999');
+  });
+
+  /**
+   * The node filter is a picker, not a substring box: the reader chooses from the
+   * nodes that exist rather than having to know a name first. The vendor filter is
+   * searchable for the same reason, and offers what the cluster reports, not only the
+   * bundled list.
+   */
+  it('offers nodes and vendors as searchable pickers', async () => {
+    const calls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input)); calls.push(url);
+      if (url.pathname.endsWith('/nodes')) {
+        return Response.json({ items: [{ metadata: { name: 'gpu02' } }, { metadata: { name: 'a100-64' } }], totalItems: 2 });
+      }
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 2, healthy: 2, 'nvidia-B200': 1, 'kunlunxin-R200': 1 })
+        : Response.json({ items: [raw], totalItems: 2 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
+
+    await userEvent.click(document.querySelector<HTMLElement>('[data-ai-id="cluster-gpus:filter:node"]')!);
+    // Both nodes are options, so the reader picks instead of typing blind.
+    expect(await screen.findByRole('option', { name: 'gpu02' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'a100-64' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: 'a100-64' }));
+    await waitFor(() => expect(lastListCall(calls)?.searchParams.get('nodeName')).toBe('a100-64'));
+  });
+
+  it('moved the card id filter to the 显卡 ID header and dropped the label selector', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/nodes')) return Response.json({ items: [], totalItems: 0 });
+      return url.pathname.endsWith('/stats')
+        ? Response.json({ total: 1, healthy: 1, 'nvidia-B200': 1 })
+        : Response.json({ items: [raw], totalItems: 1 });
+    }));
+    mount(<GpusPage cluster="host" />);
+    await screen.findByText('GPU-x');
+
+    // The id filter lives in the column that shows the id.
+    const uuidChip = document.querySelector('[data-ai-id="cluster-gpus:filter:uuid"]');
+    expect(uuidChip).not.toBeNull();
+    expect(uuidChip!.closest('th')).not.toBeNull();
+    // The label selector and the toolbar search are gone.
+    expect(document.querySelector('[data-ai-id="cluster-gpus:filter:labels"]')).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: '按完整 GPU UUID 搜索' })).toBeNull();
   });
   it('shows real zero utilization and converts monitoring bytes to GiB, not MiB', async () => {
     const at = Math.floor(Date.now() / 1000) - 30;

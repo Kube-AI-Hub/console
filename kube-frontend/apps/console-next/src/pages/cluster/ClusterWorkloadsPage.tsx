@@ -142,13 +142,12 @@ export function ClusterWorkloadsPage({ cluster, kind }: ClusterWorkloadsPageProp
 
   // Projects are indexed once so each row can link into its own console.
   const workspaceOf = useClusterProjectIndex(cluster);
-  const projectFilterControl = useProjectFilter(
-    cluster,
-    t('cluster.workloads.filter.projectLabel'),
-    t('cluster.workloads.filter.project'),
-    undefined,
-    `${aiId}:filter:project`,
-  );
+  const projectFilterControl = useProjectFilter({
+    cluster: cluster,
+    title: t('cluster.workloads.filter.projectLabel'),
+    allLabel: t('cluster.workloads.filter.project'),
+    aiId: `${aiId}:filter:project`,
+  });
 
   const rows = query.data?.items ?? [];
   const total = query.data?.total ?? 0;

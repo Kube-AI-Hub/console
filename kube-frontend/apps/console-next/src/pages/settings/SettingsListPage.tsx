@@ -60,13 +60,12 @@ export function SettingsListPage({ kind, workspace, cluster, namespace }: Settin
 
   const list = useResourceListState<SortKey>({ defaultSortBy: 'createTime', resetOn: [cluster, projectFilter], defaultPageSize: PAGE_SIZE });
   const query = useSettingsList(kind, toListParams(list, { cluster, namespace: projectFilter }));
-  const projectFilterControl = useProjectFilter(
-    cluster,
-    t('settings.filter.projectLabel'),
-    t('settings.filter.project'),
-    undefined,
-    'settings:filter:project',
-  );
+  const projectFilterControl = useProjectFilter({
+    cluster: cluster,
+    title: t('settings.filter.projectLabel'),
+    allLabel: t('settings.filter.project'),
+    aiId: 'settings:filter:project',
+  });
 
   const [roleName, setRoleName] = React.useState<string | null>(null);
   const [editRole, setEditRole] = React.useState<RoleSummary | null>(null);
