@@ -491,6 +491,9 @@ function RuleSection({
               value={keyword}
               placeholder={t('monitoring.ruleGroups.detail.searchRules')}
               data-ai-id="alertingrules:detail:rule-search"
+              clearLabel={t('common.clearSearch')}
+              clearAiId="alertingrules:detail:rule-search:clear"
+              onClear={() => setKeyword('')}
               onSearch={setKeyword}
               onChange={setKeyword}
             />

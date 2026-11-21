@@ -939,16 +939,17 @@ export function AppShell({ children }: { children: React.ReactNode }): React.Rea
 
         <main id="main" className="min-w-0 flex-1 px-4 pt-4 pb-16 sm:px-6 sm:pt-8 sm:pb-24">
           {/*
-           * The content column fills the space it is given.
+           * The content column fills the space it is given, with no cap.
            *
-           * A fixed cap was wrong here: resource tables gain columns (keys,
-           * labels, status, age) and every one of them is data the reader came
-           * for. On a wide screen the cap left a third of the viewport empty
-           * while the table scrolled sideways inside it. The remaining ceiling is
-           * high enough that only very large displays hit it, and it exists so a
-           * single row does not stretch to 3000px on an ultrawide monitor.
+           * A fixed ceiling was tried twice and was wrong both times. The first cap left
+           * a third of the viewport empty while tables scrolled sideways inside it; the
+           * second (`max-w-[1800px]`) still stranded 197px on the right at 2213px, which
+           * reads as a broken layout rather than as a deliberate measure. The page is a
+           * data console: every column and every chart is content the reader came for, and
+           * the panels already cap their own line length (prose sits in `max-w-*` blocks
+           * where it matters), so a page-level ceiling only ever removed working space.
            */}
-          <div className="w-full max-w-[1800px]">{children}</div>
+          <div className="w-full">{children}</div>
         </main>
       </div>
       {/* Fixed to the viewport, so it must sit outside the scrolling columns. */}
