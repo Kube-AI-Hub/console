@@ -174,7 +174,7 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
           <NodeResourceOverview node={node} cluster={cluster} />
         </TabsContent>
         <TabsContent value="metadata">
-          <NodeMetadataPanel cluster={cluster} node={node}
+          <NodeMetadataPanel cluster={cluster} node={node} onSaved={refreshNode}
             onEditLabels={() => setMetadataKind('labels')} onEditTaints={() => setMetadataKind('taints')} />
         </TabsContent>
         <TabsContent value="hardware">{tab === 'hardware' ? <NodeHardwarePanel node={node} cluster={cluster} /> : null}</TabsContent>

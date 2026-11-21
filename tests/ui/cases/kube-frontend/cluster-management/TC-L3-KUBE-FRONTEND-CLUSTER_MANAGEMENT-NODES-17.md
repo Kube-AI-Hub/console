@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/nodes.md`](../../../../prd/kube-frontend/cluster-management/nodes.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17** — 已知节点带有标签、污点与注解，当打开节点详情「元数据」页签，则按标签、污点、注解三个区块展示。标签与注解各自带计数、搜索框与空态：搜索同时匹配原始键、值与友好名（例如输入「控制平面」能找到 `node-role.kubernetes.io/control-plane`），无匹配时说明没有匹配「{查询}」的条目，而不是显示成空列表。Kubernetes 自己写入的常见键显示为「友好名称（原始键）」——友好名在前、原始键随后以等宽字体呈现并作为 title，未知键只显示原始键本身（不臆造名称）；标签、注解与污点三处用同一张映射表，同一个键不会在不同区块里叫法不同。布尔与空值显示为「是 / 否 / （空）」而不是 `=true` 或悬空等号。标签区提供「编辑标签」入口，注解区只读并说明原因。深色与浅色主题下三区块的键值都可读。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17** — 已知节点带有标签、污点与注解，当打开节点详情「元数据」页签，则按标签、污点、注解三个区块展示。标签与注解各自带计数、搜索框与空态：搜索同时匹配原始键、值与友好名（例如输入「控制平面」能找到 `node-role.kubernetes.io/control-plane`），无匹配时说明没有匹配「{查询}」的条目，而不是显示成空列表。Kubernetes 自己写入的常见键显示为「友好名称（原始键）」——友好名在前、原始键随后以等宽字体呈现并作为 title，未知键只显示原始键本身（不臆造名称）；标签、注解与污点三处用同一张映射表，同一个键不会在不同区块里叫法不同。布尔与空值显示为「是 / 否 / （空）」而不是 `=true` 或悬空等号。标签区提供「编辑标签」入口，注解区只读并说明原因。深色与浅色主题下三区块的键值都可读。**编辑标签对话框与编辑污点对话框同形**：按行编辑，每行的键与值各占一半、撑满编辑器宽度，右侧是删除按钮，列表下方是「添加标签」，重复的键在行下标红并指出是哪个键，且重复时提交被拒；键是组合框，可以自由输入，也可以从有可读名的常见键里搜索并选择，候选项以「可读名称 + 原始键」两行展示；有值时字段内右侧提供「清除键」按钮；删除的标签以 `null` 写入（merge patch 的「不出现」是保留）；提交前本地校验键与值的语法并指出违规的那一项。
 
 ### 关联设计
 
@@ -66,4 +66,6 @@
 
 ## 产品改版后如何更新自动化
 
-- 步骤文案改 `specs/`；选择器改 `pages/`
+- 句柄：node-detail:tab:metadata、node-metadata:labels/taints/annotations、node-detail:edit-labels、node-metadata-edit:labels、node-labels:editor、node-labels:row:<i>、node-labels:key:<i>（含 :clear）、node-labels:add
+- 标签编辑器与污点编辑器同形：键与值各占行宽一半（min-w-[10rem] flex-1），删除按钮在行尾，添加按钮在列表下方
+- 断言宽度用 getBoundingClientRect：键与值宽度相等、两者加删除按钮等于行宽，不靠截图目测

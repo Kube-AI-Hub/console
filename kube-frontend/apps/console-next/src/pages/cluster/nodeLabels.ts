@@ -109,9 +109,63 @@ const FRIENDLY: Record<string, string> = {
  */
 export const UNSCHEDULABLE_TAINT = 'node.kubernetes.io/unschedulable';
 
+/**
+ * Label keys worth suggesting while a reader edits a node's labels.
+ *
+ * The same list as the readable names, in the order the friendly table declares them:
+ * identity and role first (they are what people set by hand), then the platform and
+ * device-plugin keys (they are usually already there, but a reader copying a node's
+ * setup needs to be able to pick them without retyping). A key absent from `FRIENDLY`
+ * cannot appear here, which is the point — a suggestion list of keys with no readable
+ * name would just be a wall of machine strings.
+ */
+export const COMMON_LABEL_KEYS: readonly string[] = Object.keys(FRIENDLY);
+
 /** The friendly name for a key, or `undefined` when we have none. */
 export function friendlyName(key: string): string | undefined {
   return FRIENDLY[key.trim()];
+}
+
+/**
+ * Label values worth suggesting while a reader edits one.
+ *
+ * A label value is free text, and most of them are an operator's own word
+ * (`training`, `inference`) that no list could hold. But a whole class of labels is a
+ * flag spelled as a word, and *which* word depends on who wrote it: Kubernetes' own
+ * labels use `true` / `false`, while HAMi and several device plugins use `on` / `off`.
+ * Typing the wrong spelling of "yes" does not fail — the label is written, and the
+ * selector that reads it simply stops matching, with nothing on screen to say so.
+ *
+ * Offered in the value combobox on purpose, never enforced: the list is a shortcut for
+ * the four spellings, not a constraint on what a label may hold.
+ */
+export const COMMON_LABEL_VALUES: readonly string[] = ['true', 'false', 'on', 'off'];
+
+/**
+ * Whether a label key matches Kubernetes' syntax.
+ *
+ * Optional `/`-separated DNS prefix, then a name of up to 63 characters of
+ * alphanumerics, `-`, `_` and `.`, starting and ending alphanumeric; 253 characters
+ * overall. A reader cannot see these rules from the field, so both editors check them
+ * before the write and name the offending key.
+ */
+export function isValidLabelKey(key: string): boolean {
+  return key.length <= 253 && /^([A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?\/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$/.test(key);
+}
+
+/**
+ * Whether a label value matches Kubernetes' syntax.
+ *
+ * Values are stricter than they look: up to 63 characters of alphanumerics, `-`, `_`
+ * and `.`, and they must start and end with an alphanumeric. The empty string is legal
+ * — that is what a role label's value is — so it is explicitly allowed rather than
+ * caught by the "must not be empty" rule.
+ *
+ * Kept here, next to the display rules, because two editors write label values (the
+ * dialog and the row editor) and a second copy of this pattern would drift.
+ */
+export function isValidLabelValue(value: string): boolean {
+  return value.length <= 63 && /^(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])?$/.test(value);
 }
 
 /**
@@ -206,6 +260,21 @@ export function formatValue(value: string, t: Translate): string {
   if (value === 'false') return t('node.metadata.flag.false');
   if (value === '') return t('node.metadata.flag.empty');
   return value;
+}
+
+/**
+ * The readable form of one of the *suggested* flag spellings, for the value lists.
+ *
+ * Wider than `formatValue` on purpose: the suggestion list offers `on` / `off` as well
+ * (HAMi and several device plugins spell "yes" that way), and each needs a word beside
+ * it or the list is four machine strings. The read-only table still treats only
+ * `true` / `false` / empty as flags — `vgpu=off` stays `vgpu=off` there, because the
+ * list column is where an operator looks for the exact string they wrote.
+ */
+export function flagSuggestionText(value: string, t: Translate): string {
+  if (value === 'on') return t('node.metadata.flag.on');
+  if (value === 'off') return t('node.metadata.flag.off');
+  return formatValue(value, t);
 }
 
 /**

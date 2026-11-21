@@ -33,3 +33,7 @@ expected:
 - 污点表格有键、值、Effect 三列，Effect 显示中文
 - 污点行的键列与标签行同构：可读名在上、原始键在下（等宽小字）
 - 注解区只读，没有编辑按钮
+update_automation:
+- 句柄：node-detail:tab:metadata、node-metadata:labels/taints/annotations、node-detail:edit-labels、node-metadata-edit:labels、node-labels:editor、node-labels:row:<i>、node-labels:key:<i>（含 :clear）、node-labels:add
+- 标签编辑器与污点编辑器同形：键与值各占行宽一半（min-w-[10rem] flex-1），删除按钮在行尾，添加按钮在列表下方
+- 断言宽度用 getBoundingClientRect：键与值宽度相等、两者加删除按钮等于行宽，不靠截图目测
