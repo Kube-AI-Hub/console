@@ -6,7 +6,7 @@ import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
-import { formatAge, formatTimestamp } from '@/lib/time';
+import { formatAge, formatDuration, formatTimestamp } from '@/lib/time';
 import { statusLabel } from '@/lib/status';
 import { formatCpuCores, formatMetricBytes } from '@/lib/metrics';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
@@ -156,13 +156,13 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     refresh: { label: t('common.refresh'), aiId: `node-${kind}:refresh`, busy: query.isFetching },
     columns: kind === 'pods' ? podColumns : [
       /*
-       * The old console's event card, column for column: 类型 / 原因 / 事件年龄 /
-       * 来源 / 消息. Two differences from the first version here, both from the same
-       * mistake — reading the core group's field names off the `events.k8s.io/v1`
-       * payload, which left 消息 and 时间 empty on every row.
+       * The old console's event card, column for column: 类型 / 原因 / 来源 / 消息,
+       * plus one time column that carries both facts.
        *
-       * 次数 is kept: it is the one thing `events.k8s.io/v1` adds that the old card
-       * did not show, and "this fired 40 times" is worth a column.
+       * 事件年龄 became 已发生时间 at the reader's request, and the repeat count moved
+       * into the same cell rather than keeping a column of its own: an event's time and
+       * "how many times" are read together ("3 分钟前 × 3"), and a separate 次数 column
+       * spent a whole column on a number that is usually 1.
        */
       { key: 'type', title: t('cluster.column.status'), render: (row) => {
         // `Warning` is the only type that needs attention; `Normal` is the default.
@@ -170,18 +170,40 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
         return <Badge tone={type === 'Warning' ? 'warning' : 'success'}>{type}</Badge>;
       } },
       { key: 'reason', title: t('node.event.reason') },
-      { key: 'age', title: t('node.event.age'), render: (row) => {
-        const lastSeen = (row as NodeEvent).lastSeen;
-        // The absolute time stays reachable: an age answers "is this recent", a
-        // timestamp answers "when exactly", and the cell has room for one.
-        return <span title={formatTimestamp(lastSeen)}>{formatAge(lastSeen, t)}</span>;
+      { key: 'lastSeen', title: t('node.event.lastSeen'), render: (row) => {
+        const event = row as NodeEvent;
+        /*
+         * The old console's `EventsMapper` shape, reproduced: one line when the event
+         * fired once, two when it repeats —
+         *
+         *   3 分钟前
+         *   3 分钟前（近 5 小时发生 7 次）
+         *
+         * The first line is "how long ago", the bracket is "over what span, how many
+         * times". Reading them together is why the count belongs in this cell and not
+         * in a column of its own: `× 7` beside a timestamp says nothing about whether
+         * the seven happened in a minute or a week.
+         *
+         * `title` carries the absolute time of the last occurrence — the relative
+         * wording is easier to scan, but "when exactly" still has to be reachable.
+         */
+        const last = formatAge(event.lastSeen, t);
+        const span = event.count > 1
+          ? formatDuration(event.firstSeen, t)
+          : '';
+        return <span className="flex flex-col" title={formatTimestamp(event.lastSeen)}>
+          <span className="whitespace-nowrap">
+            {event.count === 1 ? last
+              : event.count === 2 ? t('node.event.ageTwice' as never, { lastTime: last, duration: span })
+                : t('node.event.ageRepeated' as never, { lastTime: last, count: event.count, duration: span })}
+          </span>
+        </span>;
       } },
       { key: 'source', title: t('node.event.source'), render: (row) => {
         const source = (row as NodeEvent).source;
         return <span className="block max-w-56 truncate" title={source}>{source || '-'}</span>;
       } },
       { key: 'message', title: t('node.event.message') },
-      { key: 'count', title: t('node.event.count') },
     ],
     empty: { title: t('common.empty'), description: t('node.resources.empty') },
     labels: { selectAll: t('table.selectAll'), selectRow: (index) => t('table.selectRow', { index }),

@@ -222,6 +222,13 @@ export function nodeResourcesApi(client: Client) {
           count: Number(series['count'] ?? event['deprecatedCount'] ?? event['count'] ?? 1) || 1,
           lastSeen: String(event['eventTime'] ?? series['lastObservedTime']
             ?? event['deprecatedLastTimestamp'] ?? event['lastTimestamp'] ?? ''),
+          /*
+           * When the event first fired. The old console's 事件年龄 column reads
+           * "3 分钟前（近 5 小时发生 7 次）", and the span in the brackets is
+           * `firstTimestamp → now` — without this there is no way to say how long the
+           * repeats have been going on.
+           */
+          firstSeen: String(event['deprecatedFirstTimestamp'] ?? event['firstTimestamp'] ?? ''),
         };
       }).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
     },

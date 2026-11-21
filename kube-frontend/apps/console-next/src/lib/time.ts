@@ -51,3 +51,29 @@ export function formatAge(
   // Past a month an absolute date is more useful than "93 天前".
   return formatTimestamp(value);
 }
+
+/**
+ * A span, the way the old console's `moment(a).to(b, true)` prints it.
+ *
+ * `true` there means "no suffix" — `5 小时` rather than `5 小时前` — which is what the
+ * event age template needs: it already says 近 … 发生 N 次, so a second "前" would
+ * read as two different times.
+ *
+ * Only the largest unit is kept, matching moment's `to(…, true)` for a single unit.
+ */
+export function formatDuration(
+  from: string | undefined | null,
+  t: (key: never, params?: Record<string, string | number>) => string,
+  now: number = Date.now(),
+): string {
+  if (!from) return '-';
+  const start = new Date(from).getTime();
+  if (Number.isNaN(start)) return '-';
+  const seconds = Math.max(0, Math.round((now - start) / 1000));
+  if (seconds < 60) return t('time.span.seconds' as never, { count: seconds });
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return t('time.span.minutes' as never, { count: minutes });
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return t('time.span.hours' as never, { count: hours });
+  return t('time.span.days' as never, { count: Math.round(hours / 24) });
+}
