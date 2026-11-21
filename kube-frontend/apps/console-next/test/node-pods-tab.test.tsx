@@ -361,6 +361,15 @@ describe('node detail 容器组 tab', () => {
     fireEvent.click((await waitFor(() => mustCell('node-pods:containers:api-0'))).closest('tr')!);
     const dialog = await waitFor(() => mustCell('node-pods:containers:dialog'));
     const apiRow = dialog.querySelector('[data-ai-row="api"]') as HTMLElement;
+    /*
+     * The whole row opens the container's page; the name link stays for middle-click.
+     *
+     * A 14px word in a 650px cell was the only clickable thing in the row, which is a
+     * small target for the row's main action. The class is the contract here — the
+     * navigation itself needs a router, which this suite does not mount.
+     */
+    expect(apiRow.className).toContain('cursor-pointer');
+    expect(apiRow.querySelector('a')?.getAttribute('href')).toContain('/containers/api');
     // Ports, in the old row's `containerPort/protocol` shape.
     expect(apiRow.textContent).toContain('8080/TCP');
     // The state dot beside the icon is the container's own state, not its readiness.

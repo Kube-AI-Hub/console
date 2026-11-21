@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { Badge, Button, Icon, Modal, Tooltip } from '@kube-ai-hub/ui';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { useT } from '@/i18n';
@@ -79,6 +80,7 @@ export function NodePodContainersList({
   cluster, namespace, podName, containers, workspace: workspaceProp,
 }: NodePodContainersListProps): React.ReactElement {
   const t = useT();
+  const navigate = useNavigate();
   const workspaceOf = useClusterProjectIndex(cluster);
   const [logsFor, setLogsFor] = React.useState<NodePodContainer | null>(null);
   const [terminalFor, setTerminalFor] = React.useState<NodePodContainer | null>(null);
@@ -140,12 +142,19 @@ export function NodePodContainersList({
                 {containers.map((container) => {
                   const reason = container.state.reason;
                   return (
-                    <tr key={container.name} className="border-t border-ai-line align-top" data-ai-row={container.name}>
+                    <tr key={container.name}
+                      className="cursor-pointer border-t border-ai-line align-top transition-colors duration-ai-fast hover:bg-ai-surface-2"
+                      data-ai-row={container.name}
+                      onClick={() => navigate({ to: detailUrl(container) })}>
                       {/*
-                        * Icon + indicator, then two lines: the old row's shape.
+                        * The whole row opens the container's page, not just its name.
                         *
-                        * The indicator is the container's own state, so the reader can
-                        * scan a pod's containers by colour before reading any text.
+                        * The name link stays — it is the visible affordance and it keeps
+                        * middle-click / open-in-new-tab working — but the row is what a
+                        * reader aims at, and a 14px word in a 650px cell was the only
+                        * clickable thing in it. Actions inside the row (logs, terminal)
+                        * stop propagation: they act on the container in place and must not
+                        * navigate away from it.
                         */}
                       <td className="py-2.5 pr-4">
                         {/*
@@ -176,6 +185,7 @@ export function NodePodContainersList({
                           <span className="flex min-w-0 flex-1 flex-col gap-1">
                             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <a className="truncate font-medium text-ai-link hover:underline" href={detailUrl(container)}
+                                onClick={(event) => event.stopPropagation()}
                                 data-ai-id={`node-pods:containers:detail:${container.name}`}>{container.name}</a>
                               {/*
                                 * Logs and terminal sit right after the name, the way the
@@ -192,7 +202,7 @@ export function NodePodContainersList({
                               <Button size="sm" variant="secondary"
                                 className="h-6 min-h-0 shrink-0 gap-1 px-1.5 text-[11px] sm:min-h-0"
                                 {...actionProps(`node-pods:containers:logs:${container.name}`)}
-                                onClick={() => setLogsFor(container)}>
+                                onClick={(event) => { event.stopPropagation(); setLogsFor(container); }}>
                                 <Icon name="log" size={12} />
                                 {t('node.pods.containers.logs')}
                               </Button>
@@ -205,7 +215,7 @@ export function NodePodContainersList({
                                 <Button size="sm" variant="secondary"
                                   className="h-6 min-h-0 shrink-0 gap-1 px-1.5 text-[11px] sm:min-h-0"
                                   {...actionProps(`node-pods:containers:terminal:${container.name}`)}
-                                  onClick={() => setTerminalFor(container)}>
+                                  onClick={(event) => { event.stopPropagation(); setTerminalFor(container); }}>
                                   <Icon name="terminal" size={12} />
                                   {t('node.pods.containers.terminal')}
                                 </Button>
