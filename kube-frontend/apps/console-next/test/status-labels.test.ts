@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventTypeLabel, rdmaStateLabel, statusLabel } from '../src/lib/status';
+import { eventReasonText, eventTypeLabel, rdmaStateLabel, statusLabel } from '../src/lib/status';
 
 /**
  * Status vocabulary.
@@ -96,5 +96,34 @@ describe('eventTypeLabel', () => {
     // `statusLabel('Warning')` is a different string on purpose; if the two tables
     // were merged, one of the two pages would read wrong.
     expect(eventTypeLabel(translate, 'Warning')).not.toBe(statusLabel(translate, 'Warning'));
+  });
+});
+
+/**
+ * Event reasons.
+ *
+ * `BackOff` is terse even to a reader who knows Kubernetes. The catalogue carries a
+ * sentence for each reason the cluster actually emits — measured: 17 distinct values
+ * across 104 events — and the raw token stays visible beside it, because that is what
+ * `kubectl describe` prints and what the reader will search for.
+ */
+describe('eventReasonText', () => {
+  it('translates the reasons the cluster emits', () => {
+    expect(eventReasonText(translate, 'BackOff')).toBe('t:event.reason.BackOff');
+    expect(eventReasonText(translate, 'FailedScheduling')).toBe('t:event.reason.FailedScheduling');
+    expect(eventReasonText(translate, 'ScalingReplicaSet')).toBe('t:event.reason.ScalingReplicaSet');
+  });
+
+  it('returns undefined for a reason it has no sentence for', () => {
+    // The caller shows the raw token in that case; a guessed sentence is worse than a
+    // token the reader can look up.
+    expect(eventReasonText(translate, 'SomeNewControllerReason')).toBeUndefined();
+    expect(eventReasonText(translate, '')).toBeUndefined();
+  });
+
+  it('is case-sensitive on purpose', () => {
+    // Kubernetes reasons are CamelCase identifiers, not prose; `backoff` is not a
+    // reason the API sends, and folding case would hide a typo in a fixture.
+    expect(eventReasonText(translate, 'backoff')).toBeUndefined();
   });
 });

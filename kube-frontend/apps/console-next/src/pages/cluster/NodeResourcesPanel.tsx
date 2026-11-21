@@ -7,7 +7,7 @@ import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatAge, formatDuration, formatTimestamp } from '@/lib/time';
-import { eventTypeLabel, statusLabel } from '@/lib/status';
+import { eventReasonText, eventTypeLabel, statusLabel } from '@/lib/status';
 import { formatCpuCores, formatMetricBytes } from '@/lib/metrics';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
 import { useClusterReady } from './useClusterReady';
@@ -169,7 +169,26 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
         const type = (row as NodeEvent).type || '-';
         return <Badge tone={type === 'Warning' ? 'warning' : 'success'}>{eventTypeLabel(t, type)}</Badge>;
       } },
-      { key: 'reason', title: t('node.event.reason') },
+      { key: 'reason', title: t('node.event.reason'), render: (row) => {
+        const reason = (row as NodeEvent).reason || '-';
+        const readable = eventReasonText(t, reason);
+        /*
+         * Both spellings, not one.
+         *
+         * The sentence is what a reader can act on; the raw token is what they will
+         * search for and what `kubectl describe` prints, so hiding it behind a tooltip
+         * would break the comparison they are about to make. Two lines in one cell is
+         * the cheapest way to keep both.
+         *
+         * An unknown reason shows only itself: a guessed sentence is worse than a
+         * token the reader can look up.
+         */
+        if (!readable) return <span className="font-ai-mono text-[11px] text-ai-fg-secondary">{reason}</span>;
+        return <span className="flex flex-col gap-0.5">
+          <span className="text-ai-fg">{readable}</span>
+          <span className="font-ai-mono text-[11px] text-ai-fg-muted">{reason}</span>
+        </span>;
+      } },
       { key: 'lastSeen', title: t('node.event.lastSeen'), render: (row) => {
         const event = row as NodeEvent;
         /*
