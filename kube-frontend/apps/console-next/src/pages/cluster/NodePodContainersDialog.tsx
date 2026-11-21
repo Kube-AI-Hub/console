@@ -133,7 +133,16 @@ export function NodePodContainersList({
                             <span className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-ai-surface-1 ${indicatorClass(container)}`}
                               data-ai-id={`node-pods:containers:indicator:${container.name}`} />
                           </span>
-                          <span className="flex min-w-0 flex-col gap-1">
+                          {/*
+                            * `flex-1` on the text column, not just `min-w-0`.
+                            *
+                            * The row is `[icon] [text]`; without `flex-1` the text column
+                            * is a flex item sized to its content, so a short image left
+                            * the rest of the cell empty — measured 596px of content in an
+                            * 818px column, a 184px gap on the right. `min-w-0` alone only
+                            * permits shrinking; it does not claim the space.
+                            */}
+                          <span className="flex min-w-0 flex-1 flex-col gap-1">
                             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <a className="truncate font-medium text-ai-link hover:underline" href={detailUrl(container)}
                                 data-ai-id={`node-pods:containers:detail:${container.name}`}>{container.name}</a>

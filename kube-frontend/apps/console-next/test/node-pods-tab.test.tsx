@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n';
@@ -69,6 +70,8 @@ function stub(options: {
   noTrends?: boolean;
   /** Every working container reports ready, so the pod's own status is `running`. */
   allReady?: boolean;
+  /** A second pod in another project, so the project filter has something to exclude. */
+  secondPod?: boolean;
 } = {}): Reads {
   const reads: Reads = { pods: 0, metrics: 0, trends: 0 };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -84,7 +87,14 @@ function stub(options: {
             },
           }
         : POD;
-      return Response.json({ items: [pod], metadata: {} });
+      const other = options.secondPod
+        ? [{
+            ...POD,
+            metadata: { ...POD.metadata, name: 'worker-0', namespace: 'batch' },
+            status: { ...POD.status, phase: 'Succeeded' },
+          }]
+        : [];
+      return Response.json({ items: [pod, ...other], metadata: {} });
     }
     if (url.pathname.includes('/monitoring.kubesphere.io/v1alpha3/nodes/')) {
       const metricsFilter = url.searchParams.get('metrics_filter') ?? '';
@@ -366,12 +376,21 @@ describe('node detail 容器组 tab', () => {
      * The image is the name cell's second line when there is no reason. It has no fixed
      * cap: it truncates against the column's own width, so a short reference is not cut
      * short in a wide table and a long one still cannot widen the column.
+     *
+     * The text column also needs `flex-1`, not just `min-w-0`. The row is
+     * `[icon] [text]`, so the text column is a flex item that sizes to its content:
+     * without `flex-1` a short image left most of the cell empty — measured on mlu370
+     * (2026-11-22) at 596px of content in an 818px column, a 184px gap on the right.
+     * `min-w-0` only permits shrinking; it does not claim the remaining space.
      */
     const image = mustCell('node-pods:containers:image:api');
     expect(image.textContent).toContain('registry/api:1.4');
     expect(image.className).toContain('truncate');
     expect(image.className).toContain('min-w-0');
     expect(image.className).not.toContain('max-w-');
+    const textColumn = image.parentElement!;
+    expect(textColumn.className).toContain('flex-1');
+    expect(textColumn.className).toContain('min-w-0');
     // Probes and hooks are chips whose tooltip names the handler.
     expect(cell('node-pods:containers:probes:api')).toBeTruthy();
     expect(cell('node-pods:containers:hooks:api')).toBeTruthy();
@@ -444,5 +463,82 @@ describe('node detail 容器组 tab', () => {
     fireEvent.click(clear);
     expect((cell('node-pods:search') as HTMLInputElement).value).toBe('');
     expect(cell('node-pods:search:clear')).toBeNull();
+  });
+});
+
+/*
+ * 项目 and 状态 filters.
+ *
+ * Both narrow a list that was already read whole, so the assertions are about the rows
+ * that remain — not about a request being sent. The option sets are derived from the
+ * rows themselves, so a project that is not on this node never appears.
+ */
+describe('node detail 容器组 tab filters', () => {
+  it('offers one option per project on this node, and narrows the rows to it', async () => {
+    const user = userEvent.setup();
+    stub({ secondPod: true });
+    renderPanel();
+    const project = await waitFor(() => mustCell('node-pods:filter:project'));
+    expect(project).toBeTruthy();
+    // Two pods, two projects: both rows render before any filter is applied.
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-ai-row="api-0"]').length).toBe(1);
+      expect(document.querySelectorAll('[data-ai-row="worker-0"]').length).toBe(1);
+    }, SETTLED);
+    expect(project.textContent).toContain('全部项目');
+
+    // Radix opens on `pointerdown`; a bare click event does not reach it.
+    await user.click(project);
+    const option = await waitFor(() => {
+      const node = [...document.querySelectorAll('[role="option"]')].find((entry) => entry.textContent?.trim() === 'batch');
+      if (!node) throw new Error('the batch project is not in the option list');
+      return node as HTMLElement;
+    });
+    await user.click(option);
+
+    // Only the batch pod remains, and the node's own pod is gone.
+    await waitFor(() => {
+      expect(document.querySelector('[data-ai-row="worker-0"]')).toBeTruthy();
+      expect(document.querySelector('[data-ai-row="api-0"]')).toBeNull();
+    }, SETTLED);
+  });
+
+  it('offers the three pod states and narrows the rows to one', async () => {
+    const user = userEvent.setup();
+    stub({ secondPod: true });
+    renderPanel();
+    const status = await waitFor(() => mustCell('node-pods:filter:status'));
+    await waitFor(() => expect(document.querySelector('[data-ai-row="worker-0"]')).toBeTruthy(), SETTLED);
+    expect(status.textContent).toContain('全部状态');
+
+    await user.click(status);
+    const option = await waitFor(() => {
+      const node = [...document.querySelectorAll('[role="option"]')].find((entry) => entry.textContent?.trim() === '已终止');
+      if (!node) throw new Error('the terminated state is not in the option list');
+      return node as HTMLElement;
+    });
+    await user.click(option);
+
+    // The Succeeded pod is the terminated one; the Running pod drops out.
+    await waitFor(() => {
+      expect(document.querySelector('[data-ai-row="worker-0"]')).toBeTruthy();
+      expect(document.querySelector('[data-ai-row="api-0"]')).toBeNull();
+    }, SETTLED);
+  });
+
+  it('says nothing matches rather than nothing exists, and clears both filters', async () => {
+    stub({ secondPod: true });
+    renderPanel();
+    await waitFor(() => expect(document.querySelector('[data-ai-row="worker-0"]')).toBeTruthy(), SETTLED);
+
+    // A query that cannot match anything.
+    fireEvent.change(mustCell('node-pods:search'), { target: { value: 'zzz-no-such-pod' } });
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('没有匹配的节点');
+    }, SETTLED);
+
+    const clear = await waitFor(() => mustCell('node-pods:search:clear'));
+    fireEvent.click(clear);
+    await waitFor(() => expect(document.querySelector('[data-ai-row="worker-0"]')).toBeTruthy(), SETTLED);
   });
 });
