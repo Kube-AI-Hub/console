@@ -117,7 +117,7 @@ export function NodeResourceOverview({ node, cluster }: { node: NodeDetail; clus
         {/* The selected card is the only cue that the grid is clickable; this says so. */}
         <span className="text-[11px] text-ai-fg-muted">{t('node.usage.selectTrend')}</span>
       </div>
-      <div className="grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-3" data-ai-id="node-detail:usage"
+      <div className="grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-4" data-ai-id="node-detail:usage"
         aria-busy={query.isFetching}>
         {cards.map(({ resource, known, measured, allocated, percent, state, ratio }) => <MetricCard
           key={resource.key}
@@ -131,24 +131,28 @@ export function NodeResourceOverview({ node, cluster }: { node: NodeDetail; clus
            * cluster overview's resource cards use — the two pages show the same six
            * facts, and they should not draw them two different ways.
            *
-           * The glyph moves inside the ring: at `size-14` the ring leaves a 40px hole,
-           * which is exactly the space the icon already occupied.
+           * The glyph moves inside the ring: at `size-12` the ring leaves a 34px hole,
+           * which is the space the icon already occupied.
            */
           figure={<MetricRing value={ratio === undefined ? undefined : ratio * 100} aria-label={resource.label}
-            tone={known && ratio! >= .9 ? 'warning' : 'auto'} className="size-14">
-            <Icon name={resource.icon} size={20} />
+            tone={known && ratio! >= .9 ? 'warning' : 'auto'} className="size-12">
+            <Icon name={resource.icon} size={18} />
           </MetricRing>}
           label={resource.label}
           value={percent}
           /*
-           * The denominator on the card, not only in the tooltip: a percentage whose
-           * base is invisible until you hover is a number without a meaning for
+           * One line, the way the `with figure` story lays it out.
+           *
+           * The labelled `facts` grid was three lines tall (label row, value row, the
+           * allocation row) and pushed each card to 111px; at four columns the card is
+           * 270px wide and the extra height bought nothing — `0 卡 / 7 卡` is one fact
+           * and reads faster as a ratio than as two labelled cells.
+           *
+           * The denominator stays on the card, not only in the tooltip: a percentage
+           * whose base is invisible until you hover is a number without a meaning for
            * anyone reading without a pointer.
            */
-          facts={[
-            { label: t('cluster.overview.used'), value: measured?.split(' / ')[0] ?? '-', field: 'used' },
-            { label: t('cluster.overview.total'), value: measured?.split(' / ')[1] ?? '-', field: 'total' },
-          ]}
+          {...(measured ? { detail: measured } : {})}
           {...(allocated ? { allocation: allocated } : {})}
           state={state}
           tone={known && resource.ratio! >= .9 ? 'warning' : 'neutral'}
