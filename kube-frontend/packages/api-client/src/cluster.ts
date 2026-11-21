@@ -537,6 +537,23 @@ export interface MetricSeries {
   points: SeriesPoint[];
 }
 
+/**
+ * One series of a metric **family**, with the labels that tell it from its siblings.
+ *
+ * `cluster()` flattens every result of a metric into one point list, which is right
+ * for a single-series metric (`node_cpu_utilisation`) and wrong for a family: seven
+ * GPU cards' power readings merged into one array draw a sawtooth, not seven lines.
+ * The identity lives in `labels` (`device_index` for a card, `verb` for an apiserver
+ * metric), so it is kept rather than guessed from array position.
+ */
+export interface LabeledSeries {
+  /** Metric name as requested. */
+  metric: string;
+  /** The sample's own labels; `{}` when the backend omitted them. */
+  labels: Record<string, string>;
+  points: SeriesPoint[];
+}
+
 /** Arguments every range read shares. */
 interface RangeQuery {
   cluster: string;
@@ -661,6 +678,61 @@ export function rangeMetricsApi(client: Client) {
         ...(params.node ? { node: params.node } : {}),
         ...(params.namespace ? { namespace: params.namespace } : {}),
       });
+    },
+
+    /**
+     * One node's series, **keeping the labels that distinguish a metric's siblings**.
+     *
+     * `cluster({ scope: 'node' })` answers the same endpoint but concatenates every
+     * result of a metric into a single point list. That is correct for a metric with
+     * one series per node (`node_load1`) and wrong for a family: `gpu_card_power`
+     * answers one series per card, and flattening seven of them draws one sawtooth
+     * line whose peaks belong to different cards. The node monitor needs the cards
+     * apart, so this method keeps `metric.device_index` / `uuid` on each series.
+     *
+     * No `gpu_uuid` parameter: that is what selects a single card (see `gpuCard`),
+     * and here every card is wanted.
+     */
+    async nodeLabeled(params: RangeQuery & { node: string }): Promise<LabeledSeries[]> {
+      const body = await client.request<{
+        results?: Array<{
+          metric_name?: string;
+          data?: {
+            resultType?: string;
+            result?: Array<{ metric?: Record<string, string>; values?: Array<[number, string]> }>;
+          };
+        }>;
+      }>(
+        clusterScoped('/kapis/monitoring.kubesphere.io/v1alpha3', params.cluster, `nodes/${encodeURIComponent(params.node)}`),
+        {
+          query: {
+            metrics_filter: params.metrics.map((metric) => `${metric}$`).join('|'),
+            start: Math.round(params.start / 1000),
+            end: Math.round(params.end / 1000),
+            step: params.step,
+          },
+          ...(params.signal ? { signal: params.signal } : {}),
+        },
+      );
+
+      const out: LabeledSeries[] = [];
+      for (const result of body?.results ?? []) {
+        const metric = result.metric_name;
+        if (!metric) continue;
+        for (const sample of result.data?.result ?? []) {
+          const points: SeriesPoint[] = [];
+          for (const [at, value] of sample.values ?? []) {
+            const parsed = Number.parseFloat(value);
+            if (!Number.isFinite(parsed)) continue;
+            points.push({ at: at * 1000, value: parsed });
+          }
+          // A series with no finite sample is "not reported", not a row of zeros.
+          if (points.length === 0) continue;
+          points.sort((a, b) => a.at - b.at);
+          out.push({ metric, labels: sample.metric ?? {}, points });
+        }
+      }
+      return out;
     },
 
     /**

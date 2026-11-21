@@ -525,6 +525,7 @@ export type {
   ComponentMetricName,
   ComponentMetricSeries,
   KubernetesStatus,
+  LabeledSeries,
   MetricSeries,
   MetricWorkloadKind,
   NodeUsage,

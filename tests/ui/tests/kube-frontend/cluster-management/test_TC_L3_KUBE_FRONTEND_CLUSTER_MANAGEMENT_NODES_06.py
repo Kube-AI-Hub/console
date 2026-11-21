@@ -53,7 +53,10 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_06(cluster_management_page
         expect(ui.page.locator('[data-ai-id="node-detail:monitor"]')).to_have_attribute("data-ai-state", "ready", timeout=30_000)
         chart = ui.page.locator('[data-ai-id="node-detail:chart:cpu"] svg')
         expect(chart).to_be_visible(timeout=30_000)
-        assert "L" in chart.locator("path").get_attribute("d"), "Node CPU chart has no trend samples"
+        # An area chart draws two paths per line (the filled area and its stroke), so
+        # the assertion is "some path carries segments", not "the first path does".
+        assert any("L" in (path.get_attribute("d") or "") for path in chart.locator("path").all()), \
+            "Node CPU chart has no trend samples"
         screenshot(ui.page, "node-monitor")
     finally:
         status, response = ui.api.request("PATCH", path, {"metadata": {"labels": {label: None}}},

@@ -4,6 +4,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { nodesApi, nodesWriteApi, type KubeObject, type NodeDetail } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { AiSurface, Badge, Button, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
+import { presetRange, type TimeRange } from '@kube-ai-hub/ui/charts';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { MutationAlert, ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
@@ -58,7 +59,26 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
   const [metadataKind, setMetadataKind] = React.useState<'labels' | 'taints' | null>(null);
   const [tab, setTab] = React.useState('status');
   const [modeOpen, setModeOpen] = React.useState(false);
+  /*
+   * The 监控 tab's window, lifted out of the panel.
+   *
+   * The tab strip mounts only the active panel, so a reader who checks 运行状态 and
+   * comes back would otherwise find their period reset to the default — the panel is
+   * a new instance. Keeping the selection here (and only here) is what makes "the
+   * window survives a tab round trip" true without keeping nineteen charts mounted
+   * behind a hidden tab.
+   */
+  const [monitorRange, setMonitorRange] = React.useState<TimeRange>(() => presetRange('1h'));
+  const [monitorAuto, setMonitorAuto] = React.useState(true);
   React.useEffect(() => { setTerminalOpen(false); setMetadataKind(null); setTab('status'); setModeOpen(false); setEditingYaml(false); }, [cluster, name]);
+  /*
+   * A different node is a different question: reset the window with the rest of the
+   * page's state rather than carrying one node's period to the next.
+   */
+  React.useEffect(() => {
+    setMonitorRange(presetRange('1h'));
+    setMonitorAuto(true);
+  }, [cluster, name]);
   const refreshNode = () => {
     void queryClient.invalidateQueries({ queryKey: ['node-detail', cluster, name] });
     void queryClient.invalidateQueries({ queryKey: ['cluster', 'nodes', cluster] });
@@ -174,7 +194,8 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
         </TabsContent>
         <TabsContent value="hardware">{tab === 'hardware' ? <NodeHardwarePanel node={node} cluster={cluster} /> : null}</TabsContent>
         <TabsContent value="pods">{tab === 'pods' ? <NodeResourcesPanel cluster={cluster} node={name} kind="pods" /> : null}</TabsContent>
-        <TabsContent value="monitor">{tab === 'monitor' ? <NodeTrendPanel cluster={cluster} node={name} gpu={Boolean(node.gpuVendor && node.gpuVendor.toLowerCase() !== 'cpu')} all /> : null}</TabsContent>
+        <TabsContent value="monitor">{tab === 'monitor' ? <NodeTrendPanel cluster={cluster} node={name} gpu={Boolean(node.gpuVendor && node.gpuVendor.toLowerCase() !== 'cpu')} all
+          window={{ range: monitorRange, onRangeChange: setMonitorRange, auto: monitorAuto, onAutoChange: setMonitorAuto }} /> : null}</TabsContent>
         <TabsContent value="events">{tab === 'events' ? <NodeResourcesPanel cluster={cluster} node={name} kind="events" /> : null}</TabsContent>
         </Tabs>
         </div>
