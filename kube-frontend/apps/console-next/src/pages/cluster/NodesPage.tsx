@@ -14,6 +14,8 @@ import { GPU_MODES } from './gpuModeConfig';
 import { GPU_VENDOR_LABEL_KEYS, vendorKey } from './gpuVendors';
 import { formatGpuMemory } from './gpuFormat';
 import { roleLabel, roleLabels } from './nodeRoles';
+import { friendlyName } from './nodeLabels';
+import { taintValueText } from './nodeTaints';
 import { GpuModeDialog } from './GpuModeDialog';
 import { NodeJoinDialog } from './NodeJoinDialog';
 import { NodeTaintsBulkDialog } from './NodeTaintsBulkDialog';
@@ -285,11 +287,41 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
         * whether it was a manual cordon at all).
         */}
       {row.status === 'Unschedulable' && row.taints.length > 0 ? (
-        <Tooltip content={<span className="flex flex-col gap-0.5">
+        <Tooltip content={<span className="flex flex-col gap-1.5" data-ai-id={`nodes:taints:tip:${row.name}`}>
           <span className="font-medium">{t('node.status.taints')}</span>
-          {row.taints.map((taint) => <span key={`${taint.key}=${taint.value}:${taint.effect}`} className="font-ai-mono text-[11px]">
-            {`${taint.key}=${taint.value || ''}:${taint.effect}`}
-          </span>)}
+          {row.taints.map((taint) => {
+            /*
+             * Each taint reads as a small block rather than one `key=value:effect`
+             * string: the raw form is three facts glued by punctuation, and the reader
+             * has to know which colon is which to tell 「内存压力」 from 「拒绝调度」.
+             *
+             * The readable name is the line the reader scans; the raw key and value
+             * stay under it because that is what `kubectl describe` prints and what
+             * they will paste into a ticket. Same shape as the metadata tab's taint
+             * table, so the two screens describe one object one way.
+             */
+            const name = friendlyName(taint.key);
+            const effect = t(`node.taints.effect.${taint.effect}` as 'node.taints.effect.NoSchedule');
+            const valueText = taintValueText(taint.value);
+            return <span key={`${taint.key}=${taint.value}:${taint.effect}`}
+              className="flex flex-col gap-0.5 border-t border-ai-line pt-1.5 first:border-t-0 first:pt-0"
+              data-ai-row={`${taint.key}=${taint.value}:${taint.effect}`}>
+              <span className="flex flex-col">
+                {name ? <span className="text-ai-fg">{name}</span> : null}
+                <span className="break-all font-ai-mono text-[11px] text-ai-fg-muted">{taint.key}</span>
+              </span>
+              {taint.value ? <span className="flex items-baseline gap-1.5">
+                <span className="text-ai-fg-secondary">{t('node.taints.value')}</span>
+                {valueText ? <span className="text-ai-fg">{valueText}</span> : null}
+                <span className="break-all font-ai-mono text-[11px] text-ai-fg-muted">{taint.value}</span>
+              </span> : null}
+              <span className="flex items-baseline gap-1.5">
+                <span className="text-ai-fg-secondary">{t('node.taints.effect')}</span>
+                <span className="text-ai-fg">{effect}</span>
+                <span className="font-ai-mono text-[11px] text-ai-fg-muted">{taint.effect}</span>
+              </span>
+            </span>;
+          })}
         </span>}>
           <span data-ai-id={`nodes:taints:${row.name}`}><Badge tone="warning">{nodeStatusLabel(row.status)}</Badge></span>
         </Tooltip>

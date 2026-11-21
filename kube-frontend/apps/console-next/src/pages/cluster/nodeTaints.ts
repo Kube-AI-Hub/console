@@ -61,6 +61,48 @@ export function formatTaint(taint: NodeTaint): string {
   return `${taint.key}${taint.value ? `=${taint.value}` : ''}:${taint.effect}`;
 }
 
+/**
+ * The taint values that mean something on their own.
+ *
+ * Most taints carry no value at all, and the ones that do usually carry an operator's
+ * own string (`dedicated=gpu`), which cannot be translated. But Kubernetes itself
+ * writes a few values with a fixed meaning, and printing `=true` for those makes the
+ * reader decode a flag that the API is using as a word.
+ *
+ * A value not in this table is returned unchanged — the same rule as the key names:
+ * a guessed translation of someone's `maintenance-batch-7` would be worse than the
+ * string they typed.
+ */
+const TAINT_VALUE_TEXT: Record<string, string> = {
+  true: '是',
+  false: '否',
+};
+
+/** A readable form of a taint value, or `undefined` when it needs no translation. */
+export function taintValueText(value: string): string | undefined {
+  return TAINT_VALUE_TEXT[value.trim()];
+}
+
+/**
+ * The value each well-known taint normally carries.
+ *
+ * The key list above already documents these in prose; this is the same information as
+ * data so the editor can show it while the reader is typing. A taint's value is usually
+ * empty, which is why the field's placeholder is 「可留空」 — but `uninitialized` without
+ * `true` is a taint the cloud controller will not match, and the reader has no way to
+ * know that from the field alone.
+ *
+ * Only keys whose value is *not* free-form appear here. `dedicated`, for instance, is
+ * absent: its value is whatever the operator chose, and suggesting one would be
+ * inventing a convention.
+ */
+export const COMMON_TAINT_VALUES: Record<string, { value: string; note: string }> = {
+  'node.cloudprovider.kubernetes.io/uninitialized': {
+    value: 'true',
+    note: '云厂商初始化节点后由控制器移除；缺少该值控制器不会匹配。',
+  },
+};
+
 export function parseNodeTaints(text: string): NodeTaint[] {
   const entries: unknown = parse(text);
   if (!Array.isArray(entries)) throw new Error('Expected a YAML array of taints');
