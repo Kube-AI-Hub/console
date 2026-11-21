@@ -271,9 +271,23 @@ class PodsCard extends React.Component {
     const data = this.monitorStore.data
     const metrics = {}
 
+    /*
+     * Match on `namespace/pod`, not the pod name alone.
+     *
+     * A node can run pods from several projects, and the node-scoped monitoring query
+     * returns every one of them; pod names are not unique across namespaces (the same
+     * workload name deployed twice in two projects is enough). Matching by name alone
+     * would then draw the first same-named pod's curve under the second pod's reading —
+     * two rows showing identical numbers, which looks like a metrics bug rather than a
+     * lookup bug.
+     */
     Object.entries(MetricTypes).forEach(([key, value]) => {
       const records = get(data, `${value}.data.result`) || []
-      metrics[key] = records.find(item => get(item, 'metric.pod') === pod.name)
+      metrics[key] = records.find(
+        item =>
+          get(item, 'metric.pod') === pod.name &&
+          get(item, 'metric.namespace') === pod.namespace
+      )
     })
 
     return metrics

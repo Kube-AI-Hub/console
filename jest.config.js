@@ -30,6 +30,16 @@ module.exports = {
   moduleNameMapper: {
     '.+\\.(css|styl|less|sass|scss)$': 'identity-obj-proxy',
     '\\.svg': '<rootDir>/jest/svgMock.js',
+    /*
+     * `node:`-prefixed core modules.
+     *
+     * The bundled Jest resolver predates the `node:` scheme and answers
+     * "Cannot find module 'node:stream'" — from `parse5-parser-stream`, which enzyme's
+     * cheerio dependency loads — so *every* suite in this repo failed to start, not
+     * just the ones touching a new dependency. Stripping the prefix is the whole fix;
+     * the builtin modules themselves are unchanged.
+     */
+    '^node:(.*)$': '$1',
     '^common(.*)$': '<rootDir>/common$1',
     '^@/(.*)$': '<rootDir>/src/$1',
     '^src(.*)$': '<rootDir>/src$1',
@@ -40,6 +50,21 @@ module.exports = {
     '^stores(.*)$': '<rootDir>/src/stores$1',
     '^utils(.*)$': '<rootDir>/src/utils$1',
     '^configs(.*)$': '<rootDir>/src/configs$1',
+    /*
+     * `pages/...` is how the legacy console imports its own page-level modules
+     * (`components/Modals/ContainerLog` → `pages/clusters/.../GatewayContext`). The
+     * webpack config resolves it; Jest did not, so any suite that mounted a component
+     * reaching such an import failed with "Cannot find module 'pages/...'".
+     */
+    '^pages(.*)$': '<rootDir>/src/pages$1',
+    /*
+     * Page-scoped module roots the legacy code imports by bare path
+     * (`projects/components/StatusReason`, `clusters/...`). They are webpack aliases
+     * in this repo; Jest needs the same list or a component that reaches one cannot be
+     * mounted at all.
+     */
+    '^projects(.*)$': '<rootDir>/src/pages/projects$1',
+    '^clusters(.*)$': '<rootDir>/src/pages/clusters$1',
   },
   globals: {
     globals: {

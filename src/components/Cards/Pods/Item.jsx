@@ -55,7 +55,16 @@ export default class PodItem extends React.PureComponent {
     const { status, type } = this.props.detail.podStatus
     return {
       type: type.toLowerCase(),
+      /* The raw value, for the `isCreating` comparison below. */
       name: status,
+      /*
+       * The reader-facing label.
+       *
+       * `t('Running')` has no entry — the dictionary spells it `RUNNING` — so the tooltip
+       * printed the raw enum for exactly the pods that are healthy, while `已完成` came
+       * out translated. Upper-casing is the pattern the container row already uses.
+       */
+      label: t(status.toUpperCase()),
     }
   }
 
@@ -101,6 +110,11 @@ export default class PodItem extends React.PureComponent {
   getUpdateStatus = () => {
     if (!this.isRunning) {
       const { name, type } = this.status
+      /*
+       * `name` stays the raw status: `StatusReason` translates it with `t(reason)`, and
+       * its `POD_REASON_*` entries are keyed by the raw token (`ContainerCreating`), so
+       * passing an already-translated label would lose that lookup.
+       */
       return (
         <StatusReason
           status={type}
@@ -192,7 +206,7 @@ export default class PodItem extends React.PureComponent {
 
   renderStatusTip() {
     const { name } = this.props.detail
-    const { type: status, name: statusStr } = this.status
+    const { type: status, label } = this.status
     const { readyCount, total } = this.getContainerStatus()
 
     return (
@@ -201,7 +215,7 @@ export default class PodItem extends React.PureComponent {
           <div className={styles.statusTip}>
             <strong>{name}</strong>
             <p>{t('READY_VALUE', { readyCount, total })}</p>
-            <p>{t('STATUS_VALUE', { value: t(statusStr) })}</p>
+            <p>{t('STATUS_VALUE', { value: label })}</p>
           </div>
         }
       >
@@ -229,10 +243,33 @@ export default class PodItem extends React.PureComponent {
 
     if (loading) return <div className={styles.monitors}>{t('LOADING')}</div>
 
+    /*
+     * Only the two host metrics decide whether anything was collected.
+     *
+     * GPU and GPU memory are reported for a handful of pods on a GPU node — measured on
+     * mlu370 `njc-0f06-ai02-ds4`: 174 CPU series, 174 memory series, **1** GPU series.
+     * Counting the GPU pair here made a pod with a real CPU and memory reading print
+     * 「未发现监控数据」, because its GPU series was simply absent. A card that has a
+     * CPU curve always has something to show.
+     */
     if (isEmpty(metrics.cpu) && isEmpty(metrics.memory))
       return <div className={styles.monitors}>{t('NO_MONITORING_DATA')}</div>
 
-    const configs = this.getMonitoringCfgs(metrics)
+    /*
+     * Drop the readings that were not reported instead of drawing an empty box.
+     *
+     * The chart list is fixed at four (GPU / GPU memory / CPU / memory); a metric with
+     * no series rendered a bordered 40px rectangle with no title and no line, which
+     * reads as a broken chart rather than as "this pod has no GPU".
+     *
+     * The test is on `data[0]`, not on `data`: every entry is built as
+     * `data: [metrics.gpu]`, so an unreported metric is `[undefined]` — a one-element
+     * array that `isEmpty` calls non-empty, which is why the first version of this
+     * filter changed nothing.
+     */
+    const configs = this.getMonitoringCfgs(metrics).filter(
+      item => !isEmpty(item.data[0])
+    )
 
     return (
       <div className={styles.monitors}>
