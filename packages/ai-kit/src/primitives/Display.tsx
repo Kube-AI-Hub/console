@@ -227,6 +227,17 @@ export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'tit
   /** Rendered at the right edge of the header. */
   actions?: React.ReactNode;
   /**
+   * Rendered on the title line, immediately after the title text.
+   *
+   * For a control that belongs to the panel's own content rather than to the page —
+   * a filter over the rows below, say. `actions` is the wrong slot for that: it is
+   * right-aligned, so the control ends up on the opposite side from where every list
+   * page puts its search box, and the reader has to scan the header right-to-left.
+   * A suffix stays in the title's own flex row, so it reads left to right after the
+   * name.
+   */
+  titleSuffix?: React.ReactNode;
+  /**
    * Leading glyph for the title.
    *
    * Passed as a name rather than a node so every panel header on a page gets the
@@ -266,20 +277,24 @@ export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'tit
 }
 
 export function Panel({
-  title, description, actions, icon, titleLevel = 3, className, bodyClassName, headerClassName, children, ...props
+  title, description, actions, titleSuffix, icon, titleLevel = 3, className, bodyClassName, headerClassName, children, ...props
 }: PanelProps): React.ReactElement {
   const Heading = titleLevel === 2 ? 'h2' : 'h3';
   return (
     <section className={cn('rounded-ai-lg border border-ai-line bg-ai-surface-1', className)} {...props}>
-      {title || actions ? (
+      {title || actions || titleSuffix ? (
         <header className={cn('flex items-start gap-3 border-b border-ai-line px-4 py-3', headerClassName)}>
-          <div className="min-w-0 flex-1">
-            {title ? (
-              <Heading className="flex min-w-0 items-center gap-2 truncate text-sm font-semibold text-ai-fg">
-                {icon ? <Icon name={icon} size={18} className="text-ai-fg-secondary" /> : null}
-                <span className="truncate">{title}</span>
-              </Heading>
-            ) : null}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 items-center gap-3">
+              {title ? (
+                <Heading className="flex min-w-0 shrink items-center gap-2 truncate text-sm font-semibold text-ai-fg">
+                  {icon ? <Icon name={icon} size={18} className="text-ai-fg-secondary" /> : null}
+                  <span className="truncate">{title}</span>
+                </Heading>
+              ) : null}
+              {/* On the title's own line, after the name: reads left to right. */}
+              {titleSuffix ? <div className="flex min-w-0 shrink-0 items-center gap-2">{titleSuffix}</div> : null}
+            </div>
             {description ? <p className="mt-0.5 text-xs text-ai-fg-muted">{description}</p> : null}
           </div>
           {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}

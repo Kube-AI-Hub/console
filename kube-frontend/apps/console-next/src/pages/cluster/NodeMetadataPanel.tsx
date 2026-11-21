@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { NodeDetail, NodeTaint } from '@kube-ai-hub/api-client';
-import { Badge, Button, Input, Panel, Tooltip } from '@kube-ai-hub/ui';
+import { Badge, Button, InputSearch, Panel, Tooltip } from '@kube-ai-hub/ui';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { useT } from '@/i18n';
 import { TAINT_EFFECTS } from './nodeTaints';
@@ -69,16 +69,22 @@ function KeyValueSection({ kind, entries, count, onEdit, editAiId }: {
   const title = t(kind === 'labels' ? 'node.metadata.labels' : 'node.metadata.annotations');
   return <Panel title={title} icon={kind === 'labels' ? 'tag' : 'file'} titleLevel={2}
     data-ai-id={`node-metadata:${kind}`}
+    /*
+     * Search sits on the title line, right after the name — the same left-to-right
+     * order as the node list's toolbar. `actions` is right-aligned, so putting it there
+     * made this page scan in the opposite direction from every list page.
+     */
+    titleSuffix={count > 0 ? <InputSearch hideButton className="w-full sm:w-64"
+      aria-label={t(kind === 'labels' ? 'node.metadata.search' : 'node.metadata.searchAnnotations')}
+      placeholder={t('node.metadata.searchPlaceholder')} value={query} data-ai-id={`node-metadata:${kind}:search`}
+      clearLabel={t('node.metadata.clearSearch')} clearAiId={`node-metadata:${kind}:search:clear`}
+      onChange={(next) => setQuery(next)} onClear={() => setQuery('')} /> : null}
     actions={<div className="flex items-center gap-2">
       <Badge tone="neutral">{count}</Badge>
       {onEdit ? <Button size="sm" variant="secondary" {...actionProps(editAiId ?? 'node-metadata:edit')}
         onClick={onEdit}>{t(kind === 'labels' ? 'node.action.labels' : 'node.action.annotations')}</Button> : null}
     </div>}>
     <div className="flex flex-col gap-3">
-      {count > 0 ? <Input className="max-w-sm" value={query}
-        aria-label={t(kind === 'labels' ? 'node.metadata.search' : 'node.metadata.searchAnnotations')}
-        placeholder={t('node.metadata.searchPlaceholder')} data-ai-id={`node-metadata:${kind}:search`}
-        onChange={(event) => setQuery(event.target.value)} /> : null}
       {count === 0 ? <p className="text-xs text-ai-fg-muted" data-ai-id={`node-metadata:${kind}:empty`}>
         {t(kind === 'labels' ? 'node.metadata.emptyLabels' : 'node.metadata.emptyAnnotations')}
       </p> : null}

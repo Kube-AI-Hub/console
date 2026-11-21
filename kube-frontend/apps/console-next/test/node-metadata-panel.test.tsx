@@ -74,7 +74,7 @@ describe('node metadata panel', () => {
 
   it('searches keys, values and friendly names', async () => {
     mount();
-    const search = screen.getByRole('textbox', { name: '搜索标签' });
+    const search = screen.getByRole('searchbox', { name: '搜索标签' });
 
     // By key fragment.
     await userEvent.type(search, 'hostname');
@@ -94,7 +94,7 @@ describe('node metadata panel', () => {
 
   it('says nothing matched instead of showing an empty list', async () => {
     mount();
-    await userEvent.type(screen.getByRole('textbox', { name: '搜索标签' }), 'zzz-nothing');
+    await userEvent.type(screen.getByRole('searchbox', { name: '搜索标签' }), 'zzz-nothing');
     expect(screen.getByText(/没有匹配/)).toBeInTheDocument();
   });
 
@@ -104,6 +104,21 @@ describe('node metadata panel', () => {
     // names the two things it does instead.
     expect(screen.getByText('拒绝调度（仅限新 Pod）')).toBeInTheDocument();
     expect(screen.getByText('禁止运行并驱逐')).toBeInTheDocument();
+  });
+
+  it('puts the search box on the title line, after the name', () => {
+    mount();
+    const section = document.querySelector('[data-ai-id="node-metadata:labels"]')!;
+    const search = section.querySelector('[data-ai-id="node-metadata:labels:search"]')!;
+    const header = section.querySelector('header')!;
+    // On the title's own line: `actions` is right-aligned, so a search box there reads
+    // in the opposite direction from every list page's toolbar.
+    expect(header.contains(search)).toBe(true);
+    // Count and the edit entry stay in the header's right corner.
+    expect(header.querySelector('[data-ai-id="node-detail:edit-labels"]')).not.toBeNull();
+    // Left of the actions: the title block is `flex-1`, so search starts before them.
+    const heading = header.querySelector('h2')!;
+    expect(search.getBoundingClientRect().x).toBeGreaterThanOrEqual(heading.getBoundingClientRect().x);
   });
 
   it('keeps annotations read-only', () => {
