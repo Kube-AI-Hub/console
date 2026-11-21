@@ -50,6 +50,19 @@ const PROXY = {
   '/kube-frontend/api': { target: BACKEND, changeOrigin: true, ws: true },
   '/kube-frontend/kapis': { target: BACKEND, changeOrigin: true, ws: true },
   '/kube-frontend/apis': { target: BACKEND, changeOrigin: true, ws: true },
+  /*
+   * `/oauth` is the ks-apiserver's own OAuth 2.0 authorization server
+   * (`kube-server/pkg/kapis/oauth/register.go`, `ws.Path("/oauth")`). The console uses
+   * two of its endpoints: `GET /oauth/userinfo` to validate a stored token on load
+   * (`sessionApi.me()`) and `GET /oauth/logout` to revoke it.
+   *
+   * Missing it is not a loud failure: the request falls through to the SPA fallback,
+   * which answers **200 with `index.html`**, and the app tries to parse HTML as JSON.
+   * The reader sees a blank display name rather than a network error, which is why
+   * this went unnoticed — the deployed console proxies the prefix itself, so only
+   * `pnpm dev` was broken.
+   */
+  '/kube-frontend/oauth': { target: BACKEND, changeOrigin: true, ws: true },
 };
 
 export default defineConfig({
