@@ -79,7 +79,7 @@ export function UserDetailPage(_props: UserDetailPageProps): React.ReactElement 
               <DefinitionRow label={t('platform.column.username')} value={account.username} />
               <DefinitionRow label={t('platform.user.email')} value={account.email || '-'} />
               <DefinitionRow label={t('platform.user.platformRole')} value={account.platformRole || '-'} />
-              <DefinitionRow label={t('platform.column.status')} value={account.state} />
+              <DefinitionRow label={t('platform.column.status')} value={statusLabel(t, account.state)} />
               <DefinitionRow label={t('platform.user.createdAt')} value={formatTimestamp(account.createdAt)} />
               <DefinitionRow label={t('platform.user.lastLogin')} value={account.lastLoginTime ? formatTimestamp(account.lastLoginTime) : t('platform.column.notLoginYet')} />
             </dl>

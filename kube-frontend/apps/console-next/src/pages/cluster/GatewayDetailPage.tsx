@@ -2,6 +2,7 @@ import * as React from 'react';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { AiSurface, Badge, Empty, Icon, MetricCard, Skeleton } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
+import { statusLabel } from '@/lib/status';
 import { DefinitionRow } from '@/components/resource/DefinitionRow';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatTimestamp } from '@/lib/time';
@@ -253,8 +254,8 @@ export function GatewayDetailPage({ cluster, name }: GatewayDetailPageProps): Re
                         {resourceStatus.pods.map((pod) => (
                           <tr key={pod.name} data-ai-row={pod.name} data-ai-id={'gateway-detail:pod:' + pod.name} className="border-b border-ai-line last:border-b-0">
                             <td className="py-2 pr-3 font-mono text-ai-fg-secondary">{pod.name}</td>
-                            <td className="py-2 pr-3 text-ai-fg-secondary">{pod.phase}</td>
-                            <td className="py-2 pr-3 text-ai-fg-secondary">{pod.ready ? 'Ready' : 'NotReady'}</td>
+                            <td className="py-2 pr-3 text-ai-fg-secondary">{statusLabel(t, pod.phase)}</td>
+                            <td className="py-2 pr-3 text-ai-fg-secondary">{t(pod.ready ? 'storage.status.ready' : 'node.status.notReady')}</td>
                             <td className="py-2 pr-3 text-right tabular-nums text-ai-fg-secondary">{pod.restarts}</td>
                             <td className="py-2 tabular-nums text-ai-fg-muted">{formatTimestamp(pod.createdAt)}</td>
                           </tr>

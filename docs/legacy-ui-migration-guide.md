@@ -41,6 +41,14 @@
 并在 `packages/api-client/src/` 里找一个同类调用照抄：这类“声明与实现不一致”的机械错误，
 静态检查能抓住，跑浏览器抓不住。
 
+**文案键覆盖不到「值」，只覆盖「名」。** 2026-11-21 节点事件表把 `Normal` 直接印在中文表头下面：
+列名走的是 `t('cluster.column.status')`，单元格却是 `{row.type}`。这类漏网**不会**被现有护栏抓住——
+`t()` 键存在性检查只验证“用到的键都在”，裸字段根本不产生键。它也不会被构建或类型检查抓住（字符串
+总是合法的 React 子节点），只能靠肉眼看。可机械化的部分：列渲染里出现 `{row.status}` / `{row.type}` /
+`{row.state}` / `{row.phase}` 这种裸表达式时，问一句“这是不是 API 枚举”；全仓扫描这个形状是几行脚本的事
+（见坑 61）。同样的问题在 `Bound`、`active` 上都犯过一次，说明它不是疏忽而是**模式的盲区**：
+读者看到中文列名会以为整列都本地化了，而实际只本地化了一半。
+
 ### 1.1 每页的准入与退出
 
 | 阶段 | 交付物 | 不满足时 |
@@ -525,6 +533,7 @@ pytest tests/kube-frontend/<模块> -q -n 0   # 本批相关及共享影响用�
 | 58 | **首屏加载与刷新画成同一个画面** | 首屏是整块灰底、点刷新毫无变化（慢响应像按钮坏了），或反过来每次重取都闪骨架、行被清空又回来 | 首屏 `loading`（`isPending`）出骨架，重取 `refreshing`（`isFetching && !isPending`）出遮罩；两者都只能用共享 `ChartSkeleton` / `RefreshVeil`，见 [ai-kit README](../packages/ai-kit/README.md#加载态与刷新态)；守卫 `config/loading-refresh-contract.test.ts` |
 | 59 | **骨架叠在内容上方，而不是代替它** | 面板首屏被撑高一倍（220px 量出 468px），骨架下面还露着空坐标轴；切换数据到达时页面跳动 | 骨架只在 `state === 'loading'` 时渲染，此时不渲染图表；用 `getBoundingClientRect()` 量骨架与图表容器高度，必须相等 |
 | 60 | **把 `query.isFetching` 接到 `manualRefresh` 上** | 轮询页每 15–30 秒闪一次遮罩，读者以为页面在抽搐 | 手动信号要单独维护（`refresh.manual` / `manualTick` / 局部 `ownRefresh`）；自动刷新只让曲线过渡，不遮 |
+| 61 | **列渲染直接输出 API 枚举** | 整张表只有这一格是英文：`Normal` / `active` / `Bound` 夹在中文列名与中文按钮之间 | 状态类字段一律过 `statusLabel` / `rdmaStateLabel` / `eventTypeLabel`，不要 `{row.type}`；扫 `\{\(?\s*\w+\.(type\|status\|state\|phase)\)?\s*\}` 能找出全部漏网 |
 
 浏览器侧的收尾方式与判读**只有一处正文**：见[执行路线](plans/migration-execution-roadmap.md)的「一页的执行顺序」与
 [多集群验证手册](plans/multicluster-playbook-20261117.md)。本节不再重复命令与段数——它们会随工具演进变化。
