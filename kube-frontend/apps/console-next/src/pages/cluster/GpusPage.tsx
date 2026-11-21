@@ -141,7 +141,13 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
             <Link
               to="/kube-frontend/clusters/$cluster/gpus/$name"
               params={{ cluster, name: row.uuid }}
-              className="block max-w-64 truncate font-mono text-[11px] text-ai-link hover:underline"
+              /*
+               * No width cap: the table distributes width across eleven columns, so a
+               * `max-w-*` here only clipped the UUID while the column stayed narrow.
+               * `whitespace-nowrap` lets the column ask for what the 36-character id
+               * needs; `truncate` remains for a genuinely narrow viewport.
+               */
+              className="block whitespace-nowrap font-ai-mono text-[11px] text-ai-link hover:underline"
               title={row.uuid}
               {...actionProps(`cluster-gpus:uuid:${row.uuid}`)}
             >

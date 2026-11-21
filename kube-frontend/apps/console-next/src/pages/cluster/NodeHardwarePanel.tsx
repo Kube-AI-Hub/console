@@ -47,8 +47,20 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
          */
         <Table rows={cards.data ?? []} loading={cards.isPending} rowKey={(row) => row.uuid} empty={t('common.empty')} columns={[
           { key: 'index', title: t('cluster.gpu.column.index'), render: (row) => row.index },
+          /*
+           * The UUID is the row's identity, so it has to be readable in full.
+           *
+           * A `max-w-*` cap cannot do that: the cell was 224px at the body font and
+           * every row read `12013010-2153-0000-0000-00000…`, so two cards could only
+           * be told apart by the tooltip. Raising the cap to 256px still clipped —
+           * the table distributes width across ten columns, so the cap was never the
+           * binding constraint. `whitespace-nowrap` lets the column ask for the 238px
+           * a 36-character UUID needs in the mono face, and `truncate` stays as the
+           * last resort on a genuinely narrow viewport.
+           */
           { key: 'uuid', title: t('cluster.gpu.column.uuid'), render: (row) => <Link to="/kube-frontend/clusters/$cluster/gpus/$name"
-            params={{ cluster, name: row.uuid }} className="block max-w-56 truncate text-ai-link" title={row.uuid}>{row.uuid}</Link> },
+            params={{ cluster, name: row.uuid }}
+            className="block whitespace-nowrap font-ai-mono text-[11px] text-ai-link" title={row.uuid}>{row.uuid}</Link> },
           { key: 'health', title: t('cluster.column.status'), className: 'whitespace-nowrap', render: (row) => <Badge tone={row.health ? 'success' : 'warning'}>{t(row.health ? 'cluster.gpu.healthy' : 'cluster.gpu.unhealthy')}</Badge> },
           { key: 'model', title: t('cluster.gpu.column.model'), render: (row) => row.model || '-' },
           { key: 'numa', title: t('node.hardware.numa'), render: (row) => row.numa ?? '-' },
