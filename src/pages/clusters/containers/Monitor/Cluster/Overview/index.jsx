@@ -201,8 +201,10 @@ class Overview extends React.Component {
   renderNodeVendorPie() {
     const { nodeStats, nodeStatsLoading, activePieIndex } = this.state
     const vendorCounts = {}
+    // Numeric keys only — `roles` / `labels` / `names` are arrays (see `renderVendorPie`).
     Object.keys(nodeStats || {}).forEach(key => {
       if (key === 'total' || key === 'healthy') return
+      if (typeof nodeStats[key] !== 'number') return
       const vendor = key
       vendorCounts[vendor] =
         (vendorCounts[vendor] || 0) + Number(nodeStats[key] || 0)

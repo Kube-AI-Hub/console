@@ -895,8 +895,25 @@ class Nodes extends React.Component {
     const totalCount = list.total
     const statsTotal = Number(vendorCounts?.total) || 0
     const statsHealthy = Number(vendorCounts?.healthy) || 0
+    /*
+     * Only the vendor counters, never the facet arrays.
+     *
+     * `/nodes/stats` answers a flat map of `vendor → count` plus `total` and `healthy`,
+     * and it now also carries `roles` / `labels` — arrays of `{ role, count }` /
+     * `{ key, value, count }` for the new console's filter options. Spreading
+     * `Object.entries` over the whole response therefore fed those arrays to `<Text
+     * title>`, which renders a bare object and throws React error #31: the node page
+     * died with "页面无法显示" (measured on mlu370, 2026-11-22).
+     *
+     * A numeric value is the discriminator rather than a key denylist: a future facet
+     * (`zones`, `architectures`) is an array too, and would break the page the same way.
+     * Unknown numeric keys still render, so a new vendor keeps working.
+     */
     const vendorEntries = Object.entries(vendorCounts || {})
-      .filter(([key]) => key !== 'total' && key !== 'healthy')
+      .filter(
+        ([key, value]) =>
+          key !== 'total' && key !== 'healthy' && typeof value === 'number'
+      )
       .sort((a, b) => this.getVendorOrder()(a[0], b[0]))
     return (
       <Panel className="margin-b12">

@@ -278,8 +278,15 @@ class GPUResourceOverview extends React.Component {
   renderVendorPie() {
     const { stats, statsLoading, activePieIndex } = this.state
     const vendorCounts = {}
+    /*
+     * Numeric keys only: `/nodes/stats` also carries `roles` / `labels` / `names`,
+     * which are arrays for the node list's filter options. `Number(array)` is `NaN`,
+     * so they became pie slices with no value (and, on the node list, a React crash —
+     * see `clusters/containers/Nodes/index.jsx`).
+     */
     Object.keys(stats).forEach(key => {
       if (key === 'total' || key === 'healthy') return
+      if (typeof stats[key] !== 'number') return
       const vendor = key.split('-')[0] || 'unknown'
       vendorCounts[vendor] =
         (vendorCounts[vendor] || 0) + Number(stats[key] || 0)
