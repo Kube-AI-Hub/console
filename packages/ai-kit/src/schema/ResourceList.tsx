@@ -120,7 +120,23 @@ export interface ListFilter {
   column?: string;
   /** Label for the "no filter" option; defaults to `全部{title}`. */
   allLabel?: string;
-  options?: Array<{ value: string; label: string; disabled?: boolean }>;
+  options?: Array<{
+    value: string;
+    label: string;
+    disabled?: boolean;
+    /**
+     * Extra text the search box should match besides the label.
+     *
+     * The label is what the row shows; a reader may search by something the row does
+     * not print — a node's IP, for instance, where the label is its name. Without this
+     * the only options are to hide the IP (and lose IP search) or to concatenate it
+     * into the label (and make every entry twice as wide for a value most readers do
+     * not need on screen).
+     */
+    keywords?: string;
+    /** A second line under the label, e.g. a node's IP. Searchable via `keywords`. */
+    hint?: string;
+  }>;
   type?: 'select' | 'text';
   multiple?: boolean;
   /**
@@ -461,7 +477,16 @@ function ColumnFilter({ filter, value, onChange, labels }: {
     setOpen(false);
   };
   const keyword = query.trim().toLowerCase();
-  const matches = (filter.options ?? []).filter((option) => !keyword || option.label.toLowerCase().includes(keyword));
+  /*
+   * Match the label and any extra keywords.
+   *
+   * `keywords` exists for values a reader searches by but that the row does not print
+   * — a node's IP under its name. Matching only the label would make that search
+   * silently fail; putting the IP in the label would make every entry twice as wide.
+   */
+  const matches = (filter.options ?? []).filter((option) => !keyword
+    || option.label.toLowerCase().includes(keyword)
+    || (option.keywords?.toLowerCase().includes(keyword) ?? false));
 
   /*
    * A single-select filter closes as soon as a choice is made.
@@ -558,7 +583,7 @@ function ColumnFilter({ filter, value, onChange, labels }: {
                   <span className="truncate">{option.label}</span>
                 </label>
               ) : (
-                <FilterOption key={option.value} label={option.label} selected={selectedSet.has(option.value)}
+                <FilterOption key={option.value} label={option.label} {...(option.hint ? { hint: option.hint } : {})} selected={selectedSet.has(option.value)}
                   onSelect={() => chooseOne(option.value)} />
               ))}
               {matches.length === 0 ? (
@@ -585,8 +610,8 @@ function ColumnFilter({ filter, value, onChange, labels }: {
  * A button rather than a Radix select item: the list lives in the popover the reader
  * already opened, so it only has to report the choice.
  */
-function FilterOption({ label, selected, onSelect }: {
-  label: string; selected: boolean; onSelect: () => void;
+function FilterOption({ label, hint, selected, onSelect }: {
+  label: string; hint?: string; selected: boolean; onSelect: () => void;
 }): React.ReactElement {
   return (
     <button type="button" role="option" aria-selected={selected} onClick={onSelect}
@@ -598,7 +623,15 @@ function FilterOption({ label, selected, onSelect }: {
       <span className="flex size-3 shrink-0 items-center justify-center">
         {selected ? <Icon name="check" size={12} /> : null}
       </span>
-      <span className="truncate">{label}</span>
+      {/*
+        * Two lines when there is a hint: the name identifies the entry and the hint
+        * disambiguates it — a node's IP beside its name. Stacking rather than putting
+        * them on one line keeps a long name from pushing the hint out of the panel.
+        */}
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate">{label}</span>
+        {hint ? <span className="truncate text-[11px] text-ai-fg-muted tabular-nums">{hint}</span> : null}
+      </span>
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import * as React from 'react';
@@ -90,5 +90,43 @@ describe('useNodeFilter', () => {
       { wrapper },
     );
     expect(result.current.column).toBe('nodeName');
+  });
+
+  it('shows each node IP and lets the search match it', async () => {
+    // Names are not always what a reader has: an alert or a pod's `spec.nodeName`
+    // tends to quote the address, so the picker has to match it too.
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      items: [
+        { metadata: { name: 'gpu02' }, status: { addresses: [{ type: 'InternalIP', address: '172.16.10.21' }] } },
+        { metadata: { name: 'a100-64' }, status: { addresses: [{ type: 'InternalIP', address: '172.28.4.64' }] } },
+      ],
+      totalItems: 2,
+    })));
+    const { result } = renderHook(
+      () => useNodeFilter({ cluster: 'host', title: 'Node', aiId: 'x:filter:node' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.options).toHaveLength(2));
+
+    const gpu02 = result.current.options!.find((option) => option.value === 'gpu02')!;
+    // The IP is a second line, not part of the name.
+    expect(gpu02.label).toBe('gpu02');
+    expect(gpu02.hint).toBe('172.16.10.21');
+    // And it is searchable.
+    expect(gpu02.keywords).toContain('172.16.10.21');
+    expect(gpu02.keywords).toContain('gpu02');
+  });
+
+  it('omits the hint for a node that reports no address', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      items: [{ metadata: { name: 'bare' }, status: {} }], totalItems: 1,
+    })));
+    const { result } = renderHook(
+      () => useNodeFilter({ cluster: 'host', title: 'Node', aiId: 'x:filter:node' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.options).toHaveLength(1));
+    // An empty second line would be a blank row; absence is the honest rendering.
+    expect(result.current.options![0]!.hint).toBeUndefined();
   });
 });

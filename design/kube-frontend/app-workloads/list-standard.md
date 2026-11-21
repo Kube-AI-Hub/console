@@ -153,3 +153,24 @@
 **验证**：`column-filter-clear.test.tsx` 覆盖选项列表清除后关闭且 chip 不再 active、文本框清除后关闭、以及单选选择一个值仍然关闭（锁住两条出口一致）。mlu370 实测 `host` 节点列表的厂商筛选：点开 `data-state=open` → 勾选寒武纪仍 `open`（多选一次访问选多个）→ 点清除 `data-state=closed` 且 chip 不再 active。
 
 > 实测教训：Radix Popover 关闭后有退场动画，`querySelector` 在动画期间仍能查到节点。判断开关状态要用 Trigger 的 `data-state`，不要用「节点是否存在」——我最初据此误判了一次。
+
+### DEC-L3-KUBE-FRONTEND-APP_WORKLOADS-LIST_STANDARD-08 — 筛选选项支持副标题与关键词搜索（2026-11-22）
+
+**为什么**：节点筛选下拉只显示节点名，搜索也只匹配名字。但读者手里常常是地址而不是名字——告警、Pod 的 `spec.nodeName`、工单里引用的多是 IP。于是选一个节点要先自己把名字查出来。
+
+**做法**：`ListFilter.options` 增加两个可选字段：
+- `hint`：选项的第二行（灰色小字），当前放节点 IP；
+- `keywords`：搜索时一并匹配的文本，当前是「名字 + IP」。
+
+`ColumnFilter` 的过滤条件从「只匹配 label」改为「label 或 keywords」。两行布局而不是把 IP 拼进 label：拼进去会让每个条目宽一倍，而多数读者并不需要在列表里看 IP。
+
+`useNodeOptions` 在有 `internalIP` 时才输出这两个字段——没有地址的节点不渲染空白的第二行。
+
+**被否方案**：
+- 把 IP 拼进 label（`a100-64 · 172.28.4.64`）。条目变宽，且 label 同时承担「显示」与「匹配」两个职责，之后想改显示就得动搜索。
+- 只加 `hint` 不加 `keywords`。IP 看得见但搜不到，等于没解决「读者手里是 IP」的问题。
+- 在 `useNodeFilter` 里自己实现一套搜索。`ColumnFilter` 是共享的，搜索逻辑只该有一份。
+
+**何时重新考虑**：若需要按多个字段分别加权匹配（例如名称优先于 IP 排序），把 `keywords` 升级成结构化的 `searchFields`，并让 `ColumnFilter` 按字段排序。
+
+**验证**：`list-filters.test.tsx` 覆盖 IP 出现在 `hint`、`keywords` 同时含名字与 IP、无地址节点不产生空 `hint`。mlu370 `agent` 实测（3 节点）：下拉每项两行（名在上、IP 在下灰色等宽），搜索 `172.28.4.64` 只剩 `a100-64`、`172.28` 前缀命中两台、`a100` 按名字命中两台、`sagesuite` 命中 `sagesuite-demo`。

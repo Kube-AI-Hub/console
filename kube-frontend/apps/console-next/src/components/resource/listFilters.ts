@@ -91,8 +91,14 @@ export function useVendorFilter(args: {
  * by it. A cluster with enough nodes to make that expensive would need a remote-search
  * picker; the option list is the single place that change would land, which is the point
  * of keeping it here.
+ *
+ * Each option carries the node's internal IP as a second line and as a search keyword.
+ * Names are not always what a reader has: an alert, a pod's `spec.nodeName` and a
+ * ticket all tend to quote the address, and a picker that only matched names made the
+ * reader look the name up first. The IP is a `hint` rather than part of the label so the
+ * entry stays one short line for the common case.
  */
-export function useNodeOptions(cluster: string): Array<{ value: string; label: string }> {
+export function useNodeOptions(cluster: string): Array<{ value: string; label: string; hint?: string; keywords?: string }> {
   const query = useQuery({
     queryKey: ['list-filter-nodes', cluster],
     queryFn: ({ signal }) => nodeListApi(api).list({
@@ -103,7 +109,11 @@ export function useNodeOptions(cluster: string): Array<{ value: string; label: s
     retry: false,
   });
   return React.useMemo(
-    () => (query.data?.items ?? []).map((node) => ({ value: node.name, label: node.name })),
+    () => (query.data?.items ?? []).map((node) => ({
+      value: node.name,
+      label: node.name,
+      ...(node.internalIP ? { hint: node.internalIP, keywords: `${node.name} ${node.internalIP}` } : {}),
+    })),
     [query.data],
   );
 }
