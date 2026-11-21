@@ -6,7 +6,23 @@ export interface ClientOptions {
   /** Supplies the bearer token; the BFF forwards it to ks-apiserver. */
   getToken?: () => string | null | undefined;
   fetchImpl?: typeof fetch;
+  /**
+   * Ceiling for a JSON request, in milliseconds. `0` disables it.
+   *
+   * Without one, `fetch` inherits the browser's default, which is measured in
+   * minutes: a request against an unreachable cluster leaves the page spinning
+   * long enough that the reader assumes it is broken and reloads. Sixty seconds is
+   * above every slow-but-healthy call seen here (a cold node list on a member
+   * cluster measured ~25s) and well below "the reader gave up".
+   *
+   * Not applied to `stream()`: a log follow or an exec channel holds its response
+   * open by design, so a wall-clock limit there would kill working streams.
+   */
+  timeoutMs?: number;
 }
+
+/** Default request ceiling; see `ClientOptions.timeoutMs`. */
+export const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -116,6 +132,33 @@ export function createClient(options: ClientOptions = {}): ApiClient {
 
     const url = resolveUrl(path, init.query);
 
+    /*
+     * A wall-clock ceiling, merged with the caller's own cancellation.
+     *
+     * The merge is done by hand rather than with `AbortSignal.any`: that helper is
+     * newer than the DOM typings this package compiles against, and hand-rolling it
+     * is four lines. Whichever fires first wins, and the caller's signal keeps
+     * working on its own (a TanStack Query unmount still aborts immediately).
+     * `timedOut` records *which* one fired so the catch block can tell a timeout
+     * from a cancellation instead of blaming the network for both.
+     */
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let signal = init.signal;
+    if (timeoutMs > 0) {
+      const controller = new AbortController();
+      timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+      const outer = init.signal;
+      if (!outer) {
+        signal = controller.signal;
+      } else {
+        if (outer.aborted) controller.abort();
+        else outer.addEventListener('abort', () => controller.abort(), { once: true });
+        signal = controller.signal;
+      }
+    }
+
     const headers: Record<string, string> = { Accept: init.responseType === 'text' ? '*/*' : 'application/json', ...(init.anonymous ? {} : authHeaders()) };
     if (init.body !== undefined) headers['Content-Type'] = init.contentType ?? 'application/json';
     /*
@@ -137,12 +180,22 @@ export function createClient(options: ClientOptions = {}): ApiClient {
         method: init.method ?? 'GET',
         headers,
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-        ...(init.signal ? { signal: init.signal } : {}),
+        ...(signal ? { signal } : {}),
       });
     } catch (cause) {
-      // A thrown fetch is a transport failure, not an HTTP status. Wrap it in the
-      // same shape so callers only branch on one type.
+      /*
+       * Distinguish "we gave up" from "the network refused".
+       *
+       * Both arrive as a thrown `AbortError`/`DOMException`, and reporting a timeout
+       * as `network_error` sends the reader to check their connection when the real
+       * answer is "this cluster did not answer in 60s" — a different next step
+       * (retry, or check the cluster) and a different message.
+       */
+      if (timedOut) throw new ApiError({ code: 'timeout', message: `request timed out after ${timeoutMs}ms` }, 0);
+      if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
       throw new ApiError({ code: 'network_error', message: 'network request failed' }, 0);
+    } finally {
+      clearTimeout(timer);
     }
 
     if (!response.ok) {

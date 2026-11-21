@@ -9,6 +9,8 @@ import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatTimestamp } from '@/lib/time';
 import { statusLabel } from '@/lib/status';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
+import { useClusterReady } from './useClusterReady';
+import { NotReadyBody } from './ClusterNotReadyPanel';
 
 type NodeEvent = Awaited<ReturnType<ReturnType<typeof nodeResourcesApi>['events']>>[number];
 type Row = WorkloadSummary | NodeEvent;
@@ -16,9 +18,18 @@ type Row = WorkloadSummary | NodeEvent;
 export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; node: string; kind: 'pods' | 'events' }): React.ReactElement {
   const t = useT();
   const workspaceOf = useClusterProjectIndex(cluster);
+  const readiness = useClusterReady(cluster);
   const list = useResourceListState<'name'>({ defaultSortBy: 'name', resetOn: [cluster, node, kind] });
   const query = useQuery<Row[]>({
     queryKey: ['node-resources', cluster, node, kind],
+    /*
+     * Not gated on readiness: a disabled query sits in `isPending` forever, which
+     * renders as a table that is still loading rather than as an answer. Letting it
+     * run costs one request and lets the response speak — a not-ready cluster answers
+     * 500 with "cluster x is not ready", which the error panel shows with a retry,
+     * while a member cluster that answers 200-with-empty is caught by the notice
+     * above. Both are visible; neither is a silent spinner.
+     */
     queryFn: ({ signal }) => kind === 'pods' ? nodeResourcesApi(api).pods({ cluster, node, signal }) : nodeResourcesApi(api).events({ cluster, node, signal }),
   });
   const filtered = (query.data ?? []).filter((row) =>
@@ -52,7 +63,15 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     pagination: { page: list.page, pageSize: list.pageSize, total: filtered.length, pageSizeOptions: [20, 50, 100] },
   };
   return <div data-ai-id={`node-detail:${kind}`}>
-    {query.isError ? <ResourceErrorPanel error={query.error} onRetry={() => void query.refetch()} retryAiId={`node-${kind}:retry`} /> :
+    {readiness.notReady ? (
+      /*
+       * The same panel the cluster layout shows, not a second wording: this page keeps
+       * its own header and tabs, so it does not get the layout's early return, but the
+       * situation is identical. An empty table here would claim this node has no
+       * resources — a fact nobody checked while the cluster is down.
+       */
+      <NotReadyBody cluster={cluster} notReady message={readiness.message} showOverviewLink={false} />
+    ) : query.isError ? <ResourceErrorPanel error={query.error} onRetry={() => void query.refetch()} retryAiId={`node-${kind}:retry`} /> :
       <ResourceList schema={schema} rows={filtered.slice((list.page - 1) * list.pageSize, list.page * list.pageSize)}
         loading={query.isPending} searchValue={list.keyword} onSearchChange={list.setKeyword}
         refreshing={query.isFetching && !query.isPending}

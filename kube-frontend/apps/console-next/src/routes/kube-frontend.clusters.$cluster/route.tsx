@@ -2,9 +2,8 @@ import * as React from 'react';
 import { createFileRoute, Outlet, useRouterState } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { clustersApi } from '@kube-ai-hub/api-client';
-import { Panel } from '@kube-ai-hub/ui';
-import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
+import { NotReadyBody } from '@/pages/cluster/ClusterNotReadyPanel';
 
 /**
  * `/kube-frontend/clusters/$cluster`
@@ -22,7 +21,6 @@ export const Route = createFileRoute('/kube-frontend/clusters/$cluster')({
 });
 
 function ClusterWorkspace(): React.ReactElement {
-  const t = useT();
   const { cluster } = Route.useParams();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const page = /^\/kube-frontend\/clusters\/[^/]+\/([^/?#]+)/.exec(pathname)?.[1] ?? 'overview';
@@ -47,20 +45,15 @@ function ClusterWorkspace(): React.ReactElement {
   const ready = clusters.data?.items.find((item) => item.name === cluster)?.ready;
 
   if (ready === false && page !== 'overview') {
-    return (
-      <Panel title={t('cluster.overview.waitTitle')} icon="cluster" titleLevel={2} data-ai-id="cluster:not-ready">
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-ai-fg">{t('cluster.notReady.pageUnavailable')}</p>
-          <a
-            className="text-sm text-ai-link underline-offset-4 hover:underline"
-            href={`/kube-frontend/clusters/${encodeURIComponent(cluster)}/overview`}
-            data-ai-id="cluster:not-ready-overview"
-          >
-            {t('cluster.notReady.goOverview')}
-          </a>
-        </div>
-      </Panel>
-    );
+    /*
+     * One component for the whole console: the node detail page keeps its own header
+     * and tabs but sits under this same prefix, so it renders the same panel rather
+     * than a second wording for the same situation. The readiness is already known
+     * here (same `clusters` query as the shell), so it is passed in rather than
+     * re-read.
+     */
+    const message = clusters.data?.items.find((item) => item.name === cluster)?.readyMessage ?? '';
+    return <NotReadyBody cluster={cluster} notReady message={message} />;
   }
 
   return (

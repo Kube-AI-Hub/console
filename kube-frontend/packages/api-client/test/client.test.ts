@@ -94,3 +94,47 @@ describe('createClient', () => {
     expect(headers.Accept).toBe('application/json');
   });
 });
+
+/**
+ * The request ceiling.
+ *
+ * Without one, `fetch` inherits the browser's default (minutes), and a request to a
+ * cluster that is down leaves the page spinning long enough that the reader reloads
+ * instead of reading. The distinction that matters is *which* abort fired: a timeout
+ * is retryable and says so, while the caller's own cancellation (an unmount) must
+ * pass through untouched — reporting that as a timeout would blame the cluster for
+ * the reader changing tabs.
+ */
+describe('createClient request timeout', () => {
+  /** A fetch that never settles until aborted. */
+  const hangingFetch = () => vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+  }));
+
+  it('aborts after timeoutMs and reports a retryable timeout', async () => {
+    const client = createClient({ baseUrl: '/api', fetchImpl: hangingFetch(), timeoutMs: 20 });
+    const failure = await client.request('/slow').catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).code).toBe('timeout');
+    // Retry is the reader's next step, so the flag has to be set.
+    expect((failure as ApiError).retryable).toBe(true);
+  });
+
+  it('passes the caller\'s own cancellation through unchanged', async () => {
+    // A TanStack Query unmount aborts mid-flight; that is not the cluster's fault.
+    const client = createClient({ baseUrl: '/api', fetchImpl: hangingFetch(), timeoutMs: 5_000 });
+    const controller = new AbortController();
+    const pending = client.request('/slow', { signal: controller.signal }).catch((error: unknown) => error);
+    controller.abort();
+    const failure = await pending;
+    expect((failure as ApiError).code).not.toBe('timeout');
+  });
+
+  it('sends no abort signal when the ceiling is disabled', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ ok: true }));
+    const client = createClient({ baseUrl: '/api', fetchImpl, timeoutMs: 0 });
+    await client.request('/thing');
+    const init = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.signal).toBeUndefined();
+  });
+});

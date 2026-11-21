@@ -18,7 +18,19 @@ export function nodeResourcesApi(client: Client) {
       let continuation = '';
       do {
         const body = await client.request<{ items?: KubeObject[]; metadata?: { continue?: string } }>(path(params.cluster, 'pods'), {
-          query: { fieldSelector: `spec.nodeName=${params.node}`, limit: 500, ...(continuation ? { continue: continuation } : {}) },
+          /*
+           * `nodeName`, not `fieldSelector=spec.nodeName=…`.
+           *
+           * Both work on the host's core group, but the kapis proxy that serves member
+           * clusters **ignores** `fieldSelector` and answers 200 with an empty list —
+           * measured on `agent`: `?fieldSelector=spec.nodeName=x` returned
+           * `totalItems: 0` while `?nodeName=x` returned that node's pods. A silent
+           * empty list is the worst shape of this bug: the tab says "this node has no
+           * pods" about a node that has dozens.
+           *
+           * `nodeName` is honoured by both paths, so one form covers host and member.
+           */
+          query: { nodeName: params.node, limit: 500, ...(continuation ? { continue: continuation } : {}) },
           ...(params.signal ? { signal: params.signal } : {}),
         });
         pods.push(...(body.items ?? []));

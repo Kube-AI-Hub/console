@@ -5,7 +5,7 @@ import { nodesWriteApi, toNodeDetail } from '../src/storage';
 import { rangeMetricsApi } from '../src/cluster';
 
 describe('node scoped resources and writes', () => {
-  it('follows native Pod continuation and filters by spec.nodeName', async () => {
+  it('follows native Pod continuation and filters by nodeName', async () => {
     const calls: URL[] = [];
     const client = createClient({ fetchImpl: (async (input) => {
       calls.push(new URL(String(input)));
@@ -16,9 +16,19 @@ describe('node scoped resources and writes', () => {
     const pods = await nodeResourcesApi(client).pods({ cluster: 'member', node: 'gpu01' });
     expect(pods).toHaveLength(2);
     // Measured on A100: `/api/v1/clusters/xc/pods` answers 404 (the core group has no member
-    // form), while the kapis proxy accepts the same shape and field selector.
+    // form), while the kapis proxy accepts the same shape.
     expect(calls[0]?.pathname).toBe('/kapis/clusters/member/resources.kubesphere.io/v1alpha3/pods');
-    expect(calls[0]?.searchParams.get('fieldSelector')).toBe('spec.nodeName=gpu01');
+    /*
+     * `nodeName`, not `fieldSelector=spec.nodeName=…`.
+     *
+     * The kapis proxy that serves member clusters ignores `fieldSelector` and answers
+     * 200 with an empty list — measured on `agent`: the selector form returned
+     * `totalItems: 0` while `nodeName` returned that node's 255 pods. Pinning the
+     * parameter here is what stops a future "tidy-up" from reintroducing the silent
+     * empty list.
+     */
+    expect(calls[0]?.searchParams.get('nodeName')).toBe('gpu01');
+    expect(calls[0]?.searchParams.get('fieldSelector')).toBeNull();
     expect(calls[1]?.searchParams.get('continue')).toBe('next');
   });
   it('filters events by Node kind and name', async () => {
