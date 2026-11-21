@@ -1,0 +1,44 @@
+id: TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-03
+level: 3
+suite: point
+module: cluster-gpu
+submodule: gpu-card
+feature: detail
+title: 显卡详情 · 运行状态的摘要、指标与拓扑高亮
+entry_url: "{BASE_URL}/clusters/default/gpus/{uuid}"
+prd: prd/cluster-gpu/gpu-card/detail.md
+design: design/cluster-gpu/gpu-card/detail.md
+
+covers:
+- AC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-03
+- AC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-06
+
+story:
+- US2
+- US3
+
+product: 运行状态页签给出三张摘要卡、五个可切换的指标卡与一张曲线，以及高亮当前卡的互联拓扑。
+preconditions:
+- 已登录，且在 default 集群
+- 目标节点上报了 gpuTopology，且至少有两个设备
+steps:
+- 打开 {BASE_URL}/clusters/default/gpus/{uuid}
+- 读取摘要三卡的标签与值
+- 读取五个指标卡的标签与值，记下默认选中的一项
+- 点击「GPU 功率」，观察曲线标题
+- 读取拓扑矩阵里被高亮的设备名
+- 点击矩阵里另一个设备名
+expected:
+- 摘要三卡依次为：核心(已分配/总量)、显存(已分配/总量)、vGPU；分母为 0 的项显示「-」而不是「0%」
+- 五个指标卡依次为：GPU 利用率、GPU 显存使用量、GPU 分配率、GPU 功率、GPU 温度
+- 默认选中「GPU 利用率」，点击「GPU 功率」后曲线标题变为 GPU 功率
+- 显存指标的值以 GiB 结尾，且与摘要卡的显存同量级（不是原始字节数）
+- 拓扑中当前卡的设备名（GPU<index>）默认高亮；点击另一个设备名后高亮移动
+- 图表上方只有一组控件（时间范围、自动刷新、刷新）；每张图没有独立的时间范围或刷新按钮
+- 点击该组控件里的刷新后，页签内全部图表同时出现遮罩且不出现骨架；等待一个自动刷新周期，曲线平滑变化且不出现骨架或遮罩
+troubleshoot:
+- 显存显示成 12152995840.00 GiB 时，说明样本按「已是 GiB」处理；该指标单位是字节，需除以 1024³
+- 摘要卡分母为 0 却显示 0% 时，检查是否用了 `used / total` 而没有先判断 total > 0
+- 拓扑不高亮时，确认 gpuTopology 的对角线 token 与 `GPU<index>` 是否同格式（寒武纪是 MLU 前缀）
+update_automation:
+- 指标名或顺序变化时同步 pages/gpu_cards.py 的 METRIC_LABELS 常量

@@ -75,6 +75,15 @@ MODULES = [
                             "TC-L3-CLUSTER-GPU-GPU_CARD-LIST-03",
                         ]},
                     },
+                    {
+                        "id": "detail",
+                        "title": "显卡详情",
+                        "tests": {"L3": [
+                            "TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-01",
+                            "TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-02",
+                            "TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-03",
+                        ]},
+                    },
                 ],
             },
             {

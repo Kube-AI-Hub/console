@@ -1,0 +1,39 @@
+id: TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-02
+level: 3
+suite: point
+module: cluster-gpu
+submodule: gpu-card
+feature: detail
+title: 显卡详情 · 页签顺序与按需加载
+entry_url: "{BASE_URL}/clusters/default/gpus/{uuid}"
+prd: prd/cluster-gpu/gpu-card/detail.md
+design: design/cluster-gpu/gpu-card/detail.md
+
+covers:
+- AC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-02
+- AC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-04
+
+story:
+- US4
+
+product: 四个页签按旧页顺序排列，属性区在页签之外，切换页签时始终可见。
+preconditions:
+- 已登录，且在 default 集群
+- 目标集群至少有一张 GPU 卡
+steps:
+- 打开 {BASE_URL}/clusters/default/gpus/{uuid}
+- 读取页签栏的文本顺序与当前选中项
+- 记录打开页面时发出的容器组请求数量
+- 依次点击「监控」「容器组」「事件」
+expected:
+- 页签顺序为：运行状态、监控、容器组、事件
+- 默认选中「运行状态」
+- 切换任意页签后，左侧属性区仍在原处且内容不变
+- 打开页面时不请求容器组列表；点开「容器组」后才出现带 gpuUuid 参数的请求
+- 容器组列表的列为：名称、项目、状态（含 kubectl 原因）、就绪、节点、Pod IP、创建时间；列表为空时显示空态说明与「清空搜索与筛选」「刷新」，而不是一张没有表头的空白表
+troubleshoot:
+- 页签顺序不符时检查 GpuDetailPage 的 items 数组顺序
+- 属性区随页签消失时，检查它是否被放进了某个 TabsContent 内
+- 首屏就请求容器组时，检查 TabsContent 内是否有 tab === 'pods' 的条件渲染
+update_automation:
+- 页签顺序变化时同步 pages/gpu_cards.py 的 TAB_LABELS 常量

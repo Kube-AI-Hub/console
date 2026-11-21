@@ -266,6 +266,59 @@ describe('GPU pages', () => {
     // A reported zero is a measurement, not a missing value.
     expect(screen.queryByText('-')).not.toBeInTheDocument();
   });
+  it('mirrors the old page: sidebar facts, four tabs in the old order, and a lit topology', async () => {
+    /*
+     * The migration's contract, in one case. The old console put the card's facts in a
+     * left column and four tabs beside it; a later version had the facts inside the first
+     * tab, which lost the "always visible" property — a reader comparing two cards had to
+     * switch tabs to see the second one's model.
+     *
+     * The node-level facts (driver, engine, vGPU mode, split count) come from the node
+     * read, not the card: a GPU is a device the node reports, not a Kubernetes object.
+     */
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/nodes/gpu02')) return Response.json({
+        metadata: { name: 'gpu02' }, spec: {}, status: {
+          nodeInfo: { gpuDriverVersion: '535.129', gpuEngineVersion: 'CUDA 12.2', deviceSplitCount: '10' },
+          capacity: {}, allocatable: {}, conditions: [],
+        },
+      });
+      if (url.pathname.endsWith('/gpus')) return Response.json({ items: [raw], totalItems: 1 });
+      return Response.json({ items: [], totalItems: 0 });
+    }));
+    mount(<GpuDetailPage cluster="host" />);
+
+    // The four tabs, in the old console's order.
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['运行状态', '监控', '容器组', '事件']);
+
+    // The sidebar is a sibling of the tabs, not a section inside the first one.
+    const sidebar = document.querySelector('[data-ai-id="gpu-detail:basic"]')!;
+    expect(sidebar).not.toBeNull();
+    expect(document.querySelector('[data-ai-id="gpu-detail:overview"]')?.contains(sidebar)).toBe(false);
+
+    // Every fact the old page printed, including the ones that live on the node.
+    // 健康状态 is not here on purpose: the badge beside the page title carries it, and
+    // two copies of one verdict invite the reader to check whether they disagree.
+    for (const label of ['节点', '显卡 ID', '序号', '型号', '厂商', 'NUMA', '模式', '显存总量']) {
+      expect(sidebar.textContent).toContain(label);
+    }
+    expect(sidebar.textContent).not.toContain('健康状态');
+    expect(document.querySelector('[data-ai-id="gpu-detail:health"]')?.textContent).toContain('健康');
+    await waitFor(() => expect(sidebar.textContent).toContain('535.129'));
+    expect(sidebar.textContent).toContain('CUDA 12.2');
+
+    // Three summary tiles and five switchable metric tiles, as the old 运行状态 tab had.
+    for (const key of ['core', 'memory', 'vgpu']) {
+      expect(document.querySelector(`[data-ai-id="gpu-detail:summary:${key}"]`)).not.toBeNull();
+    }
+    for (const key of ['utilisation', 'memory', 'allocation', 'power', 'temperature']) {
+      expect(document.querySelector(`[data-ai-id="gpu-detail:usage:${key}"]`)).not.toBeNull();
+    }
+    // The topology matrix, with the card's own device lit.
+    expect(document.querySelector('[data-ai-id="gpu-detail:topology"]')).not.toBeNull();
+  });
   it('loads associated resources only after their tab is selected', async () => {
     const calls: URL[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {

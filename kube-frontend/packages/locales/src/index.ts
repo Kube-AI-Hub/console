@@ -2193,7 +2193,6 @@ export const zh = {
   'cluster.gpu.emptyDescription': '没有节点上报 GPU 设备；接入 GPU 节点并运行 HAMi device plugin 后，这里会列出每张卡。',
   'cluster.gpu.detail.basic': '基本信息',
   'cluster.gpu.detail.health': '健康状态',
-  'cluster.gpu.detail.healthHint': '健康来自 HAMi device plugin 的判定，由 gpu-agent 汇总进节点注解；页面只读结论，不重新判定。',
   'cluster.gpu.detail.node': '节点',
   'cluster.gpu.detail.nodeIP': '节点 IP',
   'cluster.gpu.detail.uuid': '显卡 ID',
@@ -2209,12 +2208,36 @@ export const zh = {
   'cluster.gpu.detail.memory': '显存',
   'cluster.gpu.detail.core': '核心',
   'cluster.gpu.detail.vgpu': 'vGPU',
+  /*
+   * The four node-level facts the old console printed beside the card's own.
+   *
+   * They come from the node, not the card, because a GPU is a device the node reports
+   * rather than a Kubernetes object: driver, engine and split count are properties of
+   * the node's device plugin, and the vGPU mode is the node's mode.
+   */
+  'cluster.gpu.detail.memoryTotal': '显存总量',
+  'cluster.gpu.detail.virtualMode': 'vGPU 模式',
+  'cluster.gpu.detail.driverVersion': 'GPU 驱动版本',
+  'cluster.gpu.detail.engineVersion': 'GPU 引擎版本',
+  'cluster.gpu.detail.summary': '显卡摘要',
+  'cluster.gpu.detail.resourceUsage': '资源用量',
+  /*
+   * The summary tiles name the quantity, not just the resource.
+   *
+   * `核心` alone reads as "how much compute is there"; the tile's number is the
+   * scheduler's allocated figure against the card's total, which is a different fact
+   * from live utilisation. The parenthetical is the cheapest place to say so.
+   */
+  'cluster.gpu.detail.coreAllocated': '核心(已分配/总量)',
+  'cluster.gpu.detail.memoryAllocated': '显存(已分配/总量)',
+  'cluster.gpu.detail.allocatedHint': '已分配 {used} / 总量 {total}。这是调度器的分配量，不是卡的实时使用量。',
   'cluster.gpu.detail.notFound': '这张显卡不存在（可能已从节点上移除）。',
   'gpu.list.uuidSearch': '按完整 GPU UUID 搜索',
   'gpu.stats.filterHint': '点击按该条件筛选',
   'gpu.stats.models': '按型号',
   'gpu.list.nodeLabels': '节点标签选择器',
   'gpu.detail.podsHint': '仅显示设备分配注解包含该 GPU UUID 的容器组；同节点的其他容器组不属于本列表。',
+  'gpu.detail.ready': '就绪',
   'gpu.detail.eventsHint': '这里展示所属节点的事件，不代表这些事件全部由此显卡引起。',
   'gpu.monitor.hint': '单卡实时采样趋势；显存以 GiB、功率以 W、温度以摄氏度显示。无采样不等于零。',
   'gpu.monitor.notReported': '本节点未上报该 GPU 指标',
@@ -6283,7 +6306,6 @@ export const en: Record<LocaleKey, string> = {
   'cluster.gpu.emptyDescription': 'No node reports GPU devices; cards appear once a GPU node runs the HAMi device plugin.',
   'cluster.gpu.detail.basic': 'Basic information',
   'cluster.gpu.detail.health': 'Health',
-  'cluster.gpu.detail.healthHint': 'Health is decided by the HAMi device plugin and summarised by gpu-agent into the node annotation; the page only reads that verdict.',
   'cluster.gpu.detail.node': 'Node',
   'cluster.gpu.detail.nodeIP': 'Node IP',
   'cluster.gpu.detail.uuid': 'GPU ID',
@@ -6299,12 +6321,22 @@ export const en: Record<LocaleKey, string> = {
   'cluster.gpu.detail.memory': 'Memory',
   'cluster.gpu.detail.core': 'Core',
   'cluster.gpu.detail.vgpu': 'vGPU',
+  'cluster.gpu.detail.memoryTotal': 'Total memory',
+  'cluster.gpu.detail.virtualMode': 'vGPU mode',
+  'cluster.gpu.detail.driverVersion': 'GPU driver version',
+  'cluster.gpu.detail.engineVersion': 'GPU engine version',
+  'cluster.gpu.detail.summary': 'Card summary',
+  'cluster.gpu.detail.resourceUsage': 'Resource usage',
+  'cluster.gpu.detail.coreAllocated': 'Core (allocated / total)',
+  'cluster.gpu.detail.memoryAllocated': 'Memory (allocated / total)',
+  'cluster.gpu.detail.allocatedHint': 'Allocated {used} of {total}. This is the scheduler\'s allocation, not the card\'s live usage.',
   'cluster.gpu.detail.notFound': 'This GPU does not exist (it may have been removed from the node).',
   'gpu.list.uuidSearch': 'Search exact GPU UUID',
   'gpu.stats.filterHint': 'Filter the list by this',
   'gpu.stats.models': 'By model',
   'gpu.list.nodeLabels': 'Node label selector',
   'gpu.detail.podsHint': 'Only pods whose device allocation annotations contain this GPU UUID are listed, not other pods on the same node.',
+  'gpu.detail.ready': 'Ready',
   'gpu.detail.eventsHint': 'These are events for the owning node, not necessarily events caused by this card.',
   'gpu.monitor.hint': 'Per-card sample trends. Memory uses GiB, power uses W and temperature uses Celsius. Missing samples are not zero.',
   'gpu.monitor.notReported': 'This node does not report this GPU metric',

@@ -74,6 +74,15 @@ export function useNodeMonitorWindow(options: {
   onRangeChange?: (next: TimeRange) => void;
   auto?: boolean;
   onAutoChange?: (next: boolean) => void;
+  /**
+   * The query-key prefix whose in-flight state this window watches.
+   *
+   * The hook needs to know whether a read is running to decide two things: whether to
+   * skip a timer beat, and whether a reader's click should draw the veil. It used to
+   * hard-code `node-trend`, which meant any other page reusing it — the GPU card's two
+   * monitoring panels — never saw its own reads and therefore never veiled on refresh.
+   */
+  queryKeyPrefix?: string;
 }): NodeMonitorWindow {
   const { cluster, node, range: controlledRange, onRangeChange, auto: controlledAuto, onAutoChange } = options;
   const [localRange, setLocalRange] = React.useState<TimeRange>(() => presetRange('1h'));
@@ -93,7 +102,8 @@ export function useNodeMonitorWindow(options: {
    * chart asked. The predicate matches the prefix the panel's keys share.
    */
   const fetching = useIsFetching({
-    predicate: (query) => query.queryKey[0] === 'node-trend' && query.queryKey[1] === cluster && query.queryKey[2] === node,
+    predicate: (query) => query.queryKey[0] === (options.queryKeyPrefix ?? 'node-trend')
+      && query.queryKey[1] === cluster && query.queryKey[2] === node,
   }) > 0;
   /*
    * The interval closes over the render it was created in, so the flag is read

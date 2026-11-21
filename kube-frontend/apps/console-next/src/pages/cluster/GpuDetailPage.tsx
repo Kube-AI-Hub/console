@@ -1,16 +1,15 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { gpusApi } from '@kube-ai-hub/api-client';
+import { gpusApi, nodesApi } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiSurface, Badge, Button, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Skeleton, Tabs, TabsContent } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
-import { DefinitionRow } from '@/components/resource/DefinitionRow';
-import { formatGpuMemory, gpuHealthTone } from './gpuFormat';
-import { GPU_VENDOR_LABEL_KEYS, vendorKey } from './gpuVendors';
-import { GPU_MODES } from './gpuModeConfig';
+import { gpuHealthTone } from './gpuFormat';
+import { GpuInfoSidebar } from './GpuInfoSidebar';
+import { GpuOverviewPanel } from './GpuOverviewPanel';
 import { GpuMonitorPanel } from './GpuMonitorPanel';
 import { GpuPodsPanel } from './GpuPodsPanel';
 import { NodeResourcesPanel } from './NodeResourcesPanel';
@@ -34,8 +33,8 @@ export interface GpuDetailPageProps {
 export function GpuDetailPage({ cluster }: GpuDetailPageProps): React.ReactElement {
   const t = useT();
   const { name } = useParams({ from: '/kube-frontend/clusters/$cluster/gpus/$name' });
-  const [tab, setTab] = React.useState('overview');
-  React.useEffect(() => setTab('overview'), [cluster, name]);
+  const [tab, setTab] = React.useState('status');
+  React.useEffect(() => setTab('status'), [cluster, name]);
 
   const query = useQuery({
     queryKey: ['gpu-detail', cluster, name],
@@ -45,8 +44,20 @@ export function GpuDetailPage({ cluster }: GpuDetailPageProps): React.ReactEleme
   const state = query.isPending ? 'loading' : query.isError ? 'error' : 'ready';
   // `null` is the API's "this UUID is not reported any more" answer, not a failure.
   const gpu = query.data ?? null;
-  const vendor = vendorKey(gpu?.vendor ?? '');
-  const mode = GPU_MODES[gpu?.vendor.toLowerCase() ?? '']?.find((entry) => entry.value === gpu?.mode);
+  /*
+   * The node that owns this card.
+   *
+   * Four facts on the old page (driver version, engine version, split count, vGPU mode)
+   * are properties of the node's device plugin rather than of the card, so they cannot
+   * come from the GPU read. They are fetched separately and only once the card's own
+   * node name is known — a card is not a Kubernetes object, so there is nothing to read
+   * without that name.
+   */
+  const nodeQuery = useQuery({
+    queryKey: ['node-detail', cluster, gpu?.node],
+    enabled: Boolean(gpu?.node),
+    queryFn: ({ signal }) => nodesApi(apiClient).get({ name: gpu!.node, cluster, namespace: '', signal }),
+  });
 
   return (
     <AiSurface as="section" aiId="gpu-detail:surface" state={state} className="flex min-w-0 flex-col gap-4">
@@ -63,6 +74,15 @@ export function GpuDetailPage({ cluster }: GpuDetailPageProps): React.ReactEleme
           <h1 className="break-all font-mono text-lg font-semibold text-ai-fg" data-ai-id="gpu-detail:uuid">
             {gpu?.uuid || name}
           </h1>
+          {/*
+            * Health sits beside the name, so the sidebar does not repeat it.
+            *
+            * There is no refresh button here either: the header used to carry one, and
+            * so does the node page. Both pages are refreshed by the thing that actually
+            * needs refreshing — the charts' own toolbar, which owns the window — and a
+            * page-level button that re-read the card while the plots kept their own span
+            * was a second, weaker way to say the same thing.
+            */}
           {gpu ? (
             <span data-ai-id="gpu-detail:health">
               <Badge tone={gpuHealthTone(gpu)}>
@@ -70,8 +90,6 @@ export function GpuDetailPage({ cluster }: GpuDetailPageProps): React.ReactEleme
               </Badge>
             </span>
           ) : null}
-          <Button size="sm" variant="secondary" data-ai-id="gpu-detail:refresh" disabled={query.isFetching}
-            onClick={() => void query.refetch()}>{t('common.refresh')}</Button>
         </div>
       </header>
 
@@ -86,88 +104,34 @@ export function GpuDetailPage({ cluster }: GpuDetailPageProps): React.ReactEleme
       ) : null}
 
       {gpu ? (
-        <Tabs value={tab} onValueChange={setTab} items={[
-          { value: 'overview', label: t('node.detail.statusTab'), aiId: 'gpu-detail:tab:overview' },
-          { value: 'pods', label: t('cluster.workloads.pods.title'), aiId: 'gpu-detail:tab:pods' },
-          { value: 'monitor', label: t('node.detail.monitor'), aiId: 'gpu-detail:tab:monitor' },
-          { value: 'events', label: t('node.detail.events'), aiId: 'gpu-detail:tab:events' },
-        ]}>
-          <TabsContent value="overview" className="flex flex-col gap-4">
-          <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="gpu-detail:basic">
-            <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('cluster.gpu.detail.basic')}</h2>
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-              <DefinitionRow
-                label={t('cluster.gpu.detail.health')}
-                value={
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Badge tone={gpuHealthTone(gpu)}>
-                      {gpu.health ? t('cluster.gpu.healthy') : t('cluster.gpu.unhealthy')}
-                    </Badge>
-                    <span className="text-[11px] text-ai-fg-muted">{t('cluster.gpu.detail.healthHint')}</span>
-                  </span>
-                }
-              />
-              <DefinitionRow
-                label={t('cluster.gpu.detail.node')}
-                aiId="gpu-detail:node"
-                value={
-                  <Link
-                    to="/kube-frontend/clusters/$cluster/nodes/$name"
-                    params={{ cluster, name: gpu.node }}
-                    className="text-ai-link hover:underline"
-                    {...actionProps(`gpu-detail:node-link:${gpu.node}`)}
-                  >
-                    {gpu.node || '-'}
-                  </Link>
-                }
-              />
-              <DefinitionRow label={t('cluster.gpu.detail.nodeIP')} value={gpu.nodeIP || '-'} />
-              <DefinitionRow label={t('cluster.gpu.detail.uuid')} value={gpu.uuid || '-'} />
-              <DefinitionRow label={t('cluster.gpu.detail.index')} value={String(gpu.index)} />
-              <DefinitionRow label={t('cluster.gpu.detail.model')} value={gpu.model || '-'} />
-              <DefinitionRow label={t('cluster.gpu.detail.vendor')} value={vendor ? t(GPU_VENDOR_LABEL_KEYS[vendor]) : gpu.vendor || '-'} />
-              <DefinitionRow
-                label={t('cluster.gpu.detail.numa')}
-                value={gpu.numa === undefined ? '-' : String(gpu.numa)}
-              />
-              <DefinitionRow label={t('cluster.gpu.detail.mode')} value={mode ? t(mode.labelKey) : gpu.mode || '-'} />
-            </dl>
-          </section>
-
-          <section className="rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="gpu-detail:usage">
-            <h2 className="mb-3 text-sm font-medium text-ai-fg">{t('cluster.gpu.detail.utilization')}</h2>
-            <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-              <DefinitionRow
-                label={t('cluster.gpu.detail.memory')}
-                aiId="gpu-detail:memory"
-                value={
-                  <span className="tabular-nums">
-                    {gpu.memoryTotalMiB > 0 ? `${formatGpuMemory(gpu.memoryUsedMiB)} / ${formatGpuMemory(gpu.memoryTotalMiB)}` : '-'}
-                  </span>
-                }
-                hint={gpu.memoryTotalMiB > 0 ? `${Math.round((gpu.memoryUsedMiB / gpu.memoryTotalMiB) * 100)}%` : undefined}
-              />
-              <DefinitionRow
-                label={t('cluster.gpu.detail.core')}
-                aiId="gpu-detail:core"
-                value={
-                  <span className="tabular-nums">
-                    {gpu.coreTotal > 0 ? `${gpu.coreUsed} / ${gpu.coreTotal}` : '-'}
-                  </span>
-                }
-                hint={gpu.coreTotal > 0 ? `${Math.round((gpu.coreUsed / gpu.coreTotal) * 100)}%` : undefined}
-              />
-              <DefinitionRow label={t('cluster.gpu.detail.vgpu')} value={gpu.vgpuTotal > 0 ? `${gpu.vgpuUsed} / ${gpu.vgpuTotal}` : '-'} />
-            </dl>
-          </section>
-          </TabsContent>
-          <TabsContent value="pods">{tab === 'pods' ? <GpuPodsPanel cluster={cluster} node={gpu.node} uuid={gpu.uuid} /> : null}</TabsContent>
-          <TabsContent value="monitor">{tab === 'monitor' ? <GpuMonitorPanel cluster={cluster} node={gpu.node} uuid={gpu.uuid} /> : null}</TabsContent>
-          <TabsContent value="events">{tab === 'events' ? <div className="flex flex-col gap-3">
-            <p className="text-xs text-ai-fg-muted">{t('gpu.detail.eventsHint')}</p>
-            <NodeResourcesPanel cluster={cluster} node={gpu.node} kind="events" />
-          </div> : null}</TabsContent>
-        </Tabs>
+        /*
+         * The same two-column shape as the node page: facts on the left, work on the
+         * right. The old console had exactly this split, and it is what makes the two
+         * detail pages read as one product rather than two.
+         *
+         * Tabs follow the old page's order — 运行状态, 监控, 容器组, 事件. The order is
+         * the reader's path: first "what is this card doing", then "what has it been
+         * doing", then "who is using it", then "what went wrong".
+         */
+        <div className="grid min-w-0 gap-5 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)]">
+          <GpuInfoSidebar gpu={gpu} node={nodeQuery.data} cluster={cluster} />
+          <Tabs className="min-w-0" value={tab} onValueChange={setTab} items={[
+            { value: 'status', label: t('node.detail.statusTab'), aiId: 'gpu-detail:tab:status' },
+            { value: 'monitor', label: t('node.detail.monitor'), aiId: 'gpu-detail:tab:monitor' },
+            { value: 'pods', label: t('cluster.workloads.pods.title'), aiId: 'gpu-detail:tab:pods' },
+            { value: 'events', label: t('node.detail.events'), aiId: 'gpu-detail:tab:events' },
+          ]}>
+            <TabsContent value="status">
+              <GpuOverviewPanel cluster={cluster} gpu={gpu} node={nodeQuery.data} />
+            </TabsContent>
+            <TabsContent value="monitor">{tab === 'monitor' ? <GpuMonitorPanel cluster={cluster} node={gpu.node} uuid={gpu.uuid} /> : null}</TabsContent>
+            <TabsContent value="pods">{tab === 'pods' ? <GpuPodsPanel cluster={cluster} node={gpu.node} uuid={gpu.uuid} /> : null}</TabsContent>
+            <TabsContent value="events">{tab === 'events' ? <div className="flex flex-col gap-3">
+              <p className="text-xs text-ai-fg-muted">{t('gpu.detail.eventsHint')}</p>
+              <NodeResourcesPanel cluster={cluster} node={gpu.node} kind="events" />
+            </div> : null}</TabsContent>
+          </Tabs>
+        </div>
       ) : null}
     </AiSurface>
   );

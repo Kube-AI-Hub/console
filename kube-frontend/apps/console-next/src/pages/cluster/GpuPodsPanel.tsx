@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { gpusApi, type WorkloadSummary } from '@kube-ai-hub/api-client';
-import { ResourceList, type ListSchema } from '@kube-ai-hub/ui';
+import { Badge, ResourceList, type ListSchema } from '@kube-ai-hub/ui';
 import { api } from '@/api';
 import { useColumnVisibility } from '@/components/resource/useColumnVisibility';
 import { useT } from '@/i18n';
 import { statusLabel } from '@/lib/status';
+import { formatTimestamp } from '@/lib/time';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
@@ -27,12 +28,57 @@ export function GpuPodsPanel({ cluster, node, uuid }: { cluster: string; node: s
     search: { placeholder: t('cluster.searchPlaceholder'), aiId: 'gpu-detail:pods-search' },
     refresh: { label: t('common.refresh'), aiId: 'gpu-detail:pods-refresh', busy: query.isFetching },
     columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'gpu-pods:columns' },
+    /*
+     * The old card printed more than a name and a phase: readiness, the node it landed
+     * on, its IP and when it was created. A table that dropped them made the reader open
+     * every pod to find the one holding the card. Columns here match the node page's
+     * 容器组 tab, minus CPU/memory — those need a second metrics read this page has no
+     * other use for.
+     */
     columns: [
       { key: 'name', title: t('cluster.column.name'), render: (row) => <a className="text-ai-link hover:underline"
         href={`/kube-frontend/${encodeURIComponent(workspaceOf.get(row.namespace) ?? 'public')}/clusters/${encodeURIComponent(cluster)}/projects/${encodeURIComponent(row.namespace)}/pods/${encodeURIComponent(row.name)}`}>{row.name}</a> },
       { key: 'namespace', hideable: true, title: t('cluster.workloads.column.project') },
-      { key: 'status', hideable: true, title: t('cluster.column.status'), render: (row) => statusLabel(t, row.status) },
+      {
+        key: 'status',
+        hideable: true,
+        title: t('cluster.column.status'),
+        render: (row) => (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <Badge>{statusLabel(t, row.status)}</Badge>
+            {/* The kubectl reason, as the old card printed it under the name: a waiting
+                pod and a waiting-because-the-image-is-wrong pod read the same without it. */}
+            {row.statusReason ? (
+              <span className="text-[11px] text-ai-fg-muted" data-ai-id="gpu-pods:status-reason">{row.statusReason}</span>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        key: 'ready',
+        hideable: true,
+        title: t('gpu.detail.ready'),
+        render: (row) => row.total === undefined || row.total === 0
+          ? <span className="text-ai-fg-muted">-</span>
+          : <span className="tabular-nums text-ai-fg-secondary">{row.ready ?? 0}/{row.total}</span>,
+      },
       { key: 'node', hideable: true, title: t('workloads.field.node') },
+      {
+        key: 'podIP',
+        hideable: true,
+        title: t('workloads.field.podIP'),
+        render: (row) => (
+          <span className="font-mono text-[11px] tabular-nums text-ai-fg-secondary" data-ai-id="gpu-pods:pod-ip">
+            {row.podIP || '-'}
+          </span>
+        ),
+      },
+      {
+        key: 'createdAt',
+        hideable: true,
+        title: t('cluster.column.createdAt'),
+        render: (row) => <span className="whitespace-nowrap text-ai-fg-secondary">{formatTimestamp(row.createdAt)}</span>,
+      },
     ],
     empty: { title: t('common.empty'), description: t('gpu.detail.podsHint') },
     labels: { previous: t('table.previous'), next: t('table.next'), pageSize: t('table.pageSize'),

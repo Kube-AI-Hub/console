@@ -1,0 +1,38 @@
+id: TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-01
+level: 3
+suite: point
+module: cluster-gpu
+submodule: gpu-card
+feature: detail
+title: 显卡详情 · 属性区列出卡自身与节点级字段
+entry_url: "{BASE_URL}/clusters/default/gpus/{uuid}"
+prd: prd/cluster-gpu/gpu-card/detail.md
+design: design/cluster-gpu/gpu-card/detail.md
+
+covers:
+- AC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-01
+- AC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-05
+
+story:
+- US1
+
+product: 详情页左侧列出这张卡的全部属性，其中驱动版本、引擎版本、切分数来自节点而不是卡。
+preconditions:
+- 已登录，且在 default 集群
+- 目标集群至少有一张 GPU 卡；记下其 UUID 与所属节点
+steps:
+- 打开 {BASE_URL}/clusters/default/gpus/{uuid}
+- 读取左侧属性区每一行的标签与值
+- 打开同一节点的节点详情页，读取 nodeInfo 里的驱动版本、引擎版本与切分数
+expected:
+- 属性区依次出现：健康状态、节点、显卡 ID、序号、型号、厂商、NUMA、模式、显存总量、vGPU 模式
+- 节点一行是指向该节点详情页的链接
+- 显存总量等于该卡的 memoryTotalMiB 换算值，不是节点上全部卡的合计
+- 节点上报了驱动版本 / 引擎版本 / 切分数时，这三项各占一行且值一致；未上报时这三行不出现（不是显示「-」）
+- 若 UUID 已不再被节点上报，页面显示「这张显卡不存在」的说明，而不是空白页或错误页；只有请求本身失败时才显示错误与重试
+troubleshoot:
+- 显存总量显示成节点合计时，检查是否误读了 nodeInfo.gpuMemoryTotalMiB 而不是卡的 memoryTotalMiB
+- 驱动版本一行为空时，先确认节点 status.nodeInfo 里是否有 gpuDriverVersion
+- vGPU 模式显示为「-」时，检查是否读了 nodeInfo.virtualCardMode（该字段不存在，应读 node.gpuMode）
+update_automation:
+- 属性项增减时同步 pages/gpu_cards.py 的 SIDEBAR_LABELS 常量

@@ -13,6 +13,19 @@ export function formatGpuMemory(mib: number): string {
   return `${(mib / 1024).toFixed(2)} GiB`;
 }
 
+/**
+ * A `gpu_card_memory_usage` sample, in GiB.
+ *
+ * This metric is reported in **bytes**, not the MiB the card inventory uses: a 24 GiB
+ * card reporting `12152995840` is 11.32 GiB used, which matches the summary tile. The
+ * conversion lives here rather than in each panel so the monitor tab and the status tab
+ * cannot disagree about the unit again — they did, and printed the raw byte count as if
+ * it were already GiB.
+ */
+export function gpuMemorySampleGib(bytes: number): number {
+  return bytes / 1024 ** 3;
+}
+
 /** "used / total (percent)" for one capacity pair. */
 export function formatGpuUsage(used: number, total: number, unit: string): string {
   if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return '-';

@@ -147,6 +147,126 @@ class GpuCardsPage:
         # wait for the attribute panel instead of network idle.
         self.page.wait_for_selector("text=显卡 ID", timeout=30_000)
 
+    # ---- detail page structure ------------------------------------------
+    def card_attributes(self) -> dict[str, str]:
+        """Every label/value pair in the left attribute column, in document order.
+
+        Read from the panel's own handle rather than from a class name: the two detail
+        pages share their styling, so a class selector would also match the node page's
+        column. `dt`/`dd` are the semantic pair the component renders.
+        """
+        return self.page.evaluate(
+            """
+            () => {
+              const panel = document.querySelector('[data-ai-id="gpu-detail:basic"]')
+              if (!panel) return {}
+              const out = {}
+              panel.querySelectorAll('dt').forEach((dt) => {
+                const dd = dt.nextElementSibling
+                out[dt.innerText.trim()] = dd ? dd.innerText.trim() : ''
+              })
+              return out
+            }
+            """
+        )
+
+    def card_tabs(self) -> list[str]:
+        """The tab labels in order, and which one is selected."""
+        return self.page.evaluate(
+            """
+            () => [...document.querySelectorAll('[role="tab"]')].map((tab) => tab.innerText.trim())
+            """
+        )
+
+    def selected_tab(self) -> str:
+        return self.page.evaluate(
+            """
+            () => {
+              const tab = [...document.querySelectorAll('[role="tab"]')]
+                .find((node) => node.getAttribute('aria-selected') === 'true')
+              return tab ? tab.innerText.trim() : ''
+            }
+            """
+        )
+
+    def open_tab(self, label: str) -> None:
+        self.page.get_by_role("tab", name=label, exact=True).click()
+        self.page.wait_for_timeout(1_500)
+
+    def summary_values(self) -> dict[str, str]:
+        """The three summary tiles on 运行状态, keyed by their handle suffix."""
+        return self.page.evaluate(
+            """
+            () => {
+              const out = {}
+              document.querySelectorAll('[data-ai-id^="gpu-detail:summary:"]').forEach((node) => {
+                out[node.getAttribute('data-ai-id').split(':').pop()] = node.innerText.replace(/\\s+/g, ' ').trim()
+              })
+              return out
+            }
+            """
+        )
+
+    def metric_values(self) -> dict[str, str]:
+        """The five switchable metric tiles, keyed by their handle suffix."""
+        return self.page.evaluate(
+            """
+            () => {
+              const out = {}
+              document.querySelectorAll('[data-ai-id^="gpu-detail:usage:"]').forEach((node) => {
+                const id = node.getAttribute('data-ai-id')
+                if (!/^gpu-detail:usage:[a-z]+$/.test(id)) return
+                out[id.split(':').pop()] = node.innerText.replace(/\\s+/g, ' ').trim()
+              })
+              return out
+            }
+            """
+        )
+
+    def selected_metric(self) -> str:
+        return self.page.evaluate(
+            """
+            () => {
+              const node = [...document.querySelectorAll('[data-ai-id^="gpu-detail:usage:"]')]
+                .find((entry) => entry.getAttribute('aria-pressed') === 'true')
+              return node ? node.getAttribute('data-ai-id').split(':').pop() : ''
+            }
+            """
+        )
+
+    def chart_title(self) -> str:
+        return self.page.evaluate(
+            """
+            () => {
+              const panel = document.querySelector('[data-ai-id="gpu-detail:usage-chart"]')
+              const heading = panel ? panel.querySelector('h3') : null
+              return heading ? heading.innerText.trim() : ''
+            }
+            """
+        )
+
+    def highlighted_topology_device(self) -> str:
+        """The device name currently locked in the interconnect matrix.
+
+        `NodeTopology` keeps its selection in React state and marks the lit row/column
+        with colour classes rather than an attribute, so the only stable signal is the
+        row that owns the selected device. The matrix is shared with the node page, which
+        is why the handles say `node-detail` even here.
+        """
+        return self.page.evaluate(
+            """
+            () => {
+              const row = document.querySelector('[data-ai-id="gpu-detail:topology"] tr[data-ai-device]')
+              if (!row) return ''
+              // The selected device is the one whose cell was clicked last; the page keeps
+              // no attribute for it, so read it from the accent-coloured label instead.
+              const lit = [...document.querySelectorAll('[data-ai-id="gpu-detail:topology"] tr[data-ai-device]')]
+                .find((entry) => entry.className.includes('text-ai-accent'))
+              return lit ? lit.getAttribute('data-ai-device') : ''
+            }
+            """
+        )
+
     @property
     def card_status(self) -> str:
         """The value next to the 状态 attribute in the side panel.

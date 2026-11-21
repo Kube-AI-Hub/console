@@ -64,6 +64,15 @@ modules:
         - TC-L3-CLUSTER-GPU-GPU_CARD-LIST-01
         - TC-L3-CLUSTER-GPU-GPU_CARD-LIST-02
         - TC-L3-CLUSTER-GPU-GPU_CARD-LIST-03
+    - id: detail
+      title: 显卡详情
+      prd: prd/cluster-gpu/gpu-card/detail.md
+      design: design/cluster-gpu/gpu-card/detail.md
+      tests:
+        L3:
+        - TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-01
+        - TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-02
+        - TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-03
   - id: vgpu-mode
     title: vGPU 模式
     prd: prd/cluster-gpu/vgpu-mode/_index.md

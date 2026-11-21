@@ -142,8 +142,15 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
           >
             {t('resource.action.editYaml')}
           </Button>
-          <Button variant="ghost" size="sm" disabled={query.isFetching} {...actionProps('node-detail:refresh')}
-            onClick={refreshNode}>{t('common.refresh')}</Button>
+          {/*
+            * No page-level 刷新.
+            *
+            * The monitoring tab owns a toolbar with its own refresh, and the card's
+            * detail page does the same; a header button that re-read the node object
+            * while the plots kept their own window was a second, weaker way to say
+            * "refresh" — and on this page it refreshed neither the charts nor the pod
+            * list, so it looked broken when the numbers did not change.
+            */}
         </div>
       </header>
 
