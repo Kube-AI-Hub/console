@@ -32,7 +32,9 @@ export function NodeAllocationPanel({ node }: { node: NodeDetail }): React.React
   const cardUnit = t('node.list.cards');
   const unitFor = (key: string): { memoryUnit?: string; cardUnit?: string } => {
     const sub = acceleratorForSubResource(kinds, key);
-    if (sub?.role === 'memory') return { memoryUnit: sub.kind.memoryUnit };
+    // `exactOptionalPropertyTypes` rejects writing an explicit `undefined` into an
+    // optional prop, and `memoryUnit` may legitimately be absent on the kind.
+    if (sub?.role === 'memory') return sub.kind.memoryUnit ? { memoryUnit: sub.kind.memoryUnit } : {};
     // The kind's own key (`nvidia.com/gpu`) counts cards; its vcores sub-resource does not.
     if (acceleratorByResource(kinds, key)) return { cardUnit };
     return {};

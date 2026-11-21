@@ -2,12 +2,14 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { nodeInsightsApi, type NodeDetail } from '@kube-ai-hub/api-client';
-import { Badge, Button, Table } from '@kube-ai-hub/ui';
+import { Badge, Table } from '@kube-ai-hub/ui';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { topologyRows } from './nodeDetailModel';
 import { formatGpuMemory } from './gpuFormat';
+import { NodeTopology } from './NodeTopology';
+import { GPU_VENDOR_LABEL_KEYS, vendorKey } from './gpuVendors';
 
 export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: NodeDetail }): React.ReactElement {
   const t = useT();
@@ -17,18 +19,33 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
   const ports = useQuery({ queryKey: ['node-ports', cluster, node.name], retry: false,
     queryFn: ({ signal }) => nodeInsightsApi(api).ports({ cluster, node: node.name, signal }) });
   const topology = topologyRows(node.gpuTopology);
+  /* `nvidia` → 英伟达; an unknown vendor keeps its own spelling rather than a dash. */
+  const vendorName = (vendor: string) => {
+    const key = vendorKey(vendor);
+    return key ? t(GPU_VENDOR_LABEL_KEYS[key]) : vendor;
+  };
   return <div className="flex min-w-0 flex-col gap-4">
     <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:cards">
       <h2 className="mb-3 text-sm font-semibold">{t('node.hardware.cards')} · {cards.data?.length ?? '-'}</h2>
       {cards.isError ? <ResourceErrorPanel error={cards.error} onRetry={() => void cards.refetch()} retryAiId="node-detail:cards-retry" /> :
+        /*
+         * The same ten columns the old console's 显卡列表 has. The first version showed
+         * six and dropped vendor / mode / vGPU / core — the four that say how the card
+         * is *configured*, which is the question a node page answers. The data was
+         * already in `GpuDevice`; only the columns were missing.
+         */
         <Table rows={cards.data ?? []} loading={cards.isPending} rowKey={(row) => row.uuid} empty={t('common.empty')} columns={[
           { key: 'index', title: t('cluster.gpu.column.index'), render: (row) => row.index },
           { key: 'uuid', title: t('cluster.gpu.column.uuid'), render: (row) => <Link to="/kube-frontend/clusters/$cluster/gpus/$name"
-            params={{ cluster, name: row.uuid }} className="block max-w-64 truncate text-ai-link" title={row.uuid}>{row.uuid}</Link> },
+            params={{ cluster, name: row.uuid }} className="block max-w-56 truncate text-ai-link" title={row.uuid}>{row.uuid}</Link> },
           { key: 'health', title: t('cluster.column.status'), className: 'whitespace-nowrap', render: (row) => <Badge tone={row.health ? 'success' : 'warning'}>{t(row.health ? 'cluster.gpu.healthy' : 'cluster.gpu.unhealthy')}</Badge> },
           { key: 'model', title: t('cluster.gpu.column.model'), render: (row) => row.model || '-' },
-          { key: 'memory', title: t('cluster.gpu.column.memory'), className: 'whitespace-nowrap', render: (row) => row.memoryTotalMiB > 0 ? `${formatGpuMemory(row.memoryUsedMiB)} / ${formatGpuMemory(row.memoryTotalMiB)}` : '-' },
           { key: 'numa', title: t('node.hardware.numa'), render: (row) => row.numa ?? '-' },
+          { key: 'vendor', title: t('cluster.gpu.column.vendor'), render: (row) => row.vendor ? vendorName(row.vendor) : '-' },
+          { key: 'mode', title: t('cluster.gpu.column.mode'), render: (row) => row.mode || '-' },
+          { key: 'vgpu', title: t('cluster.gpu.column.vgpu'), className: 'whitespace-nowrap', render: (row) => `${row.vgpuUsed}/${row.vgpuTotal}` },
+          { key: 'core', title: t('cluster.gpu.column.core'), className: 'whitespace-nowrap', render: (row) => `${row.coreUsed}/${row.coreTotal}` },
+          { key: 'memory', title: t('cluster.gpu.column.memory'), className: 'whitespace-nowrap', render: (row) => row.memoryTotalMiB > 0 ? `${formatGpuMemory(row.memoryUsedMiB)} / ${formatGpuMemory(row.memoryTotalMiB)}` : '-' },
         ]} />}
     </section>
     <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:rdma">
@@ -51,16 +68,10 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
           ]} />}
     </section>
     <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:topology">
-      <h2 className="mb-2 text-sm font-semibold">{t('node.hardware.topology')}</h2>
-      <p className="mb-3 text-xs text-ai-fg-muted">{t('node.hardware.topologyHint')}</p>
-      <Table rows={topology.rows} rowKey={(row, index) => `${row.device}:${index}`} empty={t('node.hardware.noTopology')}
-        rowAttributes={(row) => ({ 'data-ai-device': row.device })} columns={[
-          { key: 'device', title: t('node.hardware.device'), render: (row) => <Button size="sm" variant={selected === row.device ? 'primary' : 'ghost'}
-            data-ai-id={`node-detail:topology-select:${row.device}`} onClick={() => setSelected(row.device)}>{row.device}</Button> },
-          ...topology.columns.map((key) => ({ key, title: key, render: (row: typeof topology.rows[number]) => <span
-            data-ai-connection={`${row.device}:${key}`} className={selected === row.device || selected === key ? 'text-ai-accent font-semibold' : 'text-ai-fg-secondary'}>{row.connections[key]}</span> })),
-          ...['CPU Affinity', 'NUMA Affinity', 'GPU NUMA ID'].map((key) => ({ key, title: key, render: (row: typeof topology.rows[number]) => <span className="whitespace-nowrap">{row.affinity[key]}</span> })),
-        ]} />
+      <h2 className="mb-3 text-sm font-semibold">{t('node.hardware.topology')}</h2>
+      {topology.rows.length === 0
+        ? <p className="text-xs text-ai-fg-muted">{t('node.hardware.noTopology')}</p>
+        : <NodeTopology columns={topology.columns} rows={topology.rows} selected={selected} onSelect={setSelected} />}
     </section>
   </div>;
 }
