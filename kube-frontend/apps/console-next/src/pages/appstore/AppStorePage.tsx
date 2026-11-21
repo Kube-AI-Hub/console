@@ -116,6 +116,9 @@ export function AppStorePage(): React.ReactElement {
                 value={keyword}
                 placeholder={t('store.searchPlaceholder')}
                 data-ai-id="app-store:search"
+                clearLabel={t('common.clearSearch')}
+                clearAiId="app-store:search:clear"
+                onClear={() => { setKeyword(''); setLimit(PAGE_SIZE); }}
                 onSearch={(value) => {
                   setKeyword(value);
                   setLimit(PAGE_SIZE);

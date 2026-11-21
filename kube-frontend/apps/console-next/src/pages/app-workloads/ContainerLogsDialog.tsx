@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { logSearchApi, openPodLogStream, type PodLogTarget } from '@kube-ai-hub/api-client';
-import { Button, Input, Modal, Switch } from '@kube-ai-hub/ui';
+import { Button, InputSearch, Modal, Switch } from '@kube-ai-hub/ui';
 import type { TerminalHandle } from '@kube-ai-hub/ui/terminal';
 import { api } from '@/api';
 import { useT } from '@/i18n';
@@ -78,11 +78,13 @@ export function ContainerLogsDialog({ target, onClose }: { target: PodLogTarget;
           <Switch checked={live} aria-label={t('container.logs.follow')} onCheckedChange={setLive} />
         </span>
         <span className="text-xs text-ai-fg-muted">{t('container.logs.follow')}</span>
-        {!live ? <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); setSearch(keyword); }}>
-          <Input value={keyword} placeholder={t('search.field.keyword')} {...actionProps('container-detail:log-keyword')}
-            onChange={(event) => setKeyword(event.target.value)} />
-          <Button type="submit" size="sm" variant="secondary">{t('common.search')}</Button>
-        </form> : null}
+        {!live ? <InputSearch className="w-56"
+          value={keyword} placeholder={t('search.field.keyword')}
+          clearLabel={t('common.clearSearch')} clearAiId="container-detail:log-keyword:clear"
+          onClear={() => { setKeyword(''); setSearch(''); }}
+          {...actionProps('container-detail:log-keyword')}
+          onChange={(value) => setKeyword(value)}
+          onSearch={(value) => setSearch(value)} /> : null}
         <Button size="sm" variant="secondary" {...actionProps('container-detail:log-stream-retry')}
           onClick={() => { if (live) setAttempt((value) => value + 1); else void logs.refetch(); }}>{t('common.refresh')}</Button>
       </div>

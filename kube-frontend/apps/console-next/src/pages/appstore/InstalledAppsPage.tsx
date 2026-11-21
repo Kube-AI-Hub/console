@@ -349,6 +349,9 @@ export function InstalledAppsPage({ workspace, project, cluster = 'host' }: Inst
             value={pickKeyword}
             placeholder={t('installedApps.pickSearch')}
             data-ai-id="installed-apps:pick-search"
+            clearLabel={t('common.clearSearch')}
+            clearAiId="installed-apps:pick-search:clear"
+            onClear={() => setPickKeyword('')}
             onSearch={setPickKeyword}
             onChange={setPickKeyword}
           />

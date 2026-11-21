@@ -16,20 +16,7 @@ import {
   type PipelineRow,
   type RoleRow,
 } from '@kube-ai-hub/api-client';
-import {
-  AiButton,
-  AiSurface,
-  Badge,
-  Button,
-  Input,
-  Select,
-  Skeleton,
-  Tabs,
-  TabsContent,
-  cn,
-  type SelectOption,
-  type TabItem,
-} from '@kube-ai-hub/ui';
+import { AiButton, AiSurface, Badge, Button, cn, InputSearch, Select, Skeleton, Tabs, TabsContent, type SelectOption, type TabItem } from '@kube-ai-hub/ui';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { useT } from '@/i18n';
 import { useAuth } from '@/shell/AuthProvider';
@@ -430,16 +417,23 @@ export function DevopsProjectDetailPage({ cluster, name }: DevopsProjectDetailPa
             <section className="flex flex-col gap-3 rounded-lg border border-ai-border bg-ai-surface p-4" data-ai-id="devops-detail:pipelines">
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div className="flex flex-wrap items-end gap-2">
-                  <Input
+                  <InputSearch
                     value={keyword}
                     placeholder={t('devops.pipeline.searchPlaceholder')}
                     aria-label={t('devops.pipeline.searchPlaceholder')}
                     className="w-56"
-                    {...actionProps('devops-detail:pipelines-search')}
-                    onChange={(event) => {
-                      setKeyword(event.target.value);
+                    clearLabel={t('common.clearSearch')}
+                    clearAiId="devops-detail:pipelines-search:clear"
+                    onClear={() => {
+                      setKeyword('');
+                      setSearch('');
                       setPage(1);
-                      setSearch(event.target.value.trim());
+                    }}
+                    {...actionProps('devops-detail:pipelines-search')}
+                    onChange={(value) => {
+                      setKeyword(value);
+                      setPage(1);
+                      setSearch(value.trim());
                     }}
                   />
                   <Select
