@@ -24,6 +24,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-19
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20
 
 ## 概述
 
@@ -1259,3 +1260,19 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若注解里出现需要语法高亮的结构化格式（YAML、嵌套多层的 JSON），或需要复制单个值时，给展开区加复制按钮与高亮。
 
 **验证**：`node-metadata-values.test.ts` 覆盖四种形态的判定（含「引号包裹的标量不算 JSON」「带空格的逗号串是散文」）、`prettyJson` 的缩进与失败回退、摘要计数；`node-metadata-panel.test.tsx` 覆盖两列结构与只读注解。mlu370 实测：`hami.io/node-gpu-info` 折叠为「12 个字段」，展开后 4375 字符多行；`hami.io/node-mlu-register` 折叠为「8 项」，展开 1834 字符。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-45 — 列表搜索框的清除按钮由一个共享标签驱动（2026-11-22）
+
+**为什么**：`InputSearch` 只在拿到 `clearLabel` 时才渲染清除按钮，而 45 个用 `schema.search` 的列表宿主里有 38 个没传。缺了它，搜索框看起来是完整的，但输入后只能逐字退格——而同一个页面里的搜索框（节点列表）却有按钮。节点详情的「容器组」「事件」两个页签正是这种情况，且因为它在页签里，很容易被当成「页签自带的另一种样式」。
+
+**做法**：
+
+1. **共享标签放在 `useListRefresh` 的 `filterLabels` 里**，与 `clearFilters` 并列。47 个列表宿主已经在 `...listRefresh.filterLabels` 展开它，加一个字段就全部覆盖，不必逐页补 38 行。
+2. **`ResourceList` 给一个兜底默认值**（`schema.labels?.clearSearch ?? '清除搜索'`）。ai-kit 不依赖 i18n，它所有内置文案都是中文字面量（`'搜索'`、`'清除'`），所以兜底与相邻代码同构；宿主传了 i18n 文案就优先用宿主的。
+3. **按搜索目标命名**，不写泛化的「清除搜索」：节点列表是「清除按名称或 IP 搜索」，节点详情两个页签是「清除按名称搜索」。用的是既有的 `node.filter.clear` 模板（`清除{title}`），与列表页同一套句式。
+
+**被否方案**：
+- 逐页补 38 个 `clearSearch`。漏一个就是又一次「看起来完整但用不了」，而且新页面还会继续漏；`clearFilters` 当初也是因为只有三个页面接了才被提到共享对象里。
+- 在 `InputSearch` 里给 `clearLabel` 一个默认值。那样每个调用点都「有」清除按钮，但可访问名全是同一个泛化句子，读者听不到「清除什么」；而且会把「宿主必须提供翻译」这件事藏起来。
+
+**验证**：`search-box-contract.test.ts` 三条断言——`ResourceList` 有兜底默认值、`filterLabels` 提供翻译、扫描全仓不留没有清除标签的列表宿主；`node-pods-tab.test.tsx` 在渲染层断言输入后出现 `node-pods:search:clear`、可访问名为「清除按名称搜索」、点击后值清空且按钮消失。

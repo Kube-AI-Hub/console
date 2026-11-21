@@ -54,6 +54,7 @@ export function EdgeNodesPage({ cluster }: EdgeNodesPageProps): React.ReactEleme
     rowKey: 'name',
     rowAttributes: (row) => ({ 'data-ai-row': row.name }),
     search: { placeholder: t('cluster.searchPlaceholder'), aiId: 'edgenodes:search' },
+    labels: { clearSearch: t('common.clearSearch') },
     refresh: { label: t('common.refresh'), aiId: 'edgenodes:refresh', busy: query.isFetching },
     sortableKeys: ['name', 'createTime'],
     // Third click of the header cycle returns to the page's default order;

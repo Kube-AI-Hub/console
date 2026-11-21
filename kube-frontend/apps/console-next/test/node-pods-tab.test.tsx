@@ -155,4 +155,32 @@ describe('node detail 容器组 tab', () => {
     expect(rows).toEqual(['init-db', 'api', 'sidecar']);
     expect(within(dialog).getByText('registry/api:1.4')).toBeTruthy();
   });
+
+  /*
+   * Both tabs get their search from `ResourceList`, and `InputSearch` only draws a clear
+   * button when it is given a label. Neither tab passed one, so the box looked complete
+   * but a typed query could only be removed by backspacing — while the page-level search
+   * boxes elsewhere had the button. The label now comes from the shared `filterLabels`,
+   * so the assertion is about the rendered control, not about a prop.
+   */
+  it('offers a labelled clear button in the search box', async () => {
+    stub();
+    renderPanel();
+    const search = await waitFor(() => {
+      const node = document.querySelector('[data-ai-id="node-pods:search"]');
+      expect(node).toBeTruthy();
+      return node as HTMLInputElement;
+    });
+    fireEvent.change(search, { target: { value: 'api' } });
+    const clear = await waitFor(() => {
+      const node = document.querySelector('[data-ai-id="node-pods:search:clear"]');
+      expect(node).toBeTruthy();
+      return node as HTMLElement;
+    });
+    // The accessible name is the translated sentence, not ai-kit's built-in wording.
+    expect(clear.getAttribute('aria-label')).toBe('清除按名称搜索');
+    fireEvent.click(clear);
+    expect((document.querySelector('[data-ai-id="node-pods:search"]') as HTMLInputElement).value).toBe('');
+    expect(document.querySelector('[data-ai-id="node-pods:search:clear"]')).toBeNull();
+  });
 });

@@ -935,7 +935,15 @@ export function ResourceList<TRow>({
               aria-label={schema.search.placeholder ?? '搜索'}
               {...(schema.search.aiId ? { 'data-ai-id': schema.search.aiId } : {})}
               onChange={(value) => onSearchChange?.(value)}
-              clearLabel={schema.labels?.clearSearch}
+              /*
+               * Defaulted rather than required. `InputSearch` only draws its clear
+               * button when it has a label, and 38 of the 45 hosts never passed one —
+               * so their search boxes had no way to clear a query. A per-host string
+               * is the wrong fix for that: it makes every new list remember a prop
+               * whose absence is invisible in a screenshot. A host that wants a more
+               * specific wording (「清除按名称或 IP 搜索」) still overrides it.
+               */
+              clearLabel={schema.labels?.clearSearch ?? '清除搜索'}
               clearAiId={schema.search.aiId ? `${schema.search.aiId}:clear` : undefined}
             />
           ) : null}

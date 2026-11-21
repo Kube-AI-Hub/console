@@ -39,8 +39,15 @@ export interface ListRefresh {
    *
    * `clearFilter` is the per-column version, used as the accessible name of a column
    * filter's reset control and of its search box's clear button.
+   *
+   * `clearSearch` is here for the same reason `clearFilters` is: `ResourceList` only
+   * draws the search box's clear button when it has a label, and hosts that did not
+   * pass one (the node detail's pod and event tabs among them) had no way to clear a
+   * query. Putting the label in the shared object means a new list gets it by
+   * spreading `filterLabels`, instead of every host remembering one more prop whose
+   * absence is invisible in a screenshot.
    */
-  filterLabels: { clearFilters: string; clearFilter: (title: string) => string };
+  filterLabels: { clearFilters: string; clearFilter: (title: string) => string; clearSearch: string };
 }
 
 /**
@@ -68,6 +75,7 @@ export function useListRefresh(aiPrefix: string, query: ListRefreshSource): List
     // on top of rows that exist would be.
     refreshing: Boolean(query.isFetching) && query.isPending !== true,
     emptyLabels: { emptyClear: t('table.clearSearchAndFilters'), emptyRefresh: t('common.refresh') },
-    filterLabels: { clearFilters: t('node.filter.clearAll'), clearFilter: (title) => t('node.filter.clear', { title }) },
+    filterLabels: { clearFilters: t('node.filter.clearAll'), clearFilter: (title) => t('node.filter.clear', { title }),
+      clearSearch: t('common.clearSearch') },
   };
 }

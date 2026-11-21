@@ -126,6 +126,7 @@ export function ClusterGatewaysPage({ cluster, component = 'cluster' }: {
     rowKey: (row) => row.namespace + '/' + row.name,
     rowAttributes: (row) => ({ 'data-ai-row': row.namespace + '/' + row.name }),
     search: { placeholder: t('cluster.searchPlaceholder'), aiId: 'cluster-gateways:search' },
+    labels: { clearSearch: t('common.clearSearch') },
     refresh: { label: t('cluster.list.refresh'), aiId: 'cluster-gateways:refresh', busy: query.isFetching },
     // Each tab keeps its own column choice: the two tables show different columns.
     columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'cluster-gateways:cluster:columns' },
@@ -174,6 +175,7 @@ export function ClusterGatewaysPage({ cluster, component = 'cluster' }: {
     rowKey: (row) => row.namespace + '/' + row.name,
     rowAttributes: (row) => ({ 'data-ai-row': row.namespace + '/' + row.name }),
     search: { placeholder: t('cluster.searchPlaceholder'), aiId: 'cluster-gateways:search' },
+    labels: { clearSearch: t('common.clearSearch') },
     refresh: { label: t('cluster.list.refresh'), aiId: 'cluster-gateways:refresh', busy: query.isFetching },
     columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: 'cluster-gateways:project:columns' },
     columns: [

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -72,7 +72,7 @@ describe('search boxes', () => {
     const offenders: string[] = [];
     for (const file of sources()) {
       for (const element of searchElements(file.text)) {
-        if (!element.includes('clearLabel')) offenders.push(`${file.path}: ${element.split('\n')[0].trim()}`);
+        if (!element.includes('clearLabel')) offenders.push(`${file.path}: ${element.split('\n')[0]?.trim() ?? ''}`);
       }
     }
     expect(offenders).toEqual([]);
@@ -84,7 +84,7 @@ describe('search boxes', () => {
     const offenders: string[] = [];
     for (const file of sources()) {
       for (const element of searchElements(file.text)) {
-        if (!element.includes('clearAiId')) offenders.push(`${file.path}: ${element.split('\n')[0].trim()}`);
+        if (!element.includes('clearAiId')) offenders.push(`${file.path}: ${element.split('\n')[0]?.trim() ?? ''}`);
       }
     }
     expect(offenders).toEqual([]);
@@ -94,5 +94,72 @@ describe('search boxes', () => {
     // Guards the guard: a scanner that matches nothing always passes.
     const total = sources().reduce((sum, file) => sum + searchElements(file.text).length, 0);
     expect(total).toBeGreaterThanOrEqual(5);
+  });
+
+  it('gives a ResourceList search a clear button even when the host passes no label', () => {
+    /*
+     * The list hosts declare `schema.search` and `ResourceList` renders the
+     * `InputSearch` — so the per-call-site scan above cannot see them. 38 of 45 hosts
+     * passed no `clearSearch`, which is why the node detail's pod and event tabs had no
+     * clear button while the page-level search boxes did.
+     *
+     * The fix is a default inside `ResourceList`, not 38 strings: the prop's absence is
+     * invisible in a screenshot, so a host will keep forgetting it.
+     */
+    const list = readFileSync(
+      join(__dirname, '..', '..', '..', '..', 'packages', 'ai-kit', 'src', 'schema', 'ResourceList.tsx'),
+      'utf8',
+    );
+    /*
+     * Asserted on the file, not on one element: the file holds two `InputSearch`
+     * renders (the filter popover's and the list's own) and picking the right one by
+     * shape is brittle. The default is a single occurrence in the source, so its
+     * presence is the fact that matters.
+     */
+    expect(list).toContain("schema.labels?.clearSearch ?? '清除搜索'");
+    // And it must be on the search render that also derives the clear handle.
+    const search = list.slice(list.indexOf("schema.labels?.clearSearch ?? '清除搜索'"));
+    expect(search.slice(0, 600)).toContain('clearAiId');
+  });
+
+  it('puts the translated clear label where every list host picks it up', () => {
+    /*
+     * The `ResourceList` default above is the last resort, not the translation: ai-kit
+     * has no i18n, so its wording does not follow the language switcher. The hosts that
+     * spread `filterLabels` get the translated string, and they are the majority — so
+     * the shared object is where the label has to live. Same reasoning as `clearFilters`
+     * right next to it, which was hoisted here after only three pages wired it.
+     */
+    const refresh = readFileSync(
+      join(__dirname, '..', 'src', 'components', 'resource', 'useListRefresh.ts'),
+      'utf8',
+    );
+    expect(refresh).toContain('clearSearch: string');
+    expect(refresh).toContain("clearSearch: t('common.clearSearch')");
+  });
+
+  it('leaves no list host without a clear label', () => {
+    /*
+     * The sweep that found the node detail's tabs found 37 more hosts in the same
+     * state. Two shared sources now cover them (`filterLabels` and the `ResourceList`
+     * default); this assertion is what stops a new page from quietly landing outside
+     * both. Router `search:` objects are not list schemas and are excluded by shape.
+     */
+    const offenders: string[] = [];
+    const root = join(__dirname, '..', 'src');
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) { walk(path); continue; }
+        if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+        const text = readFileSync(path, 'utf8');
+        if (!text.includes('search: {')) continue;
+        if (text.includes('search: { redirect') || text.includes('search: { tab')) continue;
+        if (text.includes('clearSearch') || text.includes('filterLabels')) continue;
+        offenders.push(path.slice(root.length + 1));
+      }
+    };
+    walk(root);
+    expect(offenders).toEqual([]);
   });
 });

@@ -208,7 +208,11 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     empty: { title: t('common.empty'), description: t('node.resources.empty') },
     labels: { selectAll: t('table.selectAll'), selectRow: (index) => t('table.selectRow', { index }),
       moreActions: t('table.moreActions'), previous: t('table.previous'), next: t('table.next'),
-      selected: (count) => t('table.selectedCount', { count }), pageSize: t('table.pageSize'), pageSizeSuffix: t('table.pageSizeSuffix') },
+      selected: (count) => t('table.selectedCount', { count }), pageSize: t('table.pageSize'), pageSizeSuffix: t('table.pageSizeSuffix'),
+      // Without this the search box falls back to ai-kit's built-in wording, which
+      // does not follow the language switcher. Named after the search target, like the
+      // node list's "清除按名称或 IP 搜索", so the two read as one family.
+      clearSearch: t('node.filter.clear', { title: t('cluster.searchPlaceholder') }) },
     pagination: { page: list.page, pageSize: list.pageSize, total: filtered.length, pageSizeOptions: [20, 50, 100] },
   };
 

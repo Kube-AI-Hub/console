@@ -222,7 +222,8 @@ export function NodeRankingPanel({ cluster, preview = false, initialMetric = 'no
       pageSizeOptions: [10, 20, 50, 100] },
     empty: { title: t('cluster.nodeUsage.emptyTitle') },
     labels: { selectAll: t('table.selectAll'), selectRow: (index) => t('table.selectRow', { index }),
-      moreActions: t('table.moreActions'), previous: t('table.previous'), next: t('table.next'), selected: (count) => t('table.selectedCount', { count }) },
+      moreActions: t('table.moreActions'), previous: t('table.previous'), next: t('table.next'), selected: (count) => t('table.selectedCount', { count }),
+      clearSearch: t('common.clearSearch') },
   };
 
   const columnKeys = React.useMemo(() => schema.columns.map((column) => column.key), [schema]);

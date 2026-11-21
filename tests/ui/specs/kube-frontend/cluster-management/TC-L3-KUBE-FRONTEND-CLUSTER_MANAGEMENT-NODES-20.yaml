@@ -1,0 +1,30 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 容器组与事件页签的搜索框可一键清空
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20
+story:
+- US5
+product: 在页签里按名称筛容器组或事件后，不必逐字退格就能回到完整列表。
+preconditions:
+- 当前账号可读节点、容器组与事件，节点上至少有一个容器组
+steps:
+- 打开一个节点的详情，切到「容器组」页签
+- 在搜索框输入该节点某个容器组名称的一部分
+- 读取清除按钮的可访问名，点击它
+- 切到「事件」页签，重复输入与清除
+- 打开节点列表页，对页面级搜索框做同样的输入与清除
+- finally 不做写入，用例只读
+expected:
+- 输入后搜索框右侧出现清除按钮，未输入时不出现
+- 两个页签的清除按钮可访问名都是「清除按名称搜索」，随语言切换器变为 "Clear search by name"
+- 点击后输入框为空、清除按钮消失、列表恢复未过滤状态
+- 两个页签与节点列表页的搜索框为同一组件，外观与清除行为一致，不存在只能退格清空的搜索框
+

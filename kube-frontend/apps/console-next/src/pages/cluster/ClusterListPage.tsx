@@ -329,6 +329,7 @@ function NamespaceListPage({ kind, cluster }: ClusterListPageProps): React.React
         selected: (count) => t('table.selectedCount', { count }),
         pageSize: t('table.pageSize'),
         pageSizeSuffix: t('table.pageSizeSuffix'),
+        clearSearch: t('common.clearSearch'),
       },
       refresh: { aiId: `${kind}:refresh`, label: t('common.refresh'), busy: query.isFetching },
       pagination: { page: list.page, pageSize: list.pageSize, total, pageSizeOptions: [10, 20, 50, 100] },

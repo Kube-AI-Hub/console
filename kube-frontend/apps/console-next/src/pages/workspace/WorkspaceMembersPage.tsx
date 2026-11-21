@@ -169,6 +169,7 @@ export function WorkspaceMembersPage({ workspace }: WorkspaceMembersPageProps): 
         previous: t('table.previous'),
         next: t('table.next'),
         selected: (count) => t('table.selectedCount', { count }),
+        clearSearch: t('common.clearSearch'),
       },
     }),
     [t, query.isFetching, isSelf, workspace],

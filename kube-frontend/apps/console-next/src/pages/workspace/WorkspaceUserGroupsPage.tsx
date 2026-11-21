@@ -58,6 +58,7 @@ function listLabels(t: ReturnType<typeof useT>) {
     previous: t('table.previous'),
     next: t('table.next'),
     selected: (count: number) => t('table.selectedCount', { count }),
+    clearSearch: t('common.clearSearch'),
   };
 }
 
