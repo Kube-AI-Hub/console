@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { nodeInsightsApi, type NodeDetail } from '@kube-ai-hub/api-client';
-import { Icon, MetricCard, type IconName, type MetricState } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, MetricRing, type IconName, type MetricState } from '@kube-ai-hub/ui';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { formatBytes } from '@/lib/quantity';
@@ -97,7 +97,7 @@ export function NodeResourceOverview({ node, cluster }: { node: NodeDetail; clus
      * same rule the trend panel uses.
      */
     const state: MetricState = query.data === undefined ? 'loading' : query.isError ? 'error' : known ? 'ready' : 'unknown';
-    return { resource, known, measured, allocated, percent, state };
+    return { resource, known, measured, allocated, percent, state, ratio: resource.ratio };
   });
   return <div className="flex flex-col gap-4">
     {/*
@@ -119,10 +119,25 @@ export function NodeResourceOverview({ node, cluster }: { node: NodeDetail; clus
       </div>
       <div className="grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-3" data-ai-id="node-detail:usage"
         aria-busy={query.isFetching}>
-        {cards.map(({ resource, known, measured, allocated, percent, state }) => <MetricCard
+        {cards.map(({ resource, known, measured, allocated, percent, state, ratio }) => <MetricCard
           key={resource.key}
           variant="figure"
-          icon={<Icon name={resource.icon} size={36} />}
+          /*
+           * A ring, not a bare glyph, in the leading slot.
+           *
+           * The card's subject is a percentage, and a ring is the one mark that shows
+           * *and* quantifies it: the arc length is the same number the text prints, so
+           * two cards can be compared without reading either. It is also what the
+           * cluster overview's resource cards use — the two pages show the same six
+           * facts, and they should not draw them two different ways.
+           *
+           * The glyph moves inside the ring: at `size-14` the ring leaves a 40px hole,
+           * which is exactly the space the icon already occupied.
+           */
+          figure={<MetricRing value={ratio === undefined ? undefined : ratio * 100} aria-label={resource.label}
+            tone={known && ratio! >= .9 ? 'warning' : 'auto'} className="size-14">
+            <Icon name={resource.icon} size={20} />
+          </MetricRing>}
           label={resource.label}
           value={percent}
           /*

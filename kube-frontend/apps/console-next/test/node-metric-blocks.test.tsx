@@ -82,14 +82,26 @@ describe('node metric blocks', () => {
     expect(order.indexOf('cpu')).toBeGreaterThan(order.indexOf('gpuMemory'));
   });
 
-  it('gives every tile a glyph', async () => {
+  it('gives every tile a ring and a glyph inside it', async () => {
+    /*
+     * The card's subject is a percentage, and a ring is the one mark that shows *and*
+     * quantifies it — the arc length is the number the text prints, so two cards
+     * compare without reading either. The glyph moves inside the ring rather than
+     * being replaced by it: the mark still says *what* the number is about.
+     */
     stub();
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
     const tiles = [...usage.querySelectorAll('.ai-spotlight')];
     expect(tiles.length).toBeGreaterThan(0);
-    for (const tile of tiles) expect(tile.querySelector('svg')).not.toBeNull();
+    for (const tile of tiles) {
+      const ring = tile.querySelector('.ai-metric-ring');
+      expect(ring).not.toBeNull();
+      // The glyph lives inside the ring's centre hole.
+      expect(ring!.querySelector('svg')).not.toBeNull();
+      expect(tile.querySelector('svg')).not.toBeNull();
+    }
   });
 
   it('explains each tile on hover, with the denominator', async () => {
