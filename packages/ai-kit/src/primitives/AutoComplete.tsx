@@ -27,9 +27,19 @@ export interface AutoCompleteProps {
   disabled?: boolean;
   id?: string;
   className?: string;
+  /**
+   * Extra classes for the suggestion popup.
+   *
+   * The popup defaults to the input's width. Options whose label carries two lines
+   * (a readable name above the raw value) need more room than a narrow field, and
+   * `Select` already exposes the same escape hatch for its list.
+   */
+  contentClassName?: string;
   emptyText?: string;
   'aria-label'?: string;
   'aria-invalid'?: boolean;
+  /** Stable automation handle, rendered on the input that acts as the combobox. */
+  'data-ai-id'?: string;
 }
 
 export function AutoComplete({
@@ -42,6 +52,7 @@ export function AutoComplete({
   disabled,
   id,
   className,
+  contentClassName,
   emptyText = '无匹配项',
   ...aria
 }: AutoCompleteProps): React.ReactElement {
@@ -50,6 +61,16 @@ export function AutoComplete({
   const [internalValue, setInternalValue] = React.useState('');
   const value = controlledValue ?? internalValue;
   const [open, setOpen] = React.useState(false);
+  /**
+   * The text typed since the list was opened, which is what filters it.
+   *
+   * Deliberately not the field's value: a field that already holds
+   * `node.kubernetes.io/not-ready` would otherwise open a list filtered to that one
+   * entry, so changing the key meant clearing it first — and a suggestion list that
+   * hides every alternative is worse than no list. Reopening the field starts from
+   * the full list; only what the reader types narrows it.
+   */
+  const [query, setQuery] = React.useState('');
   const [activeIndex, setActiveIndex] = React.useState(-1);
   const listId = React.useId();
   /**
@@ -80,6 +101,7 @@ export function AutoComplete({
     blurTimer.current = setTimeout(() => {
       blurTimer.current = null;
       setOpen(false);
+      setQuery('');
     }, 120);
   };
 
@@ -106,6 +128,7 @@ export function AutoComplete({
       // treated as "outside".
       if (target instanceof Element && target.closest('[data-ai-autocomplete-list]')) return;
       setOpen(false);
+      setQuery('');
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
@@ -117,11 +140,11 @@ export function AutoComplete({
   };
 
   const visible = React.useMemo(() => {
-    const query = value.trim().toLowerCase();
-    if (!query) return options;
-    const match = filter ?? ((option: { value: string }) => option.value.toLowerCase().includes(query));
-    return options.filter((option) => match(option, query));
-  }, [options, value, filter]);
+    const needle = query.trim().toLowerCase();
+    if (!needle) return options;
+    const match = filter ?? ((option: { value: string }) => option.value.toLowerCase().includes(needle));
+    return options.filter((option) => match(option, needle));
+  }, [options, query, filter]);
 
   // A shrinking list can leave the highlight past the end; clamp instead of
   // rendering no active row.
@@ -135,6 +158,7 @@ export function AutoComplete({
     onSelect?.(option.value);
     cancelClose();
     setOpen(false);
+    setQuery('');
     setActiveIndex(-1);
   };
 
@@ -159,6 +183,7 @@ export function AutoComplete({
     if (event.key === 'Escape' && open) {
       event.preventDefault();
       setOpen(false);
+      setQuery('');
     }
   };
 
@@ -192,12 +217,14 @@ export function AutoComplete({
           aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
           aria-label={aria['aria-label']}
           aria-invalid={aria['aria-invalid']}
+          {...(aria['data-ai-id'] ? { 'data-ai-id': aria['data-ai-id'] } : {})}
           disabled={disabled}
           value={value}
           placeholder={placeholder}
           className={cn(inputClassName, className)}
           onChange={(event) => {
             setValue(event.target.value);
+            setQuery(event.target.value);
             openList();
             setActiveIndex(-1);
           }}
@@ -228,7 +255,10 @@ export function AutoComplete({
           // Match the input width explicitly: `--radix-popper-anchor-width` is
           // only published when Radix owns the anchor element, and here the
           // anchor is the input itself.
-          className="z-50 max-h-60 min-w-[var(--radix-popper-anchor-width,16rem)] w-[var(--radix-popper-anchor-width,16rem)] overflow-y-auto rounded-ai-md border border-ai-line bg-ai-bg-overlay p-1 shadow-ai-pop animate-ai-scale-in"
+          className={cn(
+            'z-50 max-h-60 min-w-[var(--radix-popper-anchor-width,16rem)] w-[var(--radix-popper-anchor-width,16rem)] overflow-y-auto rounded-ai-md border border-ai-line bg-ai-bg-overlay p-1 shadow-ai-pop animate-ai-scale-in',
+            contentClassName,
+          )}
         >
           <ul id={listId} role="listbox" aria-label={aria['aria-label']} data-ai-autocomplete-list>
             {visible.length ? (

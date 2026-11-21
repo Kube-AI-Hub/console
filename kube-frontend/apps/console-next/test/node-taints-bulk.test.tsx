@@ -73,7 +73,7 @@ describe('bulk taint editing', () => {
     // The shared block already lists `shared`; the new row is the last one.
     const rows = common.querySelectorAll('[data-ai-id^="node-taints:common:row:"]');
     const added = rows[rows.length - 1] as HTMLElement;
-    await userEvent.type(within(added).getByRole('textbox', { name: '键' }), 'dedicated');
+    await userEvent.type(within(added).getByRole('combobox', { name: '键' }), 'dedicated');
     await userEvent.type(within(added).getByRole('textbox', { name: '值' }), 'gpu');
     await userEvent.click(screen.getByRole('button', { name: '确认' }));
 

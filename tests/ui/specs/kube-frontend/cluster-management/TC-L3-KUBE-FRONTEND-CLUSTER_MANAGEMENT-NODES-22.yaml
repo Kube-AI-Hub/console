@@ -1,0 +1,33 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点事件 · 状态与时间列
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
+story:
+- US5
+product: 一眼看出事件是刚发生的还是反复了很久，不必在两列之间换算。
+preconditions:
+- 当前账号可读节点与事件；节点上至少有一条事件
+steps:
+- 打开该节点的详情，切到「事件」页签
+- 读取「状态」列任一单元格的文本
+- 读取「已发生时间」列同一行的文本，以及该单元格的 title
+- 找到一条重复发生的事件，读它的「已发生时间」
+- 确认列表里没有独立的「次数」列
+- 切换语言到英文，再读「状态」与「已发生时间」
+- finally 不做写入，用例只读
+expected:
+- 状态列显示读者语言（正常 / 一般告警），不是 Normal / Warning 原始枚举
+- Warning 用警示色、Normal 用常规色
+- 只发生一次的事件显示相对时间（如「3 分钟前」）
+- 重复发生的事件在同一格内追加「（近 N 天发生 M 次）」，M 与事件的 count 一致
+- 单元格的 title 是绝对时间，格式为 YYYY-MM-DD HH:mm:ss
+- 表头没有「次数」列
+- 切到英文后状态与时间文案都变化，原始数据不变

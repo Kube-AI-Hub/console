@@ -25,6 +25,9 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-19
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
 
 ## 概述
 
@@ -1236,6 +1239,49 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **验证**：`node-controls.test.tsx` 断言详情页与列表页打开的是同一个对话框（`node-taints-bulk:surface`）、Effect 三种中文与说明存在、下拉在 176px 下不折行（computed `white-space: nowrap`）。
 
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-47 — 事件原因：中文说明在上，原始 token 留在下面（2026-11-22）
+
+**为什么**：`BackOff`、`FailedScheduling` 这些原因对熟悉 Kubernetes 的人也是缩写，对不熟悉的人等于没写。但只换成中文同样不行：原始原因是读者要粘进 `kubectl describe`、要在搜索框里敲的字符串，把它藏进 tooltip 会打断他正要做的对照。
+
+**做法**：
+
+1. **两行同格**：第一行中文说明（`text-ai-fg`），第二行原始原因（`font-ai-mono text-[11px] text-ai-fg-muted`）。与标签、污点行的「可读名 + 原键」同一形态，读者不需要为同一件事学第二种排版。
+2. **目录覆盖集群实际会发出的原因**：以 `kube-server` 的 pod 状态模型为下限，加上节点相关原因（`NodeNotReady`、`NodeNotSchedulable` 等）。实测集群 104 条事件里 17 个不同原因，目录按「见过的 + 文档列出的」取并集，不做无限枚举。
+3. **未知原因只显示原 token**。与 `statusLabel` 同一规则：Kubernetes 还在新增原因，臆造一句说明比显示生 token 更糟。
+4. **大小写敏感**。原因是 CamelCase 标识符，`backoff` 不是 API 会发的值；折叠大小写会把 fixture 里的拼写错误藏起来。
+5. **目录与查找表用契约测试钉住双向一致**：`event-reason-contract.test.ts` 检查「有映射必有文案」「有文案必有映射」。漏一侧在运行时都不报错——要么标签永远不出现，要么单元格回退成 key 本身——所以只能静态检查。
+
+**被否方案**：
+- 只显示中文。原始原因消失后，读者没法把界面上的词和 `kubectl` 输出对上。
+- 只显示原始原因 + tooltip 中文。tooltip 要悬停才出现，扫读一列事件时等于没有说明；而且这一列的信息密度本来就低，多一行不占额外宽度。
+- 在列头放一个「原因说明」链接指向文档。把一次扫读拆成一次跳转。
+
+**验证**：`status-labels.test.ts` 覆盖已知原因的翻译、未知原因返回 `undefined`、大小写敏感；`event-reason-contract.test.ts` 覆盖目录与映射的双向一致，以及 Kubernetes 文档列出的 pod 原因全部在册。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-46 — 污点的键：列表显示可读名，编辑用可搜索的组合框（2026-11-22）
+
+**为什么**：污点的键和标签一样，绝大多数是 Kubernetes 自己写的长串——`node.kubernetes.io/memory-pressure`、`node.cloudprovider.kubernetes.io/uninitialized`。列表里只显示原键时，读者要逐字比对才知道这是「内存压力」；编辑时靠手打，`memory-pressure` 打成 `memorypresure` 不会报错，只会变成一个永远不生效的污点。旧 console 的污点编辑三个字段都是纯输入框，没有这个问题的解法。
+
+**做法**：
+
+1. **可读名复用 `nodeLabels.ts` 的 `FRIENDLY` 表**，不新建一张污点专用的表。污点的键也是人会粘进 `kubectl` 的键，同一个键在标签列表和污点列表里叫法必须一致；两张表迟早分叉（旧 console 的标签卡片与注解卡片已经分叉过一次）。
+2. **污点列表的键列改成和标签行同构**：可读名在上（`text-xs` 主色），原始键在下（等宽 11px、次要色、`title`）。未知键只显示原键——给 `dedicated` 臆造一个中文名，加它的人反而认不出来。
+3. **编辑器里键是组合框，不是下拉选择**（`AutoComplete`）。污点键是自由文本（`dedicated`、`example.com/maintenance`），做成 `Select` 会让最常见的用法变得无法输入；候选列表只是 Kubernetes 内置键的快捷方式。
+4. **候选项显示「可读名 + 原始键」两行**，原始键作为选项值，选中后写入的就是原键。列表宽度用 `contentClassName` 放到 `w-80`——原键独占一行，字段本身 9rem 宽会把每条候选折成三行。
+5. **过滤同时匹配可读名和原键**。列表把「内存压力」显示在屏幕上，读者照着打却得到「无匹配项」是自相矛盾的；`AutoComplete` 的默认过滤只看 `value`，所以这里传了自定义 `filter`。
+6. **候选列表不带 Effect**。行的 Effect 可能已经是有意的选择，从建议里回填会把它悄悄改掉；每个键通常配的 Effect 写在 `COMMON_TAINT_KEYS` 的注释里。
+7. **`AutoComplete` 的过滤改用「本次输入的查询词」，不再用字段当前值**。原实现以 `value` 作查询词：一个已经填了 `node.kubernetes.io/not-ready` 的字段，点开只列出这一条，想换键必须先清空。这是共享组件的缺陷（命名空间选择器同样中招），修在 `AutoComplete` 上。
+
+**被否方案**：
+- 键做成 `Select`（含 `searchable`）。选项即约束：`dedicated` 这类自定义键会变得无法输入，而它恰恰是最常见的。
+- 候选里只显示原始键。那样列表就退化成「帮你少打几个字符」，读者仍要自己认出 `memory-pressure` 是内存压力。
+- 候选里自动填 Effect。见上：会覆盖读者已有的选择，而覆盖是静默的。
+- 在 `TaintEditor` 里自己实现一个带下拉的输入框。`AutoComplete` 已经解决过 Radix 弹层「点一下就关」的问题（见 `interaction-regressions.test.tsx`），再造一份就是把那些坑重踩一遍。
+
+**何时重新考虑**：若平台开始支持自定义污点模板（例如「维护模式」一键写入固定键值），候选列表应改为读模板而不是硬编码常量；若 Kubernetes 新增内置污点，`FRIENDLY` 与 `COMMON_TAINT_KEYS` 要一起补。
+
+**验证**：`taint-editor-key.test.tsx` 覆盖任意键可输入、候选两行展示、按可读名过滤、选中写原键、已有值的字段打开完整列表、重复行仍可用；`node-metadata-panel.test.tsx` 覆盖污点列表的可读名 + 原键与未知键原样显示；`packages/ai-kit/test/interaction-regressions.test.tsx` 覆盖 `AutoComplete` 打开时不受字段已有值过滤、选中后查询词被清空。
+
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-44 — 元数据行两列对齐，结构化值折叠（2026-11-22）
 
 **为什么**：第一版把键和值放在同一个 flex 行里 `flex-wrap`，长键换行后把值推到下一行，于是**没有两行的值起点是对齐的**——整块读起来像段落而不是表格。值的形态也没被区分：节点上真实的注解是 `hami.io/node-gpu-info`（2877 字符单行 JSON）和 `hami.io/node-mlu-register`（1359 字符数组），原样渲染时一行铺满整个视口，把键挤出屏幕，且换行后的 JSON 无法阅读。
@@ -1276,3 +1322,71 @@ const isHidden = (key: string): boolean => onToggleSeries
 - 在 `InputSearch` 里给 `clearLabel` 一个默认值。那样每个调用点都「有」清除按钮，但可访问名全是同一个泛化句子，读者听不到「清除什么」；而且会把「宿主必须提供翻译」这件事藏起来。
 
 **验证**：`search-box-contract.test.ts` 三条断言——`ResourceList` 有兜底默认值、`filterLabels` 提供翻译、扫描全仓不留没有清除标签的列表宿主；`node-pods-tab.test.tsx` 在渲染层断言输入后出现 `node-pods:search:clear`、可访问名为「清除按名称搜索」、点击后值清空且按钮消失。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-48 — 事件原因按目录解释，原始枚举保留在同一格（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21`。
+
+**为什么**：原因列原本直接打印 API 的枚举。`BackOff`、`FailedScheduling` 这类词对熟悉 Kubernetes 的人也很简省，对不熟悉的人则是纯噪声——它们说明不了「发生了什么、要不要管」。而列名「原因」是中文，让整列看起来已经本地化了。
+
+**做法**：
+1. 目录（`packages/locales` 的 `event.reason.*`）为每个原因给一句话，例如 `BackOff` → 「反复重启，正在退避重试」。
+2. 单元格分两行：**中文说明在上**（正文色），**原始枚举在下**（等宽、次要色）。原始值不藏进 tooltip——读者下一步就是把它粘进 `kubectl describe` 或搜索框，藏起来会破坏这个动作。
+3. 目录里没有的原因**只显示原始值**，不臆造说明。Kubernetes 持续新增原因，编一句没见过的比给一个可查的 token 更糟。
+
+**覆盖范围**：68 条，不是「当前集群出现的 17 条」。下限取自后端自己的 pod 状态模型（`kube-server/pkg/models/resources/v1alpha3/pod/pods.go` 的 `containerWaitingReasons` / `containerTerminatedReasons` / `podStatusReasons`），再补节点页会遇到的调度、存储、控制器、服务与节点生命周期原因。只覆盖观测到的那批，下一个新原因就又会裸露。
+
+**为什么目录与查找表是两份文件**：locale 存句子（要翻译、要过键存在性检查），`lib/status.ts` 存映射（要参与渲染）。合成一份要么让 locale 承担逻辑，要么让代码承担文案。代价是可能漂移，所以 `event-reason-contract.test.ts` 双向断言：有映射无文案（会渲染出 key 本身）、有文案无映射（死文案，且掩盖「加句子时忘了接线」）。它还固定了上面那批 Kubernetes 文档原因作为覆盖下限。
+
+**被否方案**：
+- 只显示中文、不显示原始枚举。读者无法与 `kubectl describe` 对照，也无法搜索。
+- 把枚举放进 tooltip。同上：那正是要复制的东西。
+- 把映射写进 locale 文件。文案文件里出现分支逻辑，翻译时容易改坏。
+
+**验证**：`status-labels.test.ts` 覆盖大小写敏感（Kubernetes 原因是 CamelCase 标识符，不是散文）、未知原因返回 `undefined` 由调用方显示原值；`event-reason-contract.test.ts` 三条——双向一一对应、Kubernetes 文档原因全覆盖。mlu370 实测节点两条事件渲染为「节点恢复调度 / NodeSchedulable」与「节点停止调度 / NodeNotSchedulable」。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-49 — 事件表的状态与时间列（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22`。
+
+**为什么**：两列都在「看起来没问题」的状态下错了。状态列打印 `Normal`（列名却是中文），时间列只印绝对时刻——而读者看事件时问的是「这是刚发生的吗、反复多少次了」，不是「几点几分」。
+
+**做法**：
+1. **类型走 `eventTypeLabel`**，`Normal` → 正常、`Warning` → 一般告警，取值对齐老 console 的 `EVENT_NORMAL` / `EVENT_WARNING`。
+2. **次数并进时间列**，按老 console `EventsMapper` 的格式：只发生一次显示「3 分钟前」；两次显示「3 分钟前（近 5 小时发生 2 次）」；更多次显示「42 秒前（近 3 天发生 9 次）」。括号里的跨度是 `firstTimestamp → now`。
+3. 绝对时间放进 `title`。
+
+**为什么类型表不并进 `STATUS_LOCALE_KEYS`**：`Warning` 在那张表里是节点条件的「告警」，事件里的 `Warning` 是「一般告警」。同一个词在两处含义不同，合并会让其中一处变错。`status-labels.test.ts` 有一条专门断言两者不相等。
+
+**为什么次数不单列**：孤立的 `× 9` 说明不了这九次发生在一天内还是一个月内。时间与频次是同一个问题的两面，分开就要读者自己在两列之间做除法。
+
+**被否方案**：
+- 时间列只显示相对时间、绝对时间进 tooltip。读者需要「精确到分」时（比如和日志对齐）必须悬停，而这一列本来就窄，放得下绝对时刻。
+- 次数保留独立列。见上：两列各自正确、合起来没有信息。
+- `Warning` 复用节点条件的「告警」。两处含义不同，见上。
+
+**验证**：`status-labels.test.ts` 覆盖两种类型、大小写、未知值原样返回、与节点条件文案不相等；`time-age.test.ts` 覆盖四种时间粒度、跨度无后缀、未来时间不产生负数。mlu370 实测两行事件渲染为「正常 / NodeSchedulable / 42 秒前（近 3 天发生 9 次）」。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-50 — 显卡表补到老 console 的十列，拓扑按连接速度着色（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23`。
+
+**为什么**：节点页要回答「这台机器上是什么卡、怎么配的」。原来的表只有六列，缺的正是**厂商 / 模式 / vGPU / 核心**——这四项说的就是「怎么配的」，而数据本来就在 `GpuDevice` 上，只是没渲染。拓扑则是一张 `NV12` / `PXB` / `NODE` 的矩阵：准确，但四字母 token 读不出「哪条是高速、哪条是跨桥」。
+
+**做法**：
+1. 显卡表补到十列，列名与老 console 的 `GpuCardList` 逐字一致（`核心(已分配/总量)`、`显存(已分配/总量)`、`NUMA 节点`）。
+2. 显卡 ID 完整显示：不设 `max-w-*`。表格在十列间分配宽度，上限从来不是约束——`max-w-56` 与 `max-w-64` 都仍被裁切。改用 `whitespace-nowrap` 让列按内容申请宽度，11px 等宽下 36 字符需要 238px。
+3. 标题右侧放健康汇总「8 / 8 正常」，与 RDMA 区块同形态（实测两个徽章右边缘都在 x=1999）。
+4. 拓扑按**速度等级**着色：NVLink 一种、PCIe 一种、跨 NUMA/插槽一种、对角线一种，配图例；原始 token 留在格子里并作 title。悬停十字高亮、其余淡出到 0.4、命中格 `scale(1.04)`；点击设备名锁定。
+5. 拓扑标题改为「节点内显卡互联拓扑」。
+
+**为什么列名用每表独立的键**：`cluster.gpu.detail.*` 同时被显卡详情页的属性行读，那里「核心」「vGPU」是字段名、不是带分配比的列。改共享键会让详情页声称一个它没显示的比值。节点页用 `node.hardware.column.*`，显卡列表页用 `cluster.gpu.list.column.*`。
+
+**为什么拓扑标题不写「GPU / NIC」**：那两类设备是矩阵里**恰好**出现的，不是矩阵的定义。寒武纪或昇腾节点上「GPU」读着别扭；「节点内显卡互联拓扑」在两者上都成立。
+
+**被否方案**：
+- 拓扑继续用表格。表格是诚实的第一版，但读者要从四字母 token 反推速度，而这一页的问题正是「哪些卡之间有高速连接」。
+- 用可见的组标题而不是只靠图例颜色。试过：标题占约 100px，把七个格子挤到第二行，第二行三个小格上方大片留白，比平铺更难看。颜色 + 形状已足够区分。
+- 只覆盖当前节点的连接类型（只有 NVLink 与 PCIe）。`NODE`/`SYS` 在别的拓扑里会出现，不留颜色会在那些节点上退化成一色矩阵。
+
+**验证**：`node-topology.test.ts` 覆盖 NVLink 各版本、PCIe 三型与寒武纪/沐曦私有 token、跨 NUMA、对角线、大小写、空值；`status-labels.test.ts` 覆盖列名键与详情页键不共用。mlu370 实测十列齐全、UUID 完整（367px 无裁切）、拓扑 81 格四色分布（42/10/20/9）、悬停时其余行透明度 0.4。

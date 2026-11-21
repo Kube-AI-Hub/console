@@ -14,6 +14,43 @@ export const TAINT_EFFECTS = ['NoSchedule', 'PreferNoSchedule', 'NoExecute'] as 
 
 export type TaintEffect = (typeof TAINT_EFFECTS)[number];
 
+/**
+ * Taint keys Kubernetes itself writes, offered as suggestions in the editor.
+ *
+ * Ordered by how often an administrator adds one by hand, not alphabetically: the
+ * cordon taint and the pressure taints are the ones people reach for, while
+ * `node-role.*` is usually already on the node. The order is what makes the list
+ * usable — a curated list sorted alphabetically starts with `node.cloudprovider…`,
+ * which nobody picks first.
+ *
+ * Only the key is suggested, never the effect. The row's effect may already be a
+ * deliberate choice, and filling it in from a suggestion would silently overwrite
+ * that; the effect each key normally carries is documented next to it instead:
+ *
+ * - `unschedulable` — NoSchedule, written by the cordon action (no value).
+ * - `not-ready` / `unreachable` — NoExecute, written by the node controller.
+ * - `memory-` / `disk-` / `pid-pressure`, `network-unavailable` — NoSchedule.
+ * - `uninitialized` — NoSchedule, with the value `true`, until a cloud provider
+ *   initialises the node.
+ * - `node-role.*` — NoSchedule, on dedicated control-plane nodes.
+ *
+ * Every key here also has a readable name in `nodeLabels.ts`; the editor shows
+ * `可读名称 (原始 key)` so the reader can recognise the taint and still see what
+ * will be written.
+ */
+export const COMMON_TAINT_KEYS = [
+  'node.kubernetes.io/unschedulable',
+  'node.kubernetes.io/not-ready',
+  'node.kubernetes.io/unreachable',
+  'node.kubernetes.io/memory-pressure',
+  'node.kubernetes.io/disk-pressure',
+  'node.kubernetes.io/pid-pressure',
+  'node.kubernetes.io/network-unavailable',
+  'node.cloudprovider.kubernetes.io/uninitialized',
+  'node-role.kubernetes.io/control-plane',
+  'node-role.kubernetes.io/master',
+] as const;
+
 /** Identity of a taint: Kubernetes keys taints by `key` + `effect`, not by value. */
 export function taintId(taint: Pick<NodeTaint, 'key' | 'effect'>): string {
   return `${taint.key}:${taint.effect}`;

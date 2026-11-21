@@ -22,9 +22,15 @@ steps:
 - 读取 Effect 下拉当前值的 computed white-space
 - 展开下拉，读取三个选项的中文
 - 读取任一 Effect 的说明文案
+- 在键字段输入任意字符串（如 dedicated），确认可以输入
+- 点开键字段的候选列表，读取某一项的可读名与原始键，再输入「内存」过滤
+- 选择一项候选，读取写入的键
 - 关闭对话框，不做写入
 expected:
 - 详情页与列表页打开同一个对话框，句柄为 node-taints-bulk:surface
 - Effect 触发器为 white-space: nowrap，长文案不折成两行
 - 三个 Effect 为：拒绝调度（仅限新 Pod）、尽量不调度（软性限制）、禁止运行并驱逐
 - 每种 Effect 有一句说明，讲清已经在运行的容器组会怎样
+- 键字段是组合框（role=combobox），既能自由输入也能从候选里选
+- 候选项以「可读名称 + 原始键」两行展示；按可读名过滤能找到对应项
+- 选中候选后键字段写入的是原始键（如 node.kubernetes.io/memory-pressure）

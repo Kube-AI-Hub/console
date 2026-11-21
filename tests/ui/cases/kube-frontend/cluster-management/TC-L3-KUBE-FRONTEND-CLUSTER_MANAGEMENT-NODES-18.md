@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/nodes.md`](../../../../prd/kube-frontend/cluster-management/nodes.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18** — 已知节点详情与节点列表都能编辑污点，则两处打开的是同一个对话框：按行编辑键、值、Effect，可增删行，重复的键与 Effect 组合在提交前标红并说明，提交后按每个节点自己的 `resourceVersion` 写入，失败按节点名列出。Effect 下拉在 176px 宽的字段里也单行显示，长文案改为省略而不是折成两行。三种 Effect 显示为：`NoSchedule` → 拒绝调度（仅限新 Pod）、`PreferNoSchedule` → 尽量不调度（软性限制）、`NoExecute` → 禁止运行并驱逐；每种在列表与编辑器中都带一句说明，讲清「已经在这个节点上运行的容器组会怎样」。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18** — 已知节点详情与节点列表都能编辑污点，则两处打开的是同一个对话框：按行编辑键、值、Effect，可增删行，重复的键与 Effect 组合在提交前标红并说明，提交后按每个节点自己的 `resourceVersion` 写入，失败按节点名列出。键字段是组合框而非下拉选择：可以自由输入任意键（如 `dedicated`），也可以从候选里搜索并选择 Kubernetes 内置的污点键；候选项以「可读名称 + 原始键」两行展示，选中后写入的是原始键，搜索同时匹配可读名称与原始键（输入「内存」能找到 `node.kubernetes.io/memory-pressure`）；字段已有值时打开候选仍列出全部选项，不被自身内容过滤掉。Effect 下拉在 176px 宽的字段里也单行显示，长文案改为省略而不是折成两行。三种 Effect 显示为：`NoSchedule` → 拒绝调度（仅限新 Pod）、`PreferNoSchedule` → 尽量不调度（软性限制）、`NoExecute` → 禁止运行并驱逐；每种在列表与编辑器中都带一句说明，讲清「已经在这个节点上运行的容器组会怎样」。
 
 ### 关联设计
 
@@ -51,7 +51,10 @@
 3. 读取 Effect 下拉当前值的 computed white-space
 4. 展开下拉，读取三个选项的中文
 5. 读取任一 Effect 的说明文案
-6. 关闭对话框，不做写入
+6. 在键字段输入任意字符串（如 dedicated），确认可以输入
+7. 点开键字段的候选列表，读取某一项的可读名与原始键，再输入「内存」过滤
+8. 选择一项候选，读取写入的键
+9. 关闭对话框，不做写入
 
 ## 期望结果
 
@@ -59,6 +62,9 @@
 - {'Effect 触发器为 white-space': 'nowrap，长文案不折成两行'}
 - 三个 Effect 为：拒绝调度（仅限新 Pod）、尽量不调度（软性限制）、禁止运行并驱逐
 - 每种 Effect 有一句说明，讲清已经在运行的容器组会怎样
+- 键字段是组合框（role=combobox），既能自由输入也能从候选里选
+- 候选项以「可读名称 + 原始键」两行展示；按可读名过滤能找到对应项
+- 选中候选后键字段写入的是原始键（如 node.kubernetes.io/memory-pressure）
 
 ## 失败排查
 

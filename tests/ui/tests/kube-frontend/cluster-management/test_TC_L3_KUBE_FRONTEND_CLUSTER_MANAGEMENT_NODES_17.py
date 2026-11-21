@@ -57,6 +57,15 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_17(cluster_management_page
         expect(role).to_contain_text("控制平面节点")
         expect(role).to_contain_text("node-role.kubernetes.io/control-plane")
 
+    # The taint table follows the same rule: readable name above the raw key. Only
+    # asserted when the node actually carries a named taint, since a node with just
+    # `dedicated` has nothing to name.
+    taint_rows = taints_section.locator('[data-ai-row]')
+    named = [taint_rows.nth(i) for i in range(taint_rows.count())
+             if "node.kubernetes.io/" in (taint_rows.nth(i).get_attribute("data-ai-row") or "")]
+    for row in named:
+        expect(row).to_contain_text("node.kubernetes.io/")
+
     # Annotations are present and read-only: no edit control inside the section.
     if annotations:
         expect(annotations_section.locator('[data-ai-id="node-metadata:annotations:search"]')).to_be_visible()

@@ -77,7 +77,8 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_13(cluster_management_page
         common = dialog.locator('[data-ai-id="node-taints:common:editor"]')
         common.get_by_role("button", name="添加污点", exact=True).click()
         row = common.locator('[data-ai-id="node-taints:common:row:0"]')
-        row.get_by_role("textbox", name="键", exact=True).fill(key)
+        # The key field is a combobox (free text plus suggestions), not a plain textbox.
+        row.get_by_role("combobox", name="键", exact=True).fill(key)
         row.get_by_role("textbox", name="值", exact=True).fill("verified")
         dialog.get_by_role("button", name="确认", exact=True).click()
 

@@ -1,0 +1,98 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import * as React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import type { NodeTaint } from '@kube-ai-hub/api-client';
+import { I18nProvider } from '@/i18n';
+import { TaintEditor } from '@/pages/cluster/TaintEditor';
+
+/**
+ * The taint key field is a combobox, not a select.
+ *
+ * A taint key is free text — `dedicated`, `example.com/maintenance` — and most taints
+ * an administrator adds are their own. But the keys Kubernetes writes itself are easy
+ * to misspell (`node.kubernetes.io/memory-pressure`), so the field also suggests them,
+ * showing the readable name above the raw key. Both halves matter: a suggestion list
+ * that replaced typing would make the common case impossible, and one that only showed
+ * raw keys would not be faster than typing them.
+ */
+function mount(initial: NodeTaint[] = [{ key: '', value: '', effect: 'NoSchedule' }]) {
+  const onChange = vi.fn();
+  /*
+   * Stateful, because the editor is controlled: a fixed `value` would reset the field
+   * on every keystroke and the assertions would read one character at a time instead
+   * of what the reader ends up with.
+   */
+  function Harness() {
+    const [taints, setTaints] = React.useState(initial);
+    return <TaintEditor value={taints} onChange={(next) => { onChange(next); setTaints(next); }} />;
+  }
+  const view = render(<I18nProvider locale="zh"><Harness /></I18nProvider>);
+  return { ...view, onChange };
+}
+
+describe('taint editor key field', () => {
+  it('still accepts an arbitrary key', async () => {
+    const { onChange } = mount();
+    // The operator's own taint is the common case; the suggestions must not lock it out.
+    await userEvent.type(screen.getByRole('combobox', { name: '键' }), 'dedicated');
+    expect(onChange).toHaveBeenLastCalledWith([{ key: 'dedicated', value: '', effect: 'NoSchedule' }]);
+  });
+
+  it('suggests the keys Kubernetes writes, with a readable name and the raw key', async () => {
+    mount();
+    await userEvent.click(screen.getByRole('combobox', { name: '键' }));
+
+    // `option.name` is computed from the whole element, so the two lines read as one
+    // accessible name; assert on the element to see both.
+    const option = screen.getByRole('option', { name: /node\.kubernetes\.io\/memory-pressure/ });
+    // Both lines, because the reader recognises one and pastes the other.
+    expect(option).toHaveTextContent('内存压力');
+    expect(option).toHaveTextContent('node.kubernetes.io/memory-pressure');
+  });
+
+  it('filters by the readable name, not only by the raw key', async () => {
+    mount();
+    const input = screen.getByRole('combobox', { name: '键' });
+    await userEvent.click(input);
+    // 「内存压力」 is what the list displays; a reader who types it must find the entry
+    // rather than get 无匹配项 for a word already on screen.
+    await userEvent.type(input, '内存');
+
+    expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /磁盘压力/ })).not.toBeInTheDocument();
+  });
+
+  it('writes the raw key when a suggestion is picked', async () => {
+    const { onChange } = mount();
+    await userEvent.click(screen.getByRole('combobox', { name: '键' }));
+    await userEvent.click(screen.getByRole('option', { name: /节点不可达/ }));
+
+    expect(onChange).toHaveBeenLastCalledWith([{ key: 'node.kubernetes.io/unreachable', value: '', effect: 'NoSchedule' }]);
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+  });
+
+  it('opens the full list on a field that already has a key', async () => {
+    // The list used to be filtered by the field's own value, so a filled field opened
+    // a one-entry list and changing the key meant clearing it first.
+    mount([{ key: 'node.kubernetes.io/not-ready', value: '', effect: 'NoExecute' }]);
+    await userEvent.click(screen.getByRole('combobox', { name: '键' }));
+
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
+    expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
+  });
+
+  it('marks a duplicated row but keeps the list usable', async () => {
+    // Two rows with the same key+effect: the field is invalid, and picking a different
+    // suggestion is how the reader fixes it.
+    mount([
+      { key: 'node.kubernetes.io/not-ready', value: '', effect: 'NoExecute' },
+      { key: 'node.kubernetes.io/not-ready', value: '', effect: 'NoExecute' },
+    ]);
+    const rows = document.querySelectorAll('[data-ai-id^="node-taints:row:"]');
+    const second = within(rows[1] as HTMLElement);
+    expect(second.getByRole('combobox', { name: '键' })).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.click(second.getByRole('combobox', { name: '键' }));
+    expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
+  });
+});

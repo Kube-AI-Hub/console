@@ -204,18 +204,32 @@ function TaintsSection({ taints, onEdit }: { taints: NodeTaint[]; onEdit: () => 
             </tr>
           </thead>
           <tbody>
-            {taints.map((taint) => <tr key={`${taint.key}=${taint.value}:${taint.effect}`} className="border-t border-ai-line"
-              data-ai-row={`${taint.key}=${taint.value}:${taint.effect}`}>
-              <td className="px-2 py-1.5 font-ai-mono text-ai-fg-secondary">{taint.key}</td>
-              <td className="px-2 py-1.5 font-ai-mono text-ai-fg-muted">{taint.value || '-'}</td>
-              <td className="px-2 py-1.5">
-                <Tooltip content={t(`node.taints.effect.${taint.effect}.hint` as 'node.taints.effect.NoSchedule.hint')}>
-                  <span className="cursor-help whitespace-nowrap text-ai-fg-secondary">
-                    {t(`node.taints.effect.${taint.effect}` as 'node.taints.effect.NoSchedule')}
-                  </span>
-                </Tooltip>
-              </td>
-            </tr>)}
+            {taints.map((taint) => {
+              const friendly = friendlyName(taint.key);
+              return <tr key={`${taint.key}=${taint.value}:${taint.effect}`} className="border-t border-ai-line"
+                data-ai-row={`${taint.key}=${taint.value}:${taint.effect}`}>
+                {/*
+                  * Same shape as the label rows: readable name first, raw key under it in
+                  * the mono face. `node.kubernetes.io/memory-pressure` is what the reader
+                  * pastes into kubectl; 「内存压力」 is what they scan for. A taint nobody
+                  * has named yet keeps its raw key alone rather than a guessed name.
+                  */}
+                <td className="px-2 py-1.5 align-top">
+                  {friendly ? <>
+                    <span className="text-xs text-ai-fg">{friendly}</span>
+                    <span className="mt-0.5 block break-all font-ai-mono text-[11px] text-ai-fg-muted" title={taint.key}>{taint.key}</span>
+                  </> : <span className="break-all font-ai-mono text-ai-fg-secondary" title={taint.key}>{taint.key}</span>}
+                </td>
+                <td className="px-2 py-1.5 align-top font-ai-mono text-ai-fg-muted">{taint.value || '-'}</td>
+                <td className="px-2 py-1.5 align-top">
+                  <Tooltip content={t(`node.taints.effect.${taint.effect}.hint` as 'node.taints.effect.NoSchedule.hint')}>
+                    <span className="cursor-help whitespace-nowrap text-ai-fg-secondary">
+                      {t(`node.taints.effect.${taint.effect}` as 'node.taints.effect.NoSchedule')}
+                    </span>
+                  </Tooltip>
+                </td>
+              </tr>;
+            })}
           </tbody>
         </table>
       </div>}

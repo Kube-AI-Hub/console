@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { toNodeDetail } from '@kube-ai-hub/api-client';
@@ -31,6 +31,7 @@ function mount(node = toNodeDetail({
   spec: { taints: [
     { key: 'dedicated', value: 'gpu', effect: 'NoSchedule' },
     { key: 'maintenance', value: '', effect: 'NoExecute' },
+    { key: 'node.kubernetes.io/memory-pressure', value: '', effect: 'NoSchedule' },
   ] },
   status: {},
 })) {
@@ -101,9 +102,29 @@ describe('node metadata panel', () => {
   it('renders the taint effect in the agreed wording', () => {
     mount();
     // 「不执行」 would be the dangerous literal reading of NoExecute; the agreed label
-    // names the two things it does instead.
-    expect(screen.getByText('拒绝调度（仅限新 Pod）')).toBeInTheDocument();
-    expect(screen.getByText('禁止运行并驱逐')).toBeInTheDocument();
+    // names the two things it does instead. Scoped to the taint table: the two named
+    // taints both carry an effect, so a page-wide query would match more than once.
+    const table = document.querySelector('[data-ai-id="node-metadata:taints:list"]')!;
+    expect(within(table as HTMLElement).getAllByText('拒绝调度（仅限新 Pod）').length).toBeGreaterThan(0);
+    expect(within(table as HTMLElement).getByText('禁止运行并驱逐')).toBeInTheDocument();
+  });
+
+  it('names a well-known taint key and keeps the raw key beside it', () => {
+    mount();
+    // Same rule as the label rows: the readable name is what the reader scans for,
+    // the raw key is what they paste into kubectl.
+    const row = document.querySelector('[data-ai-row="node.kubernetes.io/memory-pressure=:NoSchedule"]')!;
+    expect(row).toHaveTextContent('内存压力');
+    expect(row).toHaveTextContent('node.kubernetes.io/memory-pressure');
+  });
+
+  it('leaves an unknown taint key verbatim', () => {
+    mount();
+    // `dedicated` is the operator's own taint; a made-up Chinese name would be
+    // unrecognisable to the person who added it.
+    const row = document.querySelector('[data-ai-row="dedicated=gpu:NoSchedule"]')!;
+    expect(row).toHaveTextContent('dedicated');
+    expect(row.querySelector('.font-ai-mono')).toHaveTextContent('dedicated');
   });
 
   it('puts the search box on the title line, after the name', () => {

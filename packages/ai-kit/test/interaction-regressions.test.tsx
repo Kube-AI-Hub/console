@@ -92,6 +92,33 @@ describe('AutoComplete', () => {
 
     expect(await screen.findByRole('listbox')).toBeInTheDocument();
   });
+
+  it('opens the full list when the field already holds a value', async () => {
+    // Filtering by the field's own value meant a filled field opened a one-entry
+    // list — the reader had to clear it before they could pick anything else.
+    render(<AutoComplete value="kube-system" options={OPTIONS} placeholder="命名空间" aria-label="命名空间" />);
+    await userEvent.click(screen.getByLabelText('命名空间'));
+
+    expect(screen.getAllByRole('option')).toHaveLength(OPTIONS.length);
+  });
+
+  it('filters by what was typed, not by the value a selection wrote', async () => {
+    function Harness() {
+      const [value, setValue] = React.useState('');
+      return <AutoComplete value={value} onChange={setValue} options={OPTIONS} placeholder="命名空间" aria-label="命名空间" />;
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText('命名空间');
+
+    await userEvent.click(input);
+    await userEvent.type(input, 'kube');
+    await userEvent.click(screen.getByRole('option', { name: 'kube-system' }));
+    // Reopen: the query from the previous search must not survive the selection,
+    // or the next open would show only the option just picked.
+    await userEvent.click(input);
+
+    expect(screen.getAllByRole('option')).toHaveLength(OPTIONS.length);
+  });
 });
 
 describe('Notify host lifecycle', () => {

@@ -39,6 +39,22 @@ const FRIENDLY: Record<string, string> = {
   'node.kubernetes.io/exclude-from-external-load-balancers': '不加入外部负载均衡',
   'node.kubernetes.io/unschedulable': '已停止调度',
 
+  /*
+   * The taints the node controller writes itself.
+   *
+   * Listed here rather than in a taint-only table because a taint key is also a key
+   * people paste into `kubectl`, and the metadata panel shows taints beside labels.
+   * The same key must not be named one way in the taint table and another in the
+   * label list.
+   */
+  'node.kubernetes.io/not-ready': '未就绪',
+  'node.kubernetes.io/unreachable': '节点不可达',
+  'node.kubernetes.io/memory-pressure': '内存压力',
+  'node.kubernetes.io/disk-pressure': '磁盘压力',
+  'node.kubernetes.io/pid-pressure': '进程数压力',
+  'node.kubernetes.io/network-unavailable': '网络不可用',
+  'node.cloudprovider.kubernetes.io/uninitialized': '云厂商未初始化',
+
   // Node Feature Discovery: the feature key says what the hardware has.
   'feature.node.kubernetes.io/rdma.capable': '支持 RDMA',
   'feature.node.kubernetes.io/pci-10de.present': '有 NVIDIA 设备',

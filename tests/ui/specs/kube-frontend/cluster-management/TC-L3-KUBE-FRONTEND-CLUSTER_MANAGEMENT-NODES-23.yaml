@@ -1,0 +1,35 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 物理显卡表与互联拓扑
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
+story:
+- US5
+product: 不必数状态列就知道有没有卡掉线，也不必从四字母 token 反推哪条是高速连接。
+preconditions:
+- 当前账号可读节点；节点上报了至少两张显卡
+steps:
+- 打开该节点的详情，切到「硬件」页签
+- 读「物理显卡」区块的表头与首行
+- 读该区块标题右侧的汇总徽章
+- 量该徽章与相邻「RDMA 端口」区块徽章的右边缘
+- 滚到「节点内显卡互联拓扑」，读图例与任一单元格
+- 悬停任一行，读该行与其他行的透明度
+- 确认拓扑标题文本
+- finally 不做写入，用例只读
+expected:
+- 表头为十列：序号、显卡 ID、状态、型号、NUMA 节点、厂商、模式、vGPU、核心（已分配/总量）、显存（已分配/总量）
+- 显卡 ID 完整显示 36 字符，单元格内无省略号
+- 标题右侧徽章为「健康数 / 总数 正常」形态
+- 该徽章与 RDMA 区块徽章右边缘相差不超过 2px
+- 图例列出 NVLink / PCIe / 跨桥 / 自身四种
+- 单元格按连接类型着色，且显示原始 token
+- 悬停行时该行透明度为 1、其他行为 0.4
+- 拓扑标题为「节点内显卡互联拓扑」
