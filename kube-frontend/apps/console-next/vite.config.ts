@@ -157,6 +157,34 @@ export default defineConfig({
      */
     dedupe: ['react', 'react-dom'],
   },
+    /*
+     * Pre-bundle the editor's dependencies up front.
+     *
+     * `ai-kit` reaches CodeMirror through its **own** install (the Storybook one), so
+     * Vite discovers those packages by scanning `ai-kit`'s source rather than from this
+     * app's manifest. A scan-driven list changes whenever an `ai-kit` file adds or drops
+     * an import: Vite re-optimises, mints a new hash, and a browser still holding the
+     * previous graph asks for the old chunk — `504 (Outdated Optimize Dep)` and a
+     * "Failed to fetch dynamically imported module" on the lazy YAML editor, which is
+     * the one place CodeMirror is loaded.
+     *
+     * Listing them makes the pre-bundle deterministic: the same set on every start, so
+     * the hash only moves when a version actually changes.
+     */
+  optimizeDeps: {
+    include: [
+      'codemirror',
+      '@codemirror/autocomplete',
+      '@codemirror/commands',
+      '@codemirror/lang-yaml',
+      '@codemirror/language',
+      '@codemirror/lint',
+      '@codemirror/state',
+      '@codemirror/view',
+      '@lezer/highlight',
+      'yaml',
+    ],
+  },
   server: {
     port: 5174,
     /*
