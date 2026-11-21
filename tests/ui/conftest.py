@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -268,7 +269,18 @@ def ui_config():
 
 @pytest.fixture(scope="session")
 def browser_type_launch_args(ui_config):
-    return {"headless": ui_config.headless}
+    """
+    Launch args for the browser.
+
+    `KA_BROWSER_CHANNEL` lets a machine that already has Chrome run the suite without
+    downloading Playwright's bundled Chromium (`python3 -m playwright install` pulls
+    ~150 MB and can stall on a slow link). Unset — the CI case — keeps the default.
+    """
+    args: dict[str, object] = {"headless": ui_config.headless}
+    channel = os.environ.get("KA_BROWSER_CHANNEL")
+    if channel:
+        args["channel"] = channel
+    return args
 
 
 @pytest.fixture(scope="session")
