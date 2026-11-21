@@ -6,7 +6,7 @@ import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
-import { formatTimestamp } from '@/lib/time';
+import { formatAge, formatTimestamp } from '@/lib/time';
 import { statusLabel } from '@/lib/status';
 import { formatCpuCores, formatMetricBytes } from '@/lib/metrics';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
@@ -155,11 +155,33 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     search: { placeholder: t('cluster.searchPlaceholder'), aiId: `node-${kind}:search` },
     refresh: { label: t('common.refresh'), aiId: `node-${kind}:refresh`, busy: query.isFetching },
     columns: kind === 'pods' ? podColumns : [
-      { key: 'type', title: t('cluster.column.status') },
+      /*
+       * The old console's event card, column for column: 类型 / 原因 / 事件年龄 /
+       * 来源 / 消息. Two differences from the first version here, both from the same
+       * mistake — reading the core group's field names off the `events.k8s.io/v1`
+       * payload, which left 消息 and 时间 empty on every row.
+       *
+       * 次数 is kept: it is the one thing `events.k8s.io/v1` adds that the old card
+       * did not show, and "this fired 40 times" is worth a column.
+       */
+      { key: 'type', title: t('cluster.column.status'), render: (row) => {
+        // `Warning` is the only type that needs attention; `Normal` is the default.
+        const type = (row as NodeEvent).type || '-';
+        return <Badge tone={type === 'Warning' ? 'warning' : 'success'}>{type}</Badge>;
+      } },
       { key: 'reason', title: t('node.event.reason') },
+      { key: 'age', title: t('node.event.age'), render: (row) => {
+        const lastSeen = (row as NodeEvent).lastSeen;
+        // The absolute time stays reachable: an age answers "is this recent", a
+        // timestamp answers "when exactly", and the cell has room for one.
+        return <span title={formatTimestamp(lastSeen)}>{formatAge(lastSeen, t)}</span>;
+      } },
+      { key: 'source', title: t('node.event.source'), render: (row) => {
+        const source = (row as NodeEvent).source;
+        return <span className="block max-w-56 truncate" title={source}>{source || '-'}</span>;
+      } },
       { key: 'message', title: t('node.event.message') },
       { key: 'count', title: t('node.event.count') },
-      { key: 'lastSeen', title: t('cluster.column.createdAt'), render: (row) => formatTimestamp((row as NodeEvent).lastSeen) },
     ],
     empty: { title: t('common.empty'), description: t('node.resources.empty') },
     labels: { selectAll: t('table.selectAll'), selectRow: (index) => t('table.selectRow', { index }),

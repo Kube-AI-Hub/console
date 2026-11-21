@@ -19,3 +19,35 @@ export function formatTimestamp(value: string | undefined | null): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
+
+/**
+ * How long ago a timestamp was, in the reader's language.
+ *
+ * The old console's 事件 column prints an age ("5 分钟前") rather than an absolute
+ * time, and that is the useful shape for an event: what a reader wants to know is
+ * "is this happening now", not "what clock time was it". The absolute value stays
+ * in the cell's `title` so nothing is lost.
+ *
+ * `now` is a parameter rather than `Date.now()` so a test can pin it; a component
+ * that calls this on every render would otherwise produce a value that changes
+ * between two assertions.
+ */
+export function formatAge(
+  value: string | undefined | null,
+  t: (key: never, params?: Record<string, string | number>) => string,
+  now: number = Date.now(),
+): string {
+  if (!value) return '-';
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return '-';
+  const seconds = Math.max(0, Math.round((now - then) / 1000));
+  if (seconds < 60) return t('time.age.seconds' as never, { count: seconds });
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return t('time.age.minutes' as never, { count: minutes });
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return t('time.age.hours' as never, { count: hours });
+  const days = Math.round(hours / 24);
+  if (days < 30) return t('time.age.days' as never, { count: days });
+  // Past a month an absolute date is more useful than "93 天前".
+  return formatTimestamp(value);
+}

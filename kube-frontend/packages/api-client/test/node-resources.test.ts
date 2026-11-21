@@ -31,19 +31,54 @@ describe('node scoped resources and writes', () => {
     expect(calls[0]?.searchParams.get('fieldSelector')).toBeNull();
     expect(calls[1]?.searchParams.get('continue')).toBe('next');
   });
-  it('filters events by Node kind and name', async () => {
+  it('filters events by Node kind and name, and reads the events.k8s.io field names', async () => {
     let url: URL | undefined;
     const client = createClient({ fetchImpl: (async (input) => {
       url = new URL(String(input));
-      return Response.json({ items: [{ metadata: { name: 'e1' }, reason: 'Ready', count: 2 }] });
+      /*
+       * The live payload's shape, measured on the host cluster: `note` carries the
+       * text, `deprecatedCount` the repeats, `deprecatedLastTimestamp` the time and
+       * `deprecatedSource` the reporter. The first version of the mapper read
+       * `message` / `count` / `lastTimestamp` off this object, so every row rendered
+       * with an empty message, an empty time and a count of 1.
+       */
+      return Response.json({ items: [{
+        metadata: { name: 'e1' },
+        type: 'Warning',
+        reason: 'NodeNotReady',
+        note: 'kubelet stopped posting node status',
+        deprecatedCount: 7,
+        deprecatedLastTimestamp: '2026-11-21T12:37:30Z',
+        deprecatedSource: { component: 'kubelet', host: 'gpu01' },
+      }] });
     }) as typeof fetch });
     expect(await nodeResourcesApi(client).events({ cluster: 'host', node: 'gpu01' })).toEqual([
-      expect.objectContaining({ name: 'e1', reason: 'Ready', count: 2 }),
+      expect.objectContaining({
+        name: 'e1',
+        type: 'Warning',
+        reason: 'NodeNotReady',
+        message: 'kubelet stopped posting node status',
+        source: 'kubelet / gpu01',
+        count: 7,
+        lastSeen: '2026-11-21T12:37:30Z',
+      }),
     ]);
     // `events.k8s.io/v1` names its selectors `regarding.*`; the core group's `involvedObject.*`
     // would be accepted but match nothing, which is worse than an error.
     expect(url?.pathname).toBe('/apis/events.k8s.io/v1/events');
     expect(url?.searchParams.get('fieldSelector')).toBe('regarding.kind=Node,regarding.name=gpu01');
+  });
+  it('prefers the non-deprecated event fields when the apiserver sends them', async () => {
+    // Newer apiservers fill `eventTime` and `series.count`; those win over the
+    // deprecated pair, so the column does not regress when the cluster is upgraded.
+    const client = createClient({ fetchImpl: (async () => Response.json({ items: [{
+      metadata: { name: 'e2' }, type: 'Normal', reason: 'Started', note: 'started',
+      eventTime: '2026-11-21T13:00:00Z', series: { count: 3, lastObservedTime: '2026-11-21T13:05:00Z' },
+      deprecatedCount: 1, deprecatedLastTimestamp: '2026-11-21T12:00:00Z',
+    }] })) as typeof fetch });
+    expect(await nodeResourcesApi(client).events({ cluster: 'host', node: 'gpu01' })).toEqual([
+      expect.objectContaining({ count: 3, lastSeen: '2026-11-21T13:00:00Z' }),
+    ]);
   });
   it('patches only requested metadata and carries cluster and resourceVersion', async () => {
     const calls: Array<{ url: string; body: unknown }> = [];

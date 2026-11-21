@@ -197,12 +197,33 @@ export function nodeResourcesApi(client: Client) {
         query: { fieldSelector: `regarding.kind=Node,regarding.name=${params.node}` },
         ...(params.signal ? { signal: params.signal } : {}),
       });
-      return (body.items ?? []).map((event) => ({
-        name: String((event.metadata as Record<string, unknown> | undefined)?.name ?? ''),
-        type: String(event.type ?? ''), reason: String(event.reason ?? ''), message: String(event.message ?? ''),
-        count: Number(event.count ?? 1),
-        lastSeen: String(event.lastTimestamp ?? event.eventTime ?? event.firstTimestamp ?? ''),
-      })).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+      /*
+       * `events.k8s.io/v1` names its fields differently from the core group, and the
+       * first version of this mapper read the core names off the new shape — every
+       * row came out with an empty message, an empty time and a count of 1, which
+       * reads as "the events have no detail" rather than "we looked in the wrong
+       * place". Measured on the live API: the payload carries `note` (not `message`),
+       * `deprecatedCount` (not `count`), `deprecatedLastTimestamp` (not
+       * `lastTimestamp`) and `deprecatedSource`.
+       *
+       * `eventTime` and `series` are the *new* fields and win when present; the
+       * deprecated ones are what this apiserver actually fills in.
+       */
+      return (body.items ?? []).map((event) => {
+        const source = (event['deprecatedSource'] ?? {}) as Record<string, unknown>;
+        const series = (event['series'] ?? {}) as Record<string, unknown>;
+        return {
+          name: String((event.metadata as Record<string, unknown> | undefined)?.name ?? ''),
+          type: String(event['type'] ?? ''),
+          reason: String(event['reason'] ?? ''),
+          message: String(event['note'] ?? event['message'] ?? ''),
+          /* `component` + `host` is the old console's 来源 column. */
+          source: [source['component'], source['host']].filter(Boolean).map(String).join(' / '),
+          count: Number(series['count'] ?? event['deprecatedCount'] ?? event['count'] ?? 1) || 1,
+          lastSeen: String(event['eventTime'] ?? series['lastObservedTime']
+            ?? event['deprecatedLastTimestamp'] ?? event['lastTimestamp'] ?? ''),
+        };
+      }).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
     },
   };
 }
