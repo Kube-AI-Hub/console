@@ -154,7 +154,20 @@ export function NodeTotalsPanel({ node, usage }: {
 
   return <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:totals">
     <h2 className="mb-3 text-sm font-semibold">{t('node.totals.title')}</h2>
-    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 xl:grid-cols-6">
+    {/*
+      * Accelerators first, then the aggregator's own totals, then the core capacity,
+      * then whatever could not be classified.
+      *
+      * Same reason as the usage cards: on an AI node the accelerator is what
+      * identifies the machine, and core CPU/RAM is the context. The old order put 128
+      * cores in the first cell and the GPU count fifth, so the reader had to scan past
+      * three numbers that every node has to reach the one that makes this node
+      * different.
+      *
+      * Four per row rather than six: with six, a row of short values read as a single
+      * run of text, and the accelerator rows wrapped mid-group at 1280.
+      */}
+    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 xl:grid-cols-4">
       {/*
         * Every cell is a `MetricCard`: the same mark-plus-name-plus-value shape the
         * usage tiles and the condition cards use, so the page reads as one system.
@@ -162,7 +175,7 @@ export function NodeTotalsPanel({ node, usage }: {
         * `MetricCard` owns the tooltip wrapper, which is what keeps the inverted
         * palette from being re-derived (and got wrong) at each call site.
         */}
-      {[...core, ...reported, ...accelerators, ...others].map((entry) => {
+      {[...accelerators, ...reported, ...core, ...others].map((entry) => {
         const [label, value, raw] = totalTooltipLines(entry);
         return <MetricCard key={entry.key}
           label={label}

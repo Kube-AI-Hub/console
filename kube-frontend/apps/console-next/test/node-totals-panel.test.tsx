@@ -88,7 +88,7 @@ describe('node detail resource totals', () => {
     expect(totals.textContent).not.toContain('nvidia.com/gpu');
   });
 
-  it('leaves hugepages out of the totals', async () => {
+  it('leaves hugepages out of the totals, with accelerators first', async () => {
     stub();
     const view = mount();
     await screen.findByText('amd64');
@@ -96,7 +96,15 @@ describe('node detail resource totals', () => {
     const totals = view.container.querySelector('[data-ai-id="node-detail:totals"]')!;
     await waitFor(() => expect(totals.querySelector('[data-ai-resource="nvidia.com/gpu"]')).not.toBeNull());
     const keys = [...totals.querySelectorAll('[data-ai-resource]')].map((node) => node.getAttribute('data-ai-resource'));
-    expect(keys).toEqual(['cpu', 'memory', 'pods', 'ephemeral-storage', 'nvidia.com/gpu']);
+    /*
+     * Accelerators first, then the core capacity.
+     *
+     * On an AI node the card count is what identifies the machine and 128 cores is
+     * the context; the old order put the GPU fifth, so the reader scanned past three
+     * numbers every node has to reach the one that makes this node different.
+     * `hugepages-*` is still absent — it is capacity the page does not total.
+     */
+    expect(keys).toEqual(['nvidia.com/gpu', 'cpu', 'memory', 'pods', 'ephemeral-storage']);
   });
 
   it('names the allocation rows, and lists every resource including hugepages', async () => {

@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n';
@@ -72,9 +73,9 @@ describe('node metric blocks', () => {
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
     /*
-     * `MetricCard` puts a ref-holder div between the group and each tile, so the keys
-     * are one level down. Counting `.ai-spotlight` rather than `[data-stat-key]`
-     * because the attribute is stamped on both the tile and its `<dd>`.
+     * `MetricCard` wraps each tile in a spotlight div, so the key lives one level
+     * down. Reading it off the tile itself (`[data-stat-key]`) would also match the
+     * value node inside, which carries the same attribute.
      */
     const order = [...usage.querySelectorAll('.ai-spotlight')].map((node) => node.getAttribute('data-stat-key'));
     expect(order.slice(0, 2)).toEqual(['gpu', 'gpuMemory']);
@@ -96,8 +97,6 @@ describe('node metric blocks', () => {
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
-    // The tile wrapper is the direct child; the inner button carries the same
-    // `data-stat-key`, so a plain query would hit the wrong node.
     const tile = () => [...usage.querySelectorAll('.ai-spotlight')]
       .find((node) => node.getAttribute('data-stat-key') === 'gpu') as HTMLElement;
     /*
@@ -107,21 +106,79 @@ describe('node metric blocks', () => {
      * a meaning for anyone reading the page without a pointer.
      */
     await waitFor(() => expect(tile()).toHaveTextContent('GPU 用量'));
-    expect(tile()).toHaveTextContent(/\d+(\.\d+)?\s*\S+\s*\/\s*\d+/);
+    expect(tile()).toHaveTextContent(/\d+(\.\d+)?\s*\S+/);
     expect(tile()).toHaveTextContent('%');
   });
 
-  it('does not make a readout tile look clickable', async () => {
+  it('makes each tile a control, with the first one selected', async () => {
+    /*
+     * The tiles choose what the plot below draws, so they are buttons — the previous
+     * read-only band had a separate metric dropdown, and the reader had to re-find in
+     * that list the resource they had just been looking at.
+     */
     stub();
     const view = mount();
     await screen.findByText('amd64');
     const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
-    const tile = [...usage.querySelectorAll('.ai-spotlight')]
-      .find((node) => node.getAttribute('data-stat-key') === 'gpu') as HTMLElement;
-    // Hover feedback yes, click affordance no: the tile is a readout.
-    expect(tile.className).toContain('ai-spotlight');
-    expect(tile.className).not.toContain('cursor-pointer');
-    expect(tile.className).not.toContain('ai-lift');
+    const tiles = [...usage.querySelectorAll('.ai-spotlight')];
+    for (const tile of tiles) expect(tile.className).toContain('cursor-pointer');
+    const pressed = tiles.filter((tile) => tile.getAttribute('aria-pressed') === 'true');
+    expect(pressed).toHaveLength(1);
+    // Accelerators first, so the selected one is the GPU card on this node.
+    expect(pressed[0]!.getAttribute('data-stat-key')).toBe('gpu');
+  });
+
+  it('switches the plotted metric when another card is clicked', async () => {
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+    const usage = view.container.querySelector('[data-ai-id="node-detail:usage"]')!;
+    const card = (key: string) => [...usage.querySelectorAll('.ai-spotlight')]
+      .find((node) => node.getAttribute('data-stat-key') === key) as HTMLElement;
+
+    // The plot starts on the GPU metric.
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="node-detail:trend"]'))
+      .toHaveTextContent('GPU 用量'));
+
+    await userEvent.click(card('memory'));
+
+    await waitFor(() => expect(card('memory')).toHaveAttribute('aria-pressed', 'true'));
+    expect(card('gpu')).toHaveAttribute('aria-pressed', 'false');
+    // One plot, and it is now memory — not a second chart, not still the GPU curve.
+    const trend = view.container.querySelectorAll('[data-ai-id="node-detail:trend"]');
+    expect(trend).toHaveLength(1);
+    expect(trend[0]).toHaveTextContent('内存使用率');
+  });
+
+  it('renders one usage block that owns both the cards and the plot', async () => {
+    /*
+     * The merge is the point: a reader should not have to connect a card grid to a
+     * chart that lives in its own section. The block is the handle, and both halves
+     * are inside it.
+     */
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+    const block = view.container.querySelector('[data-ai-id="node-detail:usage-block"]')!;
+    expect(block.querySelector('[data-ai-id="node-detail:usage"]')).not.toBeNull();
+    expect(block.querySelector('[data-ai-id="node-detail:trend"]')).not.toBeNull();
+  });
+
+  it('offers an auto-refresh switch on the trend, on by default', async () => {
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+    const trend = view.container.querySelector('[data-ai-id="node-detail:trend"]')!;
+    // `ChartPanel` renders the toggle as a pressed-state button with an explicit
+    // label, so its absence would mean the switch was never wired.
+    const toggle = trend.querySelector('button[aria-pressed][aria-label*="自动刷新"]');
+    expect(toggle).not.toBeNull();
+    /*
+     * On by default, matching the cluster overview: a node page is opened to watch
+     * something, and a reader who has to find a switch before the numbers move is
+     * watching a photograph. The 监控 tab's shared toolbar does the same.
+     */
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('marks each total with a glyph too', async () => {

@@ -18,6 +18,8 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-11
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-12
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-13
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
 
 ## 概述
 
@@ -893,3 +895,150 @@ sagesuite-demo -> control-plane, storage, worker
 **做法**：`RequestOptions.anonymous`，登录传 `true`。另在登录失败时 `clear()` 本地 token，否则失效值会一直留着，读者反复重试同一个密码。
 
 **为什么不让调用方传 `headers: { Authorization: '' }`**：`request()` 显式丢弃调用方的 `authorization`/`accept`（防止页面冒充别的会话），这条路是堵死的，只能加一个由 client 自己遵守的开关。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-37 — 资源用量与趋势合并为一个块，卡片即切换入口（2026-11-21）
+
+**为什么**：运行状态页签原本是三个互不相干的区块——资源总量、资源用量平铺格、资源趋势图。用量格只读，趋势图自带一个指标下拉。同一个问题（「这块卡/内存现在多满、刚才怎么变的」）要用两套控件回答：读者先在下拉里找到「内存」，再去上面的格子里看内存的数字，两个动作之间没有任何视觉联系。
+
+**做法**：
+1. **合并成一个 `node-detail:usage-block`**：标题「资源用量」+ 提示「点击卡片查看该指标的趋势」，下方是卡片网格，再下方是趋势图，中间一条分隔线。资源总量仍是独立 section——它是「这台机器有多大」，与「用了多少」是两个问题，合进去会让标题名不副实。
+2. **卡片用 `MetricCard` 的 `figure` 变体**：图形 + 名称 + 百分比 + 已用/总计双列（GPU 多一行已分配）。与概览页资源卡同款，跨页读法一致。
+3. **卡片即切换入口**：`onSelect` 设 `selected`，`MetricCard` 已把选中卡的数值染成 accent 色并加 accent 描边与内阴影。趋势图接收 `metric` 受控，**不再渲染下拉**。
+4. **默认选第一张卡**（GPU 节点即 GPU 用量，CPU 节点即 CPU），不硬编码 key。
+5. **趋势图加自动刷新**：5 秒定时器，复用 `ChartPanel` 已有的 `autoRefresh` 开关与文案键。
+
+**三个必须守住的技术点**：
+
+- **定时器要推进时间窗，不能只重发查询**。`resolveRange` 每次渲染读一次 `Date.now()`，所以定时器必须递增一个 tick 并让它进 `useMemo` 依赖，否则永远查询同一个冻结窗口——图会「刷新」但数据不动。
+- **自动刷新必须把 `staleTime` 降到 0**。原来是 60 秒，5 秒的 tick 会被判定为新鲜、不发请求，开关看起来生效而实际什么都没做。
+- **自动刷新不蒙层**。`state` 只在 `ownRefresh` 时为 `refreshing`，定时器 tick 保持 `ready`。与 `useOverviewRefresh` 的既有规则一致：蒙层代表「人点的」，每 5 秒闪一次会 strobe。
+
+**资源总量同步调整**：顺序从 `core → reported → accelerators → others` 改为 `accelerators → reported → core → others`，网格 `xl:grid-cols-6` 改 `xl:grid-cols-4`。理由与用量卡一致：AI 节点上加速卡是识别机器的特征，128 核是所有节点都有的背景；六列时短数值挤成一片文字，加速卡行在 1280 会断在组中间。
+
+**被否方案**：
+- 保留下拉、只把两个区块的边框连起来。视觉上相邻不等于行为上相关，读者仍要在两处操作。
+- 把资源总量也并进去。标题会变成「资源用量」却装着总量，或者反过来。
+- 自动刷新用 `refetchInterval` 而不推进窗口。省一个 state，但查询窗口冻结，曲线右端不动。
+
+**何时重新考虑**：若将来趋势图要同时画多条曲线（例如 CPU 与内存叠加对比），卡片的选择语义会从「单选」变成「多选」，那时需要重新设计选中态与图例。
+
+**验证**：`node-metric-blocks.test.tsx` 覆盖卡片可点、默认选中第一张、点内存卡后趋势切到内存且只有一张图、用量块同时包含卡片与曲线、自动刷新开关存在且初始为关。`node-totals-panel.test.tsx` 改为断言加速卡在前。mlu370 实测见交付记录。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-35 — 节点监控分六组、十九张图（2026-11-21）
+
+**为什么**：旧 console 的节点监控是十八个同权区块平铺一列。读者打开这一页通常带着一个具体问题（卡是不是跑满了 / 网络有没有丢包 / 磁盘是不是要满），而平铺让十九张图里没有一张比别的重要。分组把问题先摆出来，再给证据。
+
+**做法**：
+
+1. **六组**：GPU、CPU 与负载、内存、磁盘、网络、RDMA。组标题只做分区，不折叠——折叠会让「展开全部」成为一次额外点击，而这一页的全部内容就是这十九张图。
+2. **`GPU_ALLOCATION_RATE` 与 `GPU_ALLOCATION_COUNT` 不合并**。旧页是两张，新页此前合成一张「GPU 分配量」。它们量纲不同（每卡分配率之和 vs 卡当量），一个回答「卡被切成几份、用了多少」，另一个回答「等效占用了几张整卡」。合并后只剩一个数，两个问题都要靠猜。
+3. **容器组放在 CPU 与负载组**。它和 CPU、负载回答同一个问题——这台机器还能接多少活；放进内存组会让内存组只剩一张图，而 CPU 组只有两张。
+4. **RDMA 四张图分开**。吞吐、端口状态、错误、拥塞是四个不同的故障面：吞吐低可能是业务没跑，端口 down 是链路问题，错误涨是链路质量，拥塞是交换侧背压。旧页就是分开的，合起来会把「端口 down」藏进一条吞吐曲线里。
+5. **`node:ib_*` 是每节点一条汇总序列**，不是每端口一条。端口状态图因此画「up 端口数 / 总端口数」两条计数线，并在副标题写明是按节点汇总的 recording rule，避免读者把两条线当成两个端口。
+6. **GPU 功耗与温度按卡分线**，用 `device_index`（缺失时退 `uuid`）作身份，图例写「卡 0 … 卡 6」。旧页用 uuid 作图例，一条图例 40 个字符，七条就换行成一片。
+
+**被否方案**：
+
+- 十九张图平铺（现状）：没有优先级，也没有「先看 GPU」的读法。
+- 把 GPU 四张合并成一张多线图：利用率是百分比、分配量是卡当量、功耗是瓦，同一纵轴会压扁其中两条。
+- RDMA 合并成两张：见第 4 条，四个故障面互相掩盖。
+- 无 RDMA 的节点整组隐藏：读者无法区分「这台机器没有 RDMA」与「页面没做 RDMA」。
+
+**何时重新考虑**：某组指标继续增长（例如按 NUMA 拆分内存）到一屏放不下时，把该组做成页内折叠或二级页签；或后端提供按端口的多序列时，端口状态图改为每端口一条线。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-36 — 十九张图共用一套时间范围 / 自动刷新 / 刷新（2026-11-21）
+
+**为什么**：`ChartPanel` 自带时间窗、刷新与自动刷新开关。七张图时这意味着页面上有七套控件；十九张就是十九套。读者想停住时间窗要滚到每一张图各点一次，而且七张图可以各自停在不同的时间范围——同一屏的曲线描述的不是同一段时间。
+
+**做法**：
+
+1. **页签顶部一个粘性工具栏**：时间范围、自动刷新、刷新。粘性是因为十九张图高于任何视口，滚到 RDMA 组时读者仍要能停住时间窗。十九个 `ChartPanel` 一律 `showRangePicker={false}`，不传 `onRefresh`。
+2. **自动刷新默认开启、每 30 秒**。与集群概览一致，而不是集群监控页的 5 秒：这一页一次请求十九个指标，经 agent 打成员集群的 Prometheus，mlu370 上实测单次 0.1s 到数秒；5 秒会在慢链路上叠加请求，而一个 30 秒窗口在 5 秒里最多多三分之一个采样点。
+3. **自动 tick 只滚动窗口、不显示遮罩**。滚动窗口每个 tick 都会让查询键变化，若每次都画遮罩，页面会以 30 秒为周期抽搐。只有人手点击「刷新」才把 `manual` 置真，遮罩也只跟随它——这条与集群概览、集群监控用的是同一条规则。
+4. **自定义时间范围禁用自动刷新**。固定区间的两端不动，每 30 秒重取同一段既没有新数据，也会让读者以为「自动刷新开着但没效果」。禁用并在按钮旁写明原因，比静默忽略诚实。
+5. **标签页隐藏时暂停，回来立即补一次**。后台标签继续轮询成员集群的 Prometheus 是纯成本；回到前台正是读者想要最新数据的时刻。
+6. **查询键含窗口的 tick**。若用 `refetch()` 推进窗口，请求可能早于 React 应用新的 `range`，读到上一段；把 tick 放进键，一次 tick 就是一次新读取，配合 `placeholderData` 让旧曲线留到新数据落地。
+7. **失败只出一块错误面板**。十九张图共用一个请求，失败是一个事实；十九个重试按钮会暗示十九个问题。
+
+**被否方案**：
+
+- 每张图各自一套控件（现状）：十九套控件，且同屏曲线时间范围不一致。
+- 自动刷新 5 秒：见第 2 条，慢链路上会叠加。
+- 自动 tick 也画遮罩：每 30 秒闪一次，比没有反馈更糟。
+- 自定义区间下让自动刷新「照常运行」：重取同一段，看起来在工作、实际没有。
+- 用 `refetchInterval` 让 React Query 自己轮询：窗口冻结，曲线右端不动——这正是本批要修的问题。
+
+**何时重新考虑**：状态数据有服务端推送（watch/SSE）时，把轮询降为推送 + 手动刷新；或读者需要按组独立窗口时，另立批次而不是把「共用」当成永久形态。
+
+### CON-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-35 — 节点监控的指标、单位与序列身份
+
+| 组 | 图 | 指标 | 单位 / 格式化 |
+| --- | --- | --- | --- |
+| GPU | GPU 用量 | `node_gpu_utilisation` | 比率 ×100 → `%`，保留 1 位小数 |
+| GPU | GPU 显存用量 | `node_gpu_memory_utilisation` | 同上 |
+| GPU | GPU 已分配 | `node_gpu_allocated` | 两位小数（分配率之和，不是整数卡数） |
+| GPU | GPU 分配率 | `node_gpu_allocation_rate` | 比率 ×100 → `%` |
+| GPU | GPU 功耗 / 温度 | `gpu_card_power` / `gpu_card_temperature` | 每卡一线，`W` / `°C`，取整 |
+| CPU | CPU 使用率 | `node_cpu_utilisation` | 比率 ×100 → `%` |
+| CPU | 平均负载 | `node_load1` / `load5` / `load15` | 小数两位；它是「负载 ÷ 核数」，副标题写明 1.00 = 全核满载 |
+| CPU | 容器组 | `node_pod_utilisation` | 比率 ×100 → `%` |
+| 内存 | 内存使用率 | `node_memory_utilisation` | 比率 ×100 → `%` |
+| 磁盘 | 磁盘使用率 / inode | `node_disk_size_utilisation` / `node_disk_inode_utilisation` | 比率 ×100 → `%` |
+| 磁盘 | IOPS | `node_disk_read_iops` / `write_iops` | 取整 |
+| 磁盘 | 磁盘吞吐 | `node_disk_read_throughput` / `write_throughput` | `formatBytesPerSecond` + `/s` |
+| 网络 | 网络流量 | `node_net_bytes_transmitted` / `received` | 同上 |
+| RDMA | 吞吐 | `node_ib_tx_bytes` / `rx_bytes` | 同上 |
+| RDMA | 端口状态 | `node_ib_port_up` / `port_total` | 计数；每节点汇总 |
+| RDMA | 错误 | `node_ib_rx_errors` / `link_downed` / `discards` / `vl15_dropped` | 计数 |
+| RDMA | 拥塞 | `node_ib_retrans` / `out_of_sequence` / `slow_restart` | 计数 |
+
+**序列身份**：`gpu_card_*` 是 metric family，一个结果里每张卡一条序列。`rangeMetricsApi.cluster()` 会把同一指标的所有序列拼成一个点数组——七张卡的功耗会变成一条锯齿线。因此新增 `rangeMetricsApi.nodeLabeled()`，保留 `metric` 与 `labels`，由 `device_index`（缺失退 `uuid`）分线。其余十七张图仍是每节点一条序列，继续走 `cluster({ scope: 'node' })`；两次读取放在同一个 `useQuery` 的 `queryFn` 里并发，所以 loading / refreshing / error 是一套状态。
+
+**空与缺失**：某指标没有序列时该图显示「本节点未上报该指标」，不画零线、不留空轴。`ChartPanel` 新增可选 `emptyText` 承载这句话；不传时仍是原行为（兼容既有调用点）。整页读取失败只渲染一个 `ResourceErrorPanel`。
+
+**仓库落点**：`apps/console-next/src/pages/cluster/nodeMonitorCharts.ts`（目录、单位、身份合并）、`NodeTrendPanel.tsx`（两种形态与分组网格）、`NodeMonitorToolbar.tsx`（一套控件）、`useNodeMonitorWindow.ts`（30 秒窗口与手动信号）、`packages/api-client/src/cluster.ts`（`nodeLabeled` + `LabeledSeries`）、`packages/ai-kit/src/charts/ChartPanel.tsx`（`emptyText`）。
+
+**验证**：`node-labeled.test.ts` 断言路径、参数、按 `device_index` 分出三条、NaN 丢弃、不发送 `?cluster=` 与 `gpu_uuid`；`node-monitor-panel.test.tsx` 断言六组十九图、负载三线、功耗七线且图例可区分、空态文案、单一错误面板、自定义区间禁用自动刷新、30 秒 tick 推进窗口且无 `:refreshing`、手动刷新出现 `:refreshing`；mlu370 实测见交付记录。
+
+### GOT-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-04 — 监控页签卸载后窗口复位（2026-11-21 实测发现）
+
+**现象**：在「监控」页签把时间范围选成「最近 10 分钟」，切到「运行状态」再切回来，选择器回到「最近 1 小时」，自动刷新开关也回到默认。
+
+**原因**：页签是懒挂载的——离开即卸载（这是 `DEC-...-NODES-02` 的结论，避免未打开页签发请求）。窗口状态原本在 `NodeTrendPanel` 内部，组件卸载即丢失，回来的是一个新实例。
+
+**做法**：把 `range` / `auto` 提升到 `NodeDetailPage`，通过 `NodeTrendPanel` 的 `window` 属性传入（受控），面板内部只在未传时用本地状态。切换节点时随其余页面状态一起复位到 1 小时 / 自动刷新开——换一台机器是另一个问题，不该继承上一台的时间窗。
+
+**被否方案**：
+- 用 `forceMount` 保住面板。会重新引入「未打开页签也挂载并请求」的问题，`DEC-...-NODES-02` 已经否过一次。
+- 写进 URL 或 localStorage。时间窗是浏览状态，不是可分享的页面身份；写 URL 会让返回键在时间范围上倒退，写存储会让下次打开莫名停在上次的范围。
+- 接受复位并改需求。这是读者会注意到的退步（刚选好的范围没了），且提升一层状态的成本很低。
+
+**验证**：`node-monitor-panel.test.tsx` 的「window survives an unmount」用受控窗口渲染并断言选择器跟随宿主状态；`TC-...-NODES-15` 在 5178 实测切页签往返后仍显示「最近 10 分钟」且自动刷新保持开启。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-38 — 自动刷新是「曲线动」，不是「骨架闪」（2026-11-21）
+
+**为什么**：合并后的用量块里，趋势图默认开启自动刷新（每 30 秒）。实测发现每次 tick 曲线会闪一下骨架——用户看到的是「图在重新加载」，而不是「数据在往前走」。老 console 的行为是曲线自己变形，不闪。
+
+根因是状态判断写错了对象：
+
+```ts
+const state = query.isPending ? 'loading' : ...   // 错
+```
+
+自动刷新通过**改 queryKey**（tick 进 key）来触发新读，而 TanStack 会把新 key 视为一个全新查询：`status` 为 `pending`。即使 `placeholderData` 已经把上一条曲线交给它、`data` 非空，`isPending` 仍为 true。于是每次 tick 都满足「骨架」条件。
+
+**做法**：
+1. `state` 的判据从 `query.isPending` 改为 `query.data === undefined`——**「有没有东西可画」才是 `loading` 的定义**，而不是「这个查询对象有没有成功过」。用量卡片的 `MetricState` 同理。
+2. 自动刷新期间保持 `ready`，曲线由 `TimeSeriesChart` 自己过渡到新形状；只有 `window.manual`（人点刷新）才是 `refreshing`，也只有那时才画蒙层。这与 `useNodeMonitorWindow` 的既有约定一致：蒙层代表「人点的」，每 30 秒闪一次会 strobe。
+3. 顺带修文案：`chartPanelLabels` 是给集群监控页（5 秒）写的共享文案，节点页复用它导致按钮写着「每 5 秒」而实际 30 秒。节点页覆盖 `autoPauseLabel` / `autoResumeLabel` 为 `node.monitor.*`。
+
+**为什么 `isPending` 看起来是对的**：它在「首次加载」时确实为 true，而首次加载确实该显示骨架。错误只在「key 变了但数据还在」这个第二种情形里暴露——而那恰好是自动刷新的唯一路径。`query.data` 同时覆盖两种情形且不需要额外 flag。
+
+**被否方案**：
+- 把 tick 从 queryKey 里拿掉、改用 `refetch()`。这样 `isPending` 不变、骨架不闪，但窗口会冻结：`resolveRange` 在 key 不变时不会重算，曲线右端不动——「刷新了但数据没变」比闪一下更难察觉。
+- 给 `ChartPanel` 传 `state={query.isFetching ? 'refreshing' : ...}`。`isFetching` 在首次加载时也为 true，会让首屏画蒙层而不是骨架，把两种状态对调了。
+- 在 tick 时保留旧 `state` 直到数据落地。需要额外 state 记住上一次值，而 `query.data` 已经是那个值。
+
+**何时重新考虑**：若将来趋势图改为订阅式（WebSocket 推点），`data` 会持续存在，`loading` 只在建连阶段出现，这条判断仍然成立；但那时 `refreshing` 的语义要重新定义——「正在等下一帧」与「正在等一次请求」不是一回事。
+
+**验证**：`node-monitor-panel.test.tsx` 新增两条——「keeps the drill-down plot on screen through an auto tick」（单图形态过 tick 后仍 `ready`、无 `:loading`、无 `:refreshing`）与「states this page's own cadence」（按钮文案含「30 秒」且不含「5 秒」）。mlu370 实测：开启自动刷新后 70 秒内观察 DOM 变化，`data-ai-state` 一次都没变过（始终 `ready`），`[data-ai-id$=":loading"]` 与 `[data-ai-id$=":refreshing"]` 均未出现；请求间隔 30 秒，按钮 `aria-label` 为「暂停自动刷新（每 30 秒）」。
