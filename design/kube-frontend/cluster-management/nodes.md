@@ -34,6 +34,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-30
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-32
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-31
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28
@@ -1733,3 +1734,27 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若页内要支持改键，先解决「键冲突时保留哪一行」，再谈把新增搬进来；若标签数量常态超过 100 条，需要的是分页或虚拟列表，而不是更多行内控件；若候选值需要按标签键区分（例如某个键只接受 `true`），把 `COMMON_LABEL_VALUES` 换成键到候选的映射。
 
 **验证**：`node-metadata-panel.test.tsx` 二十一条——「无保存通道时不渲染行内控件」「点编辑打开弹窗且列表不出现输入框」「弹窗只发一个键的 patch，版本取本次读取而非页面加载时的」「每次打开都重新读取，两次写入各用自己那次读到的版本」「弹窗候选含 true/false/on/off」「非法值不写入且弹窗不关闭」「取消不写入、重开回到节点当前值」「值未变化不写入」「删除需确认且确认框显示键值对」「取消删除不写入」等；`node-controls.test.tsx` 八条，其中「打开时重新读取、409 后保持打开并再次读取，重试使用新版本」一条覆盖冲突路径；`label-editor.test.tsx` 十二条；全量 `console-next` 542 条通过。浏览器实测（mlu370，`host/njc-0f06-ai02-ds4`）：弹窗打开前后 16 行的每行高度数组完全相同、列表内 `input` 数为 0；弹窗 512×429，值字段 444×36，1024 与 1440 两档 `scrollWidth - clientWidth` 均为 0；候选四项为「true 是 / false 否 / on 开 / off 关」；非法值「bad value!」在弹窗内标红且弹窗保持打开；`编辑标签` 对话框的值字段同样弹出四个候选。**冲突路径实测**：打开编辑值弹窗时网络里先出现一次节点 GET（`data-ai-state="loading"` → `ready`），随后从页面外把同一节点改成 `external` 制造并发；提交得到 409，弹窗保持打开、输入仍是 `v2`、显示「本次修改没有写入…请再提交一次」，并立刻再 GET 一次（版本 `…851` → `…861`）；在同一次打开内再按保存得到 200，patch 体为 `{resourceVersion: '194681861', labels: {<key>: 'v2'}}`，随后弹窗关闭、行显示 `v2`。删除同样先 GET（读到的版本 `…834`）再 patch 200。深色主题下逐项核对（[弹窗](/tmp/label-shots/x-dark-dialog.png)、[候选](/tmp/label-shots/x-dark-suggest.png)、[非法值](/tmp/label-shots/x-dark-invalid.png)）。UI 用例 `TC-…-NODES-31` 重写为弹窗流程并实测通过，含「弹窗打开前后每行高度相等」的断言。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-66 — 容器组页签的项目与状态在浏览器里筛选（2026-11-22）
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-32`。
+
+**为什么**：一个节点上常常跑着几十上百个容器组，来自十几个项目，其中少数在等待或反复重启。「这个项目在这台机器上有什么」「哪个不是运行中」是读者打开这个页签最先问的两个问题，而此前只能靠搜索框逐字匹配名字。
+
+**做法**：
+1. **筛选在客户端做**。该页签的容器组列表是一次分页扫完的（`nodeName` 过滤 + `continue`），响应里已经有每一行的 `namespace` 与 `status`；再发一次带 `namespace=` 或状态参数的请求只会重新下载同一份数据。筛选因此是一次 re-render，不是一次往返。
+2. **项目选项来自当前节点的行**，不是集群全部项目：读者要选的是「这台机器上有东西的项目」，列出 200 个空项目只会让选择更慢。按名称排序、可输入缩小范围（`searchable`），因为项目名长且多。
+3. **状态选项用客户端词表**（`running` / `waiting` / `terminated`），不是 API 的 `Running` / `Pending` / `Succeeded` 阶段：单元格打印的是同一个值经 `statusLabel` 的结果，读者选的词必须与列里看到的一致。
+4. **切换节点或页签即清空两个筛选**：上一台机器的项目名在这台上可能不存在，而事件行没有容器组状态可比。
+5. **筛选属于「narrowed」**：`schema.narrowed` 同时看搜索与两个筛选，空结果因此说「没有匹配」而不是「没有数据」，并给出清空搜索与筛选的按钮。
+6. **顺带修一个既有缺陷**：`statusLabel` 没有 `terminated` 的映射，处于终止阶段的容器组会打印原始 `terminated`。加筛选时选项与列必须说同一个词，这个缺口才暴露出来。
+
+**被否方案**：
+- 服务端筛选。该读接口没有状态/命名空间参数（旧 console 的容器组页签也没有），为两个本地筛选新增后端参数不划算；而且分页扫完后本地筛选是即时的。
+- 项目选项取集群命名空间列表。读者要选的是本节点上有的项目，全量列表里绝大多数选项选中后是空表。
+- 状态选项用 API 阶段名。`Pending` 与单元格里的「等待中」对不上，选完看到的是同一批行换了词。
+- 把两个筛选放在列头上。名称单元格已经承载状态，一个两行标题旁边再挂筛选控件会挤；项目与状态都跨行筛选，属于工具栏。
+
+**何时重新考虑**：若单节点容器组数量增长到需要服务端分页（而不是一次扫完），筛选必须随分页下推到服务端，否则只能筛当前页；若状态词表扩充（例如区分 `CrashLoopBackOff`），选项需要跟着改并同步 `statusLabel`。
+
+**验证**：`node-pods-tab.test.tsx` 三条——项目选项来自本节点的行且选中后只剩该项目的行、状态选项为三个且选中后只剩已终止的行、无匹配时显示「没有匹配」并可清空；`status-labels.test.ts` 覆盖 `terminated` 的翻译。

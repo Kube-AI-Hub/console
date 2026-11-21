@@ -94,7 +94,6 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
   const workspaceOf = useClusterProjectIndex(cluster);
   const readiness = useClusterReady(cluster);
   const list = useResourceListState<'name'>({ defaultSortBy: 'name', resetOn: [cluster, node, kind] });
-
   const query = useQuery<Row[]>({
     queryKey: ['node-resources', cluster, node, kind],
     /*
@@ -107,6 +106,67 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
      */
     queryFn: ({ signal }) => kind === 'pods' ? nodeResourcesApi(api).pods({ cluster, node, signal }) : nodeResourcesApi(api).events({ cluster, node, signal }),
   });
+
+  /*
+   * 项目 and 状态 filters.
+   *
+   * Both narrow a list that is already loaded whole (one node's pods, read in one
+   * paged sweep), so they filter in the browser rather than sending a second request:
+   * the node read has no status/namespace parameter that the old console used, and a
+   * round trip per keystroke would make a 185-pod node feel slower than the table.
+   *
+   * Reset on node or tab change: a project name from the previous node may not exist on
+   * this one, and an event row has no pod status to match.
+   */
+  const [projectFilter, setProjectFilter] = React.useState('');
+  const [statusFilter, setStatusFilter] = React.useState('');
+  React.useEffect(() => {
+    setProjectFilter('');
+    setStatusFilter('');
+  }, [cluster, node, kind]);
+
+  /** Every project this node's pods belong to, in first-seen order. */
+  const projectOptions = React.useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const row of (query.data ?? []) as Row[]) {
+      if (!('namespace' in row) || !row.namespace) continue;
+      if (!seen.has(row.namespace)) seen.set(row.namespace, row.namespace);
+    }
+    return [...seen.keys()].sort((left, right) => left.localeCompare(right))
+      .map((namespace) => ({ value: namespace, label: namespace }));
+  }, [query.data]);
+
+  const projectFilterControl = React.useMemo(() => ({
+    key: 'project',
+    title: t('cluster.workloads.column.project'),
+    allLabel: t('node.pods.filter.allProjects'),
+    options: projectOptions,
+    // A node can run pods from dozens of projects; typing part of a name beats scrolling.
+    searchable: true,
+    emptyText: t('node.pods.filter.noProject'),
+    aiId: 'node-pods:filter:project',
+    // 312px: project names here run to ~40 characters (`envoy-ai-gateway-system`), and the
+    // 208px trigger ellipsised most of them. 50% wider than the shared `w-52` default.
+    widthClass: 'w-full sm:w-[19.5rem]',
+  }), [t, projectOptions]);
+
+  const statusFilterControl = React.useMemo(() => ({
+    key: 'status',
+    title: t('workloads.filter.statusLabel'),
+    allLabel: t('workloads.filter.status'),
+    /*
+     * The three states a pod reports in this client's vocabulary (`POD_STATUS`), not the
+     * API's `Running` / `Pending` / `Succeeded` phases: the cell prints `statusLabel` of
+     * the same value, so the option a reader picks is the word they see in the column.
+     */
+    options: [
+      { value: 'running', label: t('workloads.filter.status.running') },
+      { value: 'waiting', label: t('workloads.filter.status.waiting') },
+      { value: 'terminated', label: t('workloads.status.terminated') },
+    ],
+    aiId: 'node-pods:filter:status',
+    widthClass: 'w-full sm:w-40',
+  }), [t]);
 
   /*
    * Current values are a **second** read, and its failure must not take the list down:
@@ -124,8 +184,15 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     retry: false,
   });
 
-  const filtered = (query.data ?? []).filter((row) =>
-    JSON.stringify(row).toLowerCase().includes(list.search.toLowerCase()));
+  const filtered = (query.data ?? []).filter((row) => {
+    if (!JSON.stringify(row).toLowerCase().includes(list.search.toLowerCase())) return false;
+    // The filters are client-side: the node read returns every pod on the node in one
+    // sweep, so narrowing it here is a re-render, not a second round trip.
+    if (projectFilter && (!('namespace' in row) || row.namespace !== projectFilter)) return false;
+    if (statusFilter && (!('status' in row) || row.status !== statusFilter)) return false;
+    return true;
+  });
+  const narrowed = Boolean(projectFilter || statusFilter || list.search.trim());
 
   /*
    * Trends are read for the **visible page only**.
@@ -410,6 +477,13 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
         />;
       },
     } : {}),
+    /*
+     * The project and status pickers narrow several rows at once, so they live in the
+     * toolbar rather than on a column header — the name cell already carries the status,
+     * and a header filter on it would have to sit beside a two-line title.
+     */
+    ...(kind === 'pods' ? { filters: [projectFilterControl, statusFilterControl] } : {}),
+    narrowed,
     empty: {
       title: t('common.empty'),
       description: t('node.resources.empty'),
@@ -424,7 +498,10 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
       // Without this the search box falls back to ai-kit's built-in wording, which
       // does not follow the language switcher. Named after the search target, like the
       // node list's "清除按名称或 IP 搜索", so the two read as one family.
-      clearSearch: t('node.filter.clear', { title: t('cluster.searchPlaceholder') }) },
+      clearSearch: t('node.filter.clear', { title: t('cluster.searchPlaceholder') }),
+      // One button clears the search and both pickers, so a reader who filtered to
+      // nothing has a way back that does not mean re-picking each control.
+      clearFilters: t('node.filter.clearAll') },
     pagination: { page: list.page, pageSize: list.pageSize, total: filtered.length, pageSizeOptions: [20, 50, 100] },
   };
 
@@ -458,6 +535,16 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
         <ResourceList schema={schema} rows={pageRows}
           loading={query.isPending} searchValue={list.keyword} onSearchChange={list.setKeyword}
           refreshing={query.isFetching && !query.isPending}
+          {...(kind === 'pods' ? {
+            filters: { project: projectFilter, status: statusFilter },
+            onFiltersChange: (next: Record<string, string>) => {
+              setProjectFilter(next['project'] ?? '');
+              setStatusFilter(next['status'] ?? '');
+              // A narrowed list starts at page one: otherwise the reader lands on an
+              // empty page three of a one-page result.
+              list.setPage(1);
+            },
+          } : {})}
           onPageChange={list.setPage} onPageSizeChange={list.setPageSize} onRefresh={() => void query.refetch()}
           {...(kind === 'pods' ? { rowClickable: true, expandAiPrefix: 'node-pods:expand' } : {})} />
       </>}

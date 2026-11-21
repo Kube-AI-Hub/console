@@ -244,3 +244,17 @@
 
 **复验**：typecheck 0 error、build 通过、`node-pods-tab` 12 passed；串行 E2E 四条 **4 passed（25.78s）**。实机测量：图标框 28×28、图形 18×18、日志按钮 24px 高且文字为「日志」、行高 64px。
 截图：`artifacts/test_TC_…_NODES_26[chromium]/node-pods-container-row.png`。
+
+## 15. 追加变更（2026-11-22，第七次产品复核：项目与 IP 合并、项目/状态筛选）
+
+**项目与容器组 IP 合成一列。** 两者都是「关于同一个容器组的一小段字符串」，各自独占一列时每列只有十来个字符宽。现在一列两行：项目在上、IP 在下，表头「项目 / 容器组 IP」，列表从七列降到六列。两行各有句柄（`node-pods:project` / `node-pods:pod-ip`），IP 文本仍只含主地址、`+N` 徽标是兄弟节点。实测：同一格内，项目 `argo` 在上、`10.233.64.105` 在下，左边缘均 972px，列宽 114px。
+
+**新增「项目」与「状态」筛选。** 都在工具栏、搜索框左侧：
+- 「项目」的选项来自**该节点当前容器组实际所属的项目**（实测 20 个，按名称排序，可输入缩小范围），不是集群全部项目；
+- 「状态」的选项是容器组自身的三个状态（运行中 / 等待中 / 已终止），与状态列用词一致；
+- 两者都在已读取的该节点列表上本地筛选，**不发起额外请求**；选中后回到第一页；切换节点或页签回到「全部」；筛选后无结果显示「没有匹配」的空态并可一键清空。
+
+**顺带修一个既有缺陷**：`statusLabel` 没有 `terminated` 的映射，处于终止阶段的容器组会打印原始 `terminated`。加筛选时选项与列必须说同一个词，这个缺口才暴露出来。
+
+**复验**：typecheck 0 error、build 通过、`node-pods-tab + node-events-tab` **16 passed**（新增三条筛选用例）；串行 E2E 五条 **5 passed（28.13s）**。实机确认：项目选项 20 个含「全部项目」，选中 `argo` 后 2 行且全属 `argo`；状态选项含三个中文词。
+截图：`artifacts/test_TC_…_NODES_32[chromium]/node-pods-filters.png`、`node-pods-filtered-project.png`、`node-pods-filtered-status.png`。

@@ -44,6 +44,12 @@ const STATUS_LOCALE_KEYS: Record<string, string> = {
   completed: 'workloads.filter.status.completed',
   error: 'workloads.filter.status.error',
   /*
+   * `terminated` is the third value `podStatus` returns (a pod in a terminal phase,
+   * `Succeeded` or `Failed`), and it had no label: the status filter could pick it
+   * while the column printed the raw token. Found by adding the filter, 2026-11-22.
+   */
+  terminated: 'workloads.status.terminated',
+  /*
    * The rest of the workload vocabulary (`WORKLOAD_STATUS` in the api-client): a deployment that
    * is stopped or rolling out must not print the raw enum on the cluster list while the project
    * list prints 「已停止」/「更新中」 — found by the breakpoint/theme sweep, 2026-11-19.

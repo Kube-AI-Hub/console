@@ -1,0 +1,32 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-32
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 容器组页签的项目与状态筛选
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-32
+story:
+- US5
+product: 在这台机器上只看某个项目、或只看不正常的容器组。
+preconditions:
+- 当前账号可读节点与容器组，节点上至少有一个容器组
+steps:
+- 打开一个运行中节点的详情，切到「容器组」页签
+- 观察工具栏，确认搜索框旁有「项目」与「状态」两个筛选控件
+- 打开「项目」，读取选项集合，选择一个项目
+- 打开「状态」，选择「已终止」
+- 再输入一个不可能匹配的名称，观察空态
+- 点击清空，观察列表恢复
+- 切换节点后再回到该页签
+- finally 不做写入，用例只读
+expected:
+- 「项目」的选项只包含本节点容器组实际所属的项目，按名称排序，可输入缩小范围
+- 「状态」的选项为运行中 / 等待中 / 已终止三个，与列表状态列的用词一致
+- 选中后列表只保留匹配的行，并回到第一页；不发起额外的列表请求
+- 无匹配时显示「没有匹配」的空态而不是「没有数据」，并提供清空搜索与筛选的入口
+- 切换节点或页签后两个筛选回到「全部」
