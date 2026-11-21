@@ -70,7 +70,13 @@ export function ClusterOverviewComponentsBlock({
 
   const chart = charts.find((entry) => entry.key === tab.chartKey);
   const lines = toTrend(chart);
-  const state = query.isPending ? 'loading' : query.isError ? 'error' : lines.length === 0 ? 'empty' : 'ready';
+  /*
+   * `data === undefined`, not `isPending`: an auto-refresh tick moves the window, the
+   * key changes, and the observer reports a brand-new query as `pending` even though
+   * `placeholderData` supplied the previous window's lines. Reading `isPending` here
+   * replaced the plot with a skeleton on every tick.
+   */
+  const state = query.data === undefined ? 'loading' : query.isError ? 'error' : lines.length === 0 ? 'empty' : 'ready';
 
   return (
     <section className="flex flex-col gap-3" data-ai-id="cluster-monitor:overview:components">

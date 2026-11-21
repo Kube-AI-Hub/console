@@ -285,7 +285,7 @@ const TREND_MEMORY_METRIC = 'namespace_memory_usage_wo_cache';
 
 /** CPU and memory series for one window, parsed from the range response. */
 function useProjectUsageTrend(cluster: string, namespace: string, range: { start: number; end: number; step: string }) {
-  const query = useQuery({
+  const query = useQuery<{ cpu: TrendPoint[]; memory: TrendPoint[] }>({
     queryKey: ['project-usage-trend', cluster, namespace, range.start, range.end],
     queryFn: async ({ signal }): Promise<{ cpu: TrendPoint[]; memory: TrendPoint[] }> => {
       const body = await apiClient.request<{
@@ -321,6 +321,16 @@ function useProjectUsageTrend(cluster: string, namespace: string, range: { start
       }
       return series;
     },
+    /*
+     * Keep the previous window's curves while the new one loads.
+     *
+     * The span is in the key, so changing the period — or a refresh that moves a
+     * rolling window — starts a brand-new query. Without a placeholder both panels
+     * swap their curves for skeletons, which reads as the chart being replaced rather
+     * than updated. The project is in the key too, so the placeholder only ever
+     * carries this project's own data.
+     */
+    placeholderData: (previous: { cpu: TrendPoint[]; memory: TrendPoint[] } | undefined) => previous,
   });
   return { query };
 }
@@ -337,6 +347,18 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
   const { query } = useProjectUsageTrend(cluster, namespace, resolved);
   const cpu = query.data?.cpu ?? [];
   const memory = query.data?.memory ?? [];
+  /*
+   * A reader's 刷新 draws the veil; a clock tick does not.
+   *
+   * `ChartPanel` only veils when `manualRefresh` is true, and this section's only
+   * refresh is the panel's own button — without the flag the click re-read the window
+   * with no feedback at all, so it looked inert for the length of the request.
+   */
+  const [ownRefresh, setOwnRefresh] = React.useState(false);
+  const refreshNow = React.useCallback(() => {
+    setOwnRefresh(true);
+    void query.refetch().finally(() => setOwnRefresh(false));
+  }, [query]);
 
   const labels: ChartPanelLabels = React.useMemo(
     () => ({
@@ -364,21 +386,13 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
     [t],
   );
 
-  const state: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = query.isPending
-    ? 'loading'
-    : query.isError
-      ? 'error'
-      : cpu.length === 0 && memory.length === 0
-        ? 'empty'
-        : query.isFetching
-          ? 'refreshing'
-          : 'ready';
   /*
-   * `state` above still decides this block's own empty branch — "the project reports
-   * neither CPU nor memory" is a page-level fact, not a per-plot one. The two panels
-   * take the raw signals instead, so a running read does not veil them.
+   * 两个面板各自取原始信号，本区块不再推导状态。
+   *
+   * 这里原本有一个 `state`，既把 `isFetching` 映射成 `refreshing`（每次读取都会
+   * 给曲线加遮罩），又只用 `void state` 丢掉，属于死代码。「项目两个指标都没上报」
+   * 这件事由每个面板自己的空态回答，不需要区块级的状态。
    */
-  void state;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" data-ai-id="project-overview:trend">
@@ -401,10 +415,11 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
         pending={query.data === undefined}
         fetching={query.isFetching}
         error={query.isError}
+        manualRefresh={ownRefresh}
         notReportedText={t('project.overview.trend.notReported')}
         noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void query.refetch()}
-        onRefresh={() => void query.refetch()}
+        onRefresh={refreshNow}
         height={180}
         formatValue={(value) => formatCpu(String(value))}
       />
@@ -421,10 +436,11 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
         pending={query.data === undefined}
         fetching={query.isFetching}
         error={query.isError}
+        manualRefresh={ownRefresh}
         notReportedText={t('project.overview.trend.notReported')}
         noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void query.refetch()}
-        onRefresh={() => void query.refetch()}
+        onRefresh={refreshNow}
         height={180}
         formatValue={(value) => formatBytes(String(value))}
       />

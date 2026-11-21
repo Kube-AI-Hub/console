@@ -264,12 +264,19 @@ export function ChartPanel({
    * `pending` means "nothing to draw", not "a request is running" — a tick that
    * changes the query key is `pending` even when `placeholderData` supplied the
    * previous curves, so a host must pass `data === undefined` here.
+   *
+   * `empty` is derived here too, not left to the plot: the panel is the element the
+   * automation addresses (`data-ai-state` on the panel itself), and it used to report
+   * `ready` while the plot underneath drew "no data". A host that wrote its own
+   * `data-ai-state` to fix that overwrote the whole attribute instead — so during a
+   * first load the panel said `loading` and the host relabelled it `empty`.
    */
   const resolvedState: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = state ?? (
     pending ? 'loading'
       : error ? 'error'
         : manualRefresh ? 'refreshing'
-          : 'ready'
+          : plotted.every((entry) => entry.points.length === 0) ? 'empty'
+            : 'ready'
   );
   /*
    * `fetching` is accepted but deliberately unused for the visual: it distinguishes
@@ -291,16 +298,18 @@ export function ChartPanel({
    * - the object does not report this metric (`notReported`), and
    * - the metric exists but this window holds no sample (`noSamples`).
    *
-   * Which one applies is decided by whether *any* series carried a point: a metric
-   * that exists but is quiet in this window still returns a series, just an empty
-   * one, whereas an unreported metric returns no series at all. A host that knows
-   * better (it knows which metrics it asked for) overrides the text.
+   * Which one applies is decided by whether the read returned **any series at all**:
+   * a metric that exists but is quiet in this window still returns a series, just one
+   * with no points, whereas an unreported metric returns nothing to draw. Deciding on
+   * "does any series have a point" got this backwards — an empty-but-present series
+   * has no point either, so it was reported as 未上报. A host that knows better (it
+   * knows which metrics it asked for) overrides the text.
    *
    * `labels.loading` is never the fallback: `emptyText` is only drawn when the state
    * is not `loading`, so using it here was two states sharing one string.
    */
-  const hasAnyPoint = plotted.some((entry) => entry.points.length > 0);
-  const emptyLabel = emptyText ?? (hasAnyPoint ? noSamplesText ?? labels.noSamples : notReportedText ?? labels.notReported);
+  const hasAnySeries = plotted.length > 0;
+  const emptyLabel = emptyText ?? (hasAnySeries ? noSamplesText ?? labels.noSamples : notReportedText ?? labels.notReported);
   /*
    * Whether this refresh is the reader's or the clock's.
    *
@@ -469,9 +478,12 @@ export function ChartPanel({
        * control — the reader can widen the period — but the plot area is the empty
        * picture, and that is what this handle marks. Kept as a sibling of the plot so
        * an automation can tell "no data in this window" from "still loading".
+       *
+       * The panel itself already carries `data-ai-state="empty"`; this handle exists
+       * for the id and the text, so it does not repeat the attribute.
        */}
-      {resolvedState !== 'error' && resolvedState !== 'loading' && plotted.every((entry) => entry.points.length === 0) ? (
-        <div className="sr-only" data-ai-id={`${aiId}:empty`} data-ai-state="empty">
+      {resolvedState === 'empty' ? (
+        <div className="sr-only" data-ai-id={`${aiId}:empty`}>
           {emptyLabel}
         </div>
       ) : null}

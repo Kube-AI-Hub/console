@@ -272,14 +272,24 @@ export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
     queryKey: ['overview-trends', cluster, resource.key, resolved.start, resolved.end],
     enabled: Boolean(usage.data), retry: false, staleTime: 30_000, refetchOnWindowFocus: false, refetchOnReconnect: false,
     /*
-     * Keep the previous window's points while the new one loads.
+     * Keep the previous window's points while the new one loads — but only when the
+     * window is what changed.
      *
      * A rolling window moves on every refresh, so the query key changes and the query
      * would otherwise report `pending` with no data — the plot vanished for a frame and
      * came back. Keeping the last answer means a refresh *updates* the chart, which is
      * the whole point of veiling it rather than blanking it.
+     *
+     * The key carries the metric too (`resource.key`), and that dimension must not be
+     * carried across. An unconditional placeholder handed the previous metric's series
+     * to the new metric's query, so `data` was defined (no skeleton), the series were
+     * filtered against a name they did not have (no points), and the panel reported
+     * `empty` — 当前时间窗没有有效采样 — for a read that had not finished yet. Comparing
+     * the metric slot tells "same chart, new window" from "different chart", which is
+     * exactly the difference between updating and reloading.
      */
-    placeholderData: (previous: MetricSeries[] | undefined): MetricSeries[] | undefined => previous,
+    placeholderData: (previous: MetricSeries[] | undefined, previousQuery): MetricSeries[] | undefined =>
+      previousQuery?.queryKey[2] === resource.key ? previous : undefined,
     queryFn: ({ signal }) => rangeMetricsApi(api).cluster({
       cluster, metrics: [resource.metric, resource.capacity], start: resolved.start, end: resolved.end, step: resolved.step, signal,
     }),
@@ -307,15 +317,34 @@ export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
   const title = `${t(resource.label)} · ${t('cluster.overview.trend')}`;
   const prefix = 'overview:trend';
   const chartLabels = React.useMemo(() => chartPanelLabels(t), [t]);
-  const trendState: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = trends.isPending
-    ? 'loading'
-    : trends.isError
-      ? 'error'
+  /*
+   * The chart takes raw signals and decides for itself.
+   *
+   * The old derivation mapped `isFetching` to `refreshing`, which veiled the plot on
+   * every timer tick — this panel re-reads on the page's 30-second refresh, so the
+   * curve strobed. `pending` is `data === undefined`, not `isPending`: a tick changes
+   * the key and the observer reports a brand-new query, while `placeholderData` has
+   * already supplied the previous curves.
+   *
+   * Switching a resource card is the other half of that rule: there the placeholder is
+   * deliberately dropped (see `placeholderData` above), so `data` really is undefined
+   * and `pending` is true — the skeleton stands in for a curve that does not exist yet.
+   * Without that, `points` came back empty for the new metric and this panel said
+   * "no valid samples in this window" while the read was still in flight.
+   */
+  const pending = trends.data === undefined;
+  /*
+   * `trendState` stays, but only for the wrapper's `data-ai-state` — the automation
+   * contract on `overview:usage`. It is not passed to `ChartPanel` any more, because
+   * a pre-decided state is exactly what let `isFetching` leak into a veil.
+   */
+  const trendState: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = trends.isError
+    ? 'error'
+    : pending
+      ? 'loading'
       : points.length === 0
         ? 'empty'
-        : trends.isFetching
-          ? 'refreshing'
-          : 'ready';
+        : 'ready';
   return <Panel title={t('cluster.overview.resourceOverview')} icon="computing" titleLevel={2}
     data-ai-id="overview:usage" aria-busy={usage.isFetching} className="min-w-0"
     actions={<span className="hidden text-xs text-ai-fg-muted sm:inline">{t('cluster.overview.selectTrend')}</span>}>
@@ -364,7 +393,11 @@ export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
         end={resolved.end}
         step={resolved.step}
         labels={chartLabels}
-        state={trendState}
+        pending={pending}
+        fetching={trends.isFetching}
+        error={trends.isError}
+        notReportedText={t('cluster.monitor.status.notReported')}
+        noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void trends.refetch()}
         onRefresh={refreshNow}
         manualRefresh={isManualRefresh}

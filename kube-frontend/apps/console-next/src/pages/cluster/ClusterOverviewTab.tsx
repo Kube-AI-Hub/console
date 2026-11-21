@@ -273,8 +273,13 @@ export function ClusterOverviewTab({
    * "empty" means the request succeeded but returned no series at all -- a different
    * answer from "loaded and the values happen to be zero", and the reason the page
    * surface must not be permanently 'ready'.
+   *
+   * `data === undefined`, not `isPending`: this query keeps the previous window as
+   * `placeholderData`, so an auto-refresh tick starts a new key while the old series
+   * are still on screen. Reading `isPending` put the whole tab back to `loading` on
+   * every tick — the status band stayed and everything below it blinked.
    */
-  const state: MonitorTabState = query.isPending
+  const state: MonitorTabState = query.data === undefined
     ? 'loading'
     : query.isError
       ? 'error'
@@ -389,7 +394,20 @@ export function ClusterOverviewTab({
               height={260}
               formatValue={(value) => formatChartValue(value, selectedSpec.chartKind)}
               className="min-h-[22rem]"
-              data-ai-state={chartPoints.length === 0 ? 'empty' : 'ready'}
+              /*
+               * The host writes `data-ai-state` only once there is an answer.
+               *
+               * `ChartPanel` derives the state from the signals above and already
+               * reports `loading` on a first read — writing `chartPoints.length === 0
+               * ? 'empty' : 'ready'` unconditionally overwrote that, so an automation
+               * read "no data" while the skeleton was still on screen. Guarding on
+               * `query.data !== undefined` keeps the panel's `loading` intact and still
+               * lets the host say `empty` for "the read succeeded but drew nothing",
+               * which is the fact the tab knows and the panel can only infer.
+               */
+              {...(query.data !== undefined && !query.isError
+                ? { 'data-ai-state': chartPoints.length === 0 ? 'empty' : 'ready' }
+                : {})}
               aria-label={t(selectedSpec.chartLabelKey)}
             />
           </div>

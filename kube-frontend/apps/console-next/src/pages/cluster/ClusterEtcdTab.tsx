@@ -40,7 +40,12 @@ export function ClusterEtcdTab({
   );
 
   const manual = useManualRefresh(manualTick, query.isFetching);
-  const state = query.isPending
+  /*
+   * `data === undefined`, not `isPending`: a tick changes the key and the observer
+   * reports a brand-new query as `pending` even though `useComponentMetrics` supplied
+   * the previous window's lines through `placeholderData`.
+   */
+  const state = query.data === undefined
     ? 'loading'
     : query.isError
       ? 'error'

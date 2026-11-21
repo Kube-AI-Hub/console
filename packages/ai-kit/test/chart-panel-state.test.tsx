@@ -102,6 +102,47 @@ describe('ChartPanel state from raw signals', () => {
     expect(view.container.querySelector('[data-ai-id="test:chart"]')).toHaveAttribute('data-ai-state', 'loading');
   });
 
+  it('derives `empty` when the read finished and no series carries a point', () => {
+    /*
+     * The panel is the element an automation addresses, and it used to report `ready`
+     * while the plot underneath drew "no data" — a host that wrote its own
+     * `data-ai-state` to correct that overwrote the whole attribute, so a first load
+     * said `empty` with a skeleton still on screen.
+     */
+    const view = render(<ChartPanel {...base} series={withoutPoints} />);
+    expect(view.container.querySelector('[data-ai-id="test:chart"]')).toHaveAttribute('data-ai-state', 'empty');
+    expect(view.container.querySelector('[data-ai-id="test:chart:empty"]')).not.toBeNull();
+  });
+
+  it('stays `loading` while pending even when the series already has no points', () => {
+    // `pending` wins: "nothing has arrived" and "the answer was empty" are different
+    // facts, and only the first should draw a skeleton.
+    const view = render(<ChartPanel {...base} series={withoutPoints} pending />);
+    const panel = view.container.querySelector('[data-ai-id="test:chart"]')!;
+    expect(panel).toHaveAttribute('data-ai-state', 'loading');
+    expect(view.container.querySelector('[data-ai-id="test:chart:empty"]')).toBeNull();
+    expect(view.container.querySelector('[data-ai-id="test:chart:loading"]')).not.toBeNull();
+  });
+
+  it('stays `ready` while an auto-refresh runs, and veils only a manual one', () => {
+    /*
+     * The two halves of the refresh rule, asserted together so they cannot drift:
+     * a clock tick (`fetching` alone) must leave the panel `ready` with no veil, and a
+     * reader's click (`manualRefresh`) must be the only thing that draws one.
+     */
+    const auto = render(<ChartPanel {...base} series={withPoints} fetching />);
+    expect(auto.container.querySelector('[data-ai-id="test:chart"]')).toHaveAttribute('data-ai-state', 'ready');
+    expect(auto.container.querySelector('[data-ai-id="test:chart:refreshing"]')).toBeNull();
+    expect(auto.container.querySelector('[data-ai-id="test:chart:loading"]')).toBeNull();
+    expect(auto.container.querySelector('[data-ai-id="test:chart:plot"]')).not.toBeNull();
+
+    const manual = render(<ChartPanel {...base} series={withPoints} fetching manualRefresh />);
+    expect(manual.container.querySelector('[data-ai-id="test:chart"]')).toHaveAttribute('data-ai-state', 'refreshing');
+    expect(manual.container.querySelector('[data-ai-id="test:chart:refreshing"]')).not.toBeNull();
+    // The previous curve is still mounted behind the veil.
+    expect(manual.container.querySelector('[data-ai-id="test:chart:plot"]')).not.toBeNull();
+  });
+
   it('reserves a legend row in the skeleton only when the chart will draw one', () => {
     /*
      * `TimeSeriesChart` omits the legend for a single series (the panel's heading
@@ -127,20 +168,34 @@ describe('ChartPanel state from raw signals', () => {
 });
 
 describe('ChartPanel empty states', () => {
-  it('says the metric is not reported when no series carries a point', () => {
+  it('says the metric is not reported when the read returned no series at all', () => {
     /*
      * The defect this pins: `emptyText` used to fall back to `labels.loading`, so a
      * node that reports no RDMA counters showed 加载中 forever and the reader waited
      * for data that was never coming.
      */
-    const view = render(<ChartPanel {...base} series={withoutPoints} />);
+    const view = render(<ChartPanel {...base} series={[]} />);
     const empty = view.container.querySelector('[data-ai-id="test:chart:empty"]')!;
     expect(empty).toHaveTextContent('本节点未上报该指标');
     expect(empty).not.toHaveTextContent('加载中');
+    expect(empty).not.toHaveTextContent('当前时间窗没有有效采样');
+  });
+
+  it('says the window holds no sample when the series exists but is empty', () => {
+    /*
+     * A different fact with a different next step: the metric *is* reported, this
+     * window just has nothing in it, so the reader should widen the period rather than
+     * stop looking. Collapsing the two into one sentence sent them to the wrong fix.
+     */
+    const view = render(<ChartPanel {...base} series={withoutPoints} />);
+    const empty = view.container.querySelector('[data-ai-id="test:chart:empty"]')!;
+    expect(empty).toHaveTextContent('当前时间窗没有有效采样');
+    expect(empty).not.toHaveTextContent('本节点未上报该指标');
   });
 
   it('lets the host name the reason when it knows better', () => {
-    const view = render(<ChartPanel {...base} series={withoutPoints} notReportedText="该 GPU 未上报" />);
+    // No series at all: the host's own sentence replaces the default 未上报 wording.
+    const view = render(<ChartPanel {...base} series={[]} notReportedText="该 GPU 未上报" />);
     expect(view.container.querySelector('[data-ai-id="test:chart:empty"]')).toHaveTextContent('该 GPU 未上报');
   });
 

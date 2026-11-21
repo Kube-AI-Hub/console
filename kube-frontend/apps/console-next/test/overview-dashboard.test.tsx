@@ -77,6 +77,62 @@ describe('overview dashboard', () => {
     await waitFor(() => expect(calls.at(-1)?.searchParams.get('step')).toBe('60s'));
     expect(Number(calls.at(-1)?.searchParams.get('end')) - Number(calls.at(-1)?.searchParams.get('start'))).toBe(7_200);
   });
+  it('clears the curve and shows the placeholder while a new metric loads, not "no samples"', async () => {
+    /*
+     * The defect this pins: `placeholderData` returned the previous answer
+     * unconditionally, so switching a resource card handed the old metric's series to
+     * the new metric's query. `data` was defined (no skeleton), the series were then
+     * filtered against a metric name they did not carry (no points), and the panel
+     * reported `empty` — 当前时间窗没有有效采样 — for a read that had not finished.
+     *
+     * The distinction matters to the reader: "no samples" says widen the window or stop
+     * looking, "loading" says wait. A stalled request is the honest way to observe the
+     * middle state; a resolved one would hide it.
+     */
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    // The first CPU read is the panel's own initial load; only the read started by the
+    // card click is held, which is the transition under test.
+    let holdNextCpuRead = false;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const isRange = url.searchParams.has('start');
+      const names = isRange
+        ? url.searchParams.get('metrics_filter')!.split('|').map((name) => name.slice(0, -1))
+        : ['cluster_gpu_total', 'cluster_cpu_usage', 'cluster_cpu_total'];
+      if (isRange && holdNextCpuRead && names.includes('cluster_cpu_usage')) {
+        holdNextCpuRead = false;
+        await gate;
+      }
+      return Response.json({ results: names.map((name) => ({
+        metric_name: name, data: { result: [isRange ?
+          { values: [[Number(url.searchParams.get('end')) - 60, name.includes('total') ? '100' : '10']] } :
+          { metric: {}, value: [1, name === 'cluster_gpu_total' ? '0' : '100'] }] },
+      })) });
+    }));
+    const view = mount(<OverviewResourcePanel cluster="host" refreshAt={1_700_000_000_000} />);
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="overview:trend-panel"]')).toHaveAttribute('data-ai-state', 'ready'));
+
+    // CPU is already the selected card on a GPU-free cluster; pick memory, then hold the
+    // read that switching back to CPU starts.
+    await userEvent.click(view.container.querySelector('[data-ai-id="overview:usage-memory"] [data-ai-field="used"]')!);
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="overview:trend-panel"]')).toHaveAttribute('data-ai-state', 'ready'));
+    holdNextCpuRead = true;
+    await userEvent.click(view.container.querySelector('[data-ai-id="overview:usage-cpu"] [data-ai-field="used"]')!);
+
+    // The curve is gone and the placeholder stands in its box.
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="overview:trend"]')).toHaveAttribute('data-ai-state', 'loading'));
+    expect(view.container.querySelector('[data-ai-id="overview:trend:loading"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-ai-id="overview:trend:plot"]')).toBeNull();
+    // The plot must not claim the window is empty while the read is still running.
+    expect(view.container.querySelector('[data-ai-id="overview:trend:empty"]')).toBeNull();
+    expect(view.container.querySelector('[data-ai-id="overview:trend-panel"]')).toHaveAttribute('data-ai-state', 'loading');
+
+    release!();
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="overview:trend"]')).toHaveAttribute('data-ai-state', 'ready'));
+    expect(view.container.querySelector('[data-ai-id="overview:trend:plot"]')).not.toBeNull();
+  });
+
   it('moves node statistics out of the resource grid without duplicating the current usage request', async () => {
     const calls: URL[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {

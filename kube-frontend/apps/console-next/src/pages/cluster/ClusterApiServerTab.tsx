@@ -49,7 +49,15 @@ export function ClusterApiServerTab({
   );
 
   const manual = useManualRefresh(manualTick, query.isFetching);
-  const state = query.isPending
+  /*
+   * `data === undefined`, not `isPending`.
+   *
+   * An auto-refresh tick moves the window and changes the key, so the observer reports
+   * a brand-new query as `pending` — but `useComponentMetrics` passes
+   * `placeholderData`, which means the previous window's lines are already on screen.
+   * Reading `isPending` replaced them with skeletons on every tick.
+   */
+  const state = query.data === undefined
     ? 'loading'
     : query.isError
       ? 'error'

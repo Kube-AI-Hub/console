@@ -792,3 +792,92 @@ recharts 属于 `console/packages/ai-kit`（独立 pnpm install，React 18），
 **验证**：节点监控 19 张图里 11 张单曲线图 `[data-ai-chart-legend]` 数量为 0，8 张多曲线图各为 1 且点击可隐藏（实测 `load` 3→2、`gpuPower` 8→7、`rdmaErrors` 4→3、`network` 2→1，`aria-pressed` 同步为 `false`）；物理资源页签 112 个图表节点中「图表内图例 + 宿主图例同时存在」的数量为 0。
 
 **被否方案**：让宿主一律关掉图表图例、只留宿主那行。单曲线宿主没有宿主图例（容器监控、节点 `TrendCard`），那样这些图就一行图例都没有，而 `ChartPanel` 的多曲线页面又依赖图表图例来切换，等于按页面分叉。
+
+## 四种加载态与两种空态的收口（2026-11-21）
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-MONITOR-34 — `isPending` 不等于「没有东西可画」
+
+**问题**：凡是以时间窗为查询键的监控查询，自动刷新每 tick 都会换键，React Query 于是把新查询报成 `isPending`。宿主用 `isPending` 决定骨架，就在每次自动刷新时把整片曲线换成占位条——不是「更新」，是「重画」。这类错误在 `NodeTrends`、物理资源、API Server、调度器、etcd、GPU 资源、组件块、项目概览、容器监控各出现一次。
+
+**决策**：判断「有没有东西可画」一律用 `data === undefined`，并且这些查询都要有 `placeholderData` 把上一窗口的曲线留住。两者缺一不可：没有 placeholder 时 `data` 确实是 `undefined`，骨架是正确的；有 placeholder 时 `data` 已有值，`isPending` 却仍为 true。
+
+**为什么不是「只要 placeholder 就够」**：`placeholderData` 决定屏幕上有没有曲线，`data === undefined` 决定读的是不是「还没有答案」。前者是数据层，后者是状态层，用前者推后者就会在切指标（placeholder 按指标过滤为 `undefined`）与首屏之间混淆。
+
+**逐处改动**：`ClusterMonitorPage` 的 `NodeTrends`（新增 placeholder + 改判定）、`ClusterResourceTab` / `ClusterApiServerTab` / `ClusterSchedulerTab` / `ClusterEtcdTab`（改判定，共享 hook 已有 placeholder）、`ClusterOverviewComponentsBlock`（改判定）、`ClusterOverviewTab`（改判定）、`GpuResourcePage`（新增 placeholder + 改判定）、`GpuMonitorPanel`（新增 placeholder）、`ProjectOverviewPage`（新增 placeholder）、`ContainerMonitorPanel`（新增 placeholder + 改判定）。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-MONITOR-35 — 空态由「有没有序列」决定，不是「有没有点」
+
+**问题**：`ChartPanel` 用 `hasAnyPoint`（有没有任意点）选择空态文案，于是「指标存在但本窗口没有采样」被判成「未上报」——两者对读者的下一步是相反的：前者应该放大时间窗，后者换指标也没用。
+
+**决策**：改用 `plotted.length > 0`。返回了序列就是「上报了但窗口内没采样」（`noSamples`），一条序列都没有才是「未上报」（`notReported`）。宿主的 `emptyText` 仍可覆盖。
+
+**同时**：`resolvedState` 自己推导 `empty`，不再依赖宿主写 `data-ai-state`。宿主曾经为了表达「读完了但画不出东西」而写 `chartPoints.length === 0 ? 'empty' : 'ready'`，这会把首屏的 `loading` 覆盖成 `empty`——自动化在骨架还在屏幕上时读到「没有数据」。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-MONITOR-36 — 手动刷新的遮罩要有 `manualRefresh`，只有 `onRefresh` 不够
+
+**问题**：`ProjectOverviewPage` 与 `GpuResourcePage` 传了 `onRefresh` 却没传 `manualRefresh`。`ChartPanel` 只在 `manualRefresh` 为真时画遮罩，于是点击刷新既不遮罩也不置忙——按钮看起来没反应，直到曲线自己变。
+
+**决策**：宿主自己起的那次读取，用 `ownRefresh` 状态包住 `refetch()` 的整个生命周期（`setOwnRefresh(true)` → `refetch().finally(() => setOwnRefresh(false))`）。自动刷新（时间窗自己移动）不设这个标志。
+
+### GOT-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-MONITOR-21 — `ClusterMonitorPage` 的 `node` 分支是死代码
+
+`NodeTrends`（`ClusterMonitorPage` 里 `node` 为真时的分支）没有任何调用方：`/monitor` 路由不传 `node`，节点详情的 19 张图走的是 `NodeTrendPanel`。这批修复给 `NodeTrends` 补了 `placeholderData` 与正确的 `pending` 判定，行为与 `NodeTrendPanel` 一致；但它仍不可达，下次整理时要么接上节点路由，要么删掉。
+
+**验证（mlu370，2026-11-21）**：
+
+| 场景 | 结果 |
+|---|---|
+| 节点详情首屏 | 骨架 → ready |
+| 节点详情换用量卡片 | 62ms 进入 `loading` + 骨架，367ms 回到 `ready` |
+| 节点监控自动刷新 40s（51 次采样） | 19 张图始终 `ready`，0 loading / 0 骨架 / 0 遮罩 |
+| 节点监控点刷新 | 19 张图同时 `refreshing` + 19 个遮罩，0 骨架，约 430ms 回落 |
+| 集群监控自动刷新 22s（53 次采样） | 0 loading / 0 骨架 / 0 遮罩 |
+
+## placeholder 的边界必须与查询键的维度对齐（2026-11-21）
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-MONITOR-37 — 时间窗变了保留曲线，指标变了清空
+
+**问题**：集群概览「集群资源总量与用量」在切换资源卡片时显示「当前时间窗没有有效采样」，但那一刻其实只是还没加载完。
+
+原因是 `placeholderData` 无条件返回上一次的答案：
+
+```tsx
+placeholderData: (previous) => previous
+```
+
+而查询键里带着指标维度：
+
+```tsx
+queryKey: ['overview-trends', cluster, resource.key, resolved.start, resolved.end]
+```
+
+切卡片后键变了，placeholder 却把**旧指标的序列**当作新指标的答案交出去，于是三个判断连环出错：
+
+1. `pending = data === undefined` 得到 false（placeholder 提供了数据）→ 不显示骨架
+2. `overviewRatioPoints` 拿旧 GPU 序列按新 CPU 指标名查，得到空数组 → 没有点
+3. `ChartPanel` 推导出 `empty` → 画出「当前时间窗没有有效采样」
+
+读者被告知「没数据，换个时间窗」，实际是「等一下就好」。
+
+**决策**：`placeholderData` 的保留范围必须**只覆盖查询键里真正连续的那个维度**——时间窗。其余维度（指标、资源、对象身份）变化时必须返回 `undefined`：
+
+```tsx
+placeholderData: (previous, previousQuery) =>
+  previousQuery?.queryKey[2] === resource.key ? previous : undefined
+```
+
+**为什么不能只看「有没有 data」**：`data` 有值既可能是「上一窗口的同一张图」，也可能是「上一张图的残留」。前者应该平滑更新，后者必须清空重画。区分二者只能靠比较查询键的维度槽位，`data` 本身不含这个信息。
+
+**为什么不能反过来一律清空**：自动刷新每 tick 都换时间窗，一律清空就等于每次 tick 都闪骨架——那正是 `DEC-...-34` 要消除的行为。
+
+**同类守卫的先例**：`NodeTrendPanel` 早就这么写了（比较 `queryKey[4]` 的指标槽位），集群概览是唯一漏掉的一处。全量核对其余宿主后确认无需改动，因为它们的时间窗之外只有对象身份（节点、卡、pod、项目），而对象身份变化时组件会重新挂载或走独立的查询实例。
+
+**验证（mlu370，2026-11-21）**：
+
+| 场景 | 结果 |
+|---|---|
+| 概览切资源卡片（gpu-memory → disk） | 43ms 进入 `loading` + 占位条、绘图区卸载；307ms 回到 `ready`；全程 0 次 `empty` |
+| 概览自动刷新 36s（52 次采样） | 始终 `ready`，0 loading / 0 占位条 / 0 遮罩 |
+| 概览点刷新 | 66ms 进入 `refreshing` + 遮罩，绘图区保留旧曲线；776ms 回落；0 占位条 |
+
+单测 `overview-dashboard.test.tsx` 的 `clears the curve and shows the placeholder while a new metric loads` 用挂起的请求把中间态钉住：断言 `loading` + `:loading` 占位条存在、`:plot` 卸载、`:empty` 不存在。把 `placeholderData` 改回无条件返回后该用例立即失败，确认它能抓住这次回归。

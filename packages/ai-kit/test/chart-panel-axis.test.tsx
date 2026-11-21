@@ -121,11 +121,13 @@ describe('ChartPanel axis', () => {
         range={presetRange('1h')}
         onRangeChange={() => undefined}
         labels={LABELS}
-        state="ready"
         emptyText="本节点未上报该指标"
         height={120}
       />,
     );
+    // No series carries a point, so the panel itself is `empty` — not `ready`, which
+    // it used to report while the plot underneath drew the sentence.
+    expect(empty.container.querySelector('[data-ai-id="test:empty"]')).toHaveAttribute('data-ai-state', 'empty');
     expect(empty.container.querySelector('[data-ai-id="test:empty:empty"]')).toHaveTextContent('本节点未上报该指标');
     // Two nodes carry the sentence: the visible span and the `sr-only` handle.
     expect(empty.getAllByText('本节点未上报该指标')).toHaveLength(2);
@@ -135,18 +137,17 @@ describe('ChartPanel axis', () => {
       <ChartPanel
         aiId="test:fallback"
         title="趋势"
-        series={[{ key: 'a', label: '甲', points: [] }]}
+        series={[]}
         range={presetRange('1h')}
         onRangeChange={() => undefined}
         labels={LABELS}
-        state="ready"
         height={120}
       />,
     );
     /*
-     * With no host sentence, the panel now says which kind of empty it is instead of
-     * falling back to 加载中. A series with no points and no data behind it is "not
-     * reported"; `labels.loading` belongs to `state`, which is `ready` here.
+     * With no host sentence, the panel says which kind of empty it is instead of
+     * falling back to 加载中. No series at all is "not reported"; a series that exists
+     * with no points is "no samples", which the other file covers.
      */
     expect(fallback.container.querySelector('[data-ai-id="test:fallback:empty"]')).toHaveTextContent(LABELS.notReported);
     expect(fallback.container.querySelector('[data-ai-id="test:fallback:empty"]')).not.toHaveTextContent(LABELS.loading);

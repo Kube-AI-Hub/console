@@ -418,10 +418,20 @@ function NodeTrends({
     () => Array.from(new Set(NODE_CHARTS.flatMap((chart) => (chart.total ? [chart.metric, chart.total] : [chart.metric])))),
     [],
   );
-  const trends = useQuery({
+  const trends = useQuery<MetricSeries[]>({
     queryKey: ['cluster-monitor', cluster, node, rangeKey, start, end],
     queryFn: ({ signal }) =>
       rangeMetricsApi(apiClient).cluster({ cluster, scope: 'node', node, metrics, start, end, step, signal }),
+    /*
+     * Keep the previous window's points while the new one loads.
+     *
+     * The window is in the key, so an auto-refresh tick (every five seconds) makes a
+     * brand-new query. Without a placeholder it reports `pending` with no data, and
+     * this block swaps all its plots for skeletons on every tick — the strobe the
+     * shared rule exists to prevent. The node is in the key too, so the placeholder
+     * only ever carries this node's own curves.
+     */
+    placeholderData: (previous: MetricSeries[] | undefined): MetricSeries[] | undefined => previous,
     staleTime: 60_000,
     retry: false,
   });
@@ -452,7 +462,16 @@ function NodeTrends({
     return out;
   }, [seriesByName]);
 
-  const state: MonitorTabState = trends.isPending ? 'loading' : trends.isError ? 'error' : 'ready';
+  /*
+   * `pending` is "nothing to draw", not "a read is in flight".
+   *
+   * A tick changes the query key, so the observer sees a brand-new query whose status
+   * is `pending` even though `placeholderData` supplied the previous curves. Reading
+   * `isPending` here is what made every auto-refresh replace the plots with skeletons;
+   * `data === undefined` is the honest test.
+   */
+  const pending = trends.data === undefined;
+  const state: MonitorTabState = pending ? 'loading' : trends.isError ? 'error' : 'ready';
   React.useEffect(() => onStateChange(state), [onStateChange, state]);
 
   return (
@@ -527,7 +546,18 @@ function TrendCard({
 
       {points.length === 0 ? (
         <div className="flex flex-col gap-1 py-6" data-ai-id={`${aiId}:empty`}>
-          <span className="text-sm text-ai-fg-secondary">{t('cluster.monitor.empty')}</span>
+          {/*
+            * Two different facts, two different sentences.
+            *
+            * `series === undefined` means the read finished and the backend returned no
+            * such metric — a node without an RDMA exporter, for instance. A series that
+            * exists with no points means the metric is reported but this window holds
+            * no sample. Collapsing both into 该时间范围内没有数据 told the reader to
+            * widen the window when the metric was never going to appear.
+            */}
+          <span className="text-sm text-ai-fg-secondary">
+            {series === undefined ? t('node.monitor.notReported') : t('cluster.overview.emptyTrend')}
+          </span>
           <span className="text-xs text-ai-fg-muted">{t('cluster.monitor.emptyHint')}</span>
         </div>
       ) : (

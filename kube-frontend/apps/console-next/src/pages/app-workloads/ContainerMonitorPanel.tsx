@@ -99,7 +99,7 @@ export function ContainerMonitorPanel({ cluster, namespace, pod, container, acti
     setRange({ start: end - window.ms, end });
   }, [windowKey, window.ms]);
 
-  const trends = useQuery({
+  const trends = useQuery<MetricSeries[]>({
     queryKey: ['container-monitor', cluster, namespace, pod, container, windowKey, range.start, range.end],
     enabled: active,
     queryFn: ({ signal }) =>
@@ -121,6 +121,14 @@ export function ContainerMonitorPanel({ cluster, namespace, pod, container, acti
      */
     staleTime: 60_000,
     retry: false,
+    /*
+     * 换时间窗时保留上一窗口的曲线。
+     *
+     * 时间窗在查询键里，选另一个窗口就是一次全新的查询；没有 placeholder 时
+     * `isPending` 为真，四张图会一起换成骨架，看起来像图表被替换而不是更新。
+     * pod/container 也在键里，所以 placeholder 只会带上同一个容器的数据。
+     */
+    placeholderData: (previous: MetricSeries[] | undefined): MetricSeries[] | undefined => previous,
   });
 
   const seriesByName = React.useMemo(() => {
@@ -135,7 +143,11 @@ export function ContainerMonitorPanel({ cluster, namespace, pod, container, acti
   );
 
   const totalPoints = charted.reduce((sum, entry) => sum + entry.points.length, 0);
-  const loading = trends.isPending;
+  /*
+   * `data === undefined`，不是 `isPending`：换窗口会换查询键，观察者把新查询报成
+   * `pending`，但 `placeholderData` 已经把上一窗口的曲线留在屏幕上了。
+   */
+  const loading = trends.data === undefined;
   const unavailable = trends.isError;
   const empty = !loading && !unavailable && totalPoints === 0;
   const hasData = !loading && !unavailable && totalPoints > 0;
@@ -279,7 +291,11 @@ function MonitorCard({
         start={start}
         end={end}
         label={label}
-        emptyText={t('container.monitor.empty')}
+        /*
+         * 这张图的序列存在、只是窗口内没有采样，所以用「无采样」而不是面板级的
+         * 「该容器没有监控数据」——后者会让读者以为整个容器都没被监控。
+         */
+        emptyText={t('cluster.overview.emptyTrend')}
         height={140}
         formatValue={(value) => format(chart.key, value)}
         data-ai-id={`${aiId}:chart`}

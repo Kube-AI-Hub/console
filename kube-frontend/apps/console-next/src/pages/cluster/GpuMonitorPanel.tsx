@@ -34,6 +34,15 @@ export function GpuMonitorPanel({ cluster, node, uuid }: { cluster: string; node
       start: resolved.start, end: resolved.end, step: resolved.step, signal,
     }),
     retry: false, staleTime: 60_000,
+    /*
+     * Keep the previous window's curves while the new one loads.
+     *
+     * The span is in the key, so picking another period starts a brand-new query; with
+     * no placeholder all five cards swap their curves for skeletons and the panel
+     * jumps. The card's identity is in the key too, so the placeholder never carries a
+     * different card's data.
+     */
+    placeholderData: (previous) => previous,
   });
   /*
    * The reader's refresh only — this panel has no timer, but the rule stays the same

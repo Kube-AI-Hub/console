@@ -70,7 +70,7 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
   const [range, setRange] = React.useState<TimeRange>(() => presetRange('1h'));
   const resolved = React.useMemo(() => resolveRange(range), [range]);
 
-  const trends = useQuery({
+  const trends = useQuery<MetricSeries[]>({
     queryKey: [
       'cluster-gpu-resource',
       cluster,
@@ -91,7 +91,28 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
     // hour of samples to append one point is waste.
     staleTime: 60_000,
     retry: false,
+    /*
+     * Keep the previous window's curves while the new one loads.
+     *
+     * The span is in the key, so picking another period starts a brand-new query and
+     * the page would otherwise drop back to its page-level skeleton — the two charts
+     * vanished and came back instead of animating to the new span.
+     */
+    placeholderData: (previous: MetricSeries[] | undefined): MetricSeries[] | undefined => previous,
   });
+
+  /*
+   * A reader's 刷新 draws the veil; nothing else does.
+   *
+   * Without the flag the click re-read the window with no feedback, so the button
+   * looked inert. Only this page's own refresh exists (the header owns no timer), so
+   * every in-flight read a person started is `ownRefresh`.
+   */
+  const [ownRefresh, setOwnRefresh] = React.useState(false);
+  const refreshNow = React.useCallback(() => {
+    setOwnRefresh(true);
+    void trends.refetch().finally(() => setOwnRefresh(false));
+  }, [trends]);
 
   const seriesByName = React.useMemo(() => {
     const map = new Map<string, MetricSeries>();
@@ -151,18 +172,16 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
    * veil — this page's old `isFetching → refreshing` mapping veiled every plot on
    * each auto-refresh tick.
    */
-  const state: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = trends.isPending
+  const state: 'loading' | 'ready' | 'error' | 'empty' = trends.data === undefined
     ? 'loading'
     : trends.isError
       ? 'error'
       : totalPoints === 0
         ? 'empty'
-        : trends.isFetching
-          ? 'refreshing'
-          : 'ready';
+        : 'ready';
 
   return (
-    <AiSurface as="section" aiId="cluster-gpu-resource:surface" state={state === 'refreshing' ? 'ready' : state} className="flex min-w-0 flex-col gap-4">
+    <AiSurface as="section" aiId="cluster-gpu-resource:surface" state={state} className="flex min-w-0 flex-col gap-4">
       <header className="flex flex-col gap-1">
         <h1 className="text-lg font-semibold text-ai-fg">{t('cluster.gpuResource.title')}</h1>
         <p className="text-sm text-ai-fg-muted">{t('cluster.gpuResource.description')}</p>
@@ -227,7 +246,8 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
                 notReportedText={t('gpu.monitor.notReported')}
                 noSamplesText={t('cluster.overview.emptyTrend')}
                 onRetry={() => void trends.refetch()}
-                onRefresh={() => void trends.refetch()}
+                onRefresh={refreshNow}
+                manualRefresh={ownRefresh}
                 height={180}
                 // A fixed 0–100% axis: two utilisation charts are only comparable on a
                 // shared scale, and a peak-scaled axis made an idle cluster look busy.

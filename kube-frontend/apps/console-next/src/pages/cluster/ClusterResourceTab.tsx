@@ -109,7 +109,13 @@ export function ClusterResourceTab({
   );
 
   const manual = useManualRefresh(manualTick, query.isFetching);
-  const state = query.isPending
+  /*
+   * `data === undefined`, not `isPending`: an auto-refresh tick changes the key, and
+   * the observer reports the new query as `pending` even though `placeholderData`
+   * supplied the previous window's charts — which meant every tick replaced the cards
+   * with skeletons.
+   */
+  const state = query.data === undefined
     ? 'loading'
     : query.isError
       ? 'error'
