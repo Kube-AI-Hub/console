@@ -101,6 +101,29 @@ describe('ChartPanel state from raw signals', () => {
     const view = render(<ChartPanel {...base} series={withoutPoints} state="loading" />);
     expect(view.container.querySelector('[data-ai-id="test:chart"]')).toHaveAttribute('data-ai-state', 'loading');
   });
+
+  it('reserves a legend row in the skeleton only when the chart will draw one', () => {
+    /*
+     * `TimeSeriesChart` omits the legend for a single series (the panel's heading
+     * already names that line). A skeleton that always reserved a legend row made the
+     * panel shrink by a row when data landed, which is the same "panel jumps" defect
+     * the fixed plot height exists to prevent.
+     */
+    const one = render(<ChartPanel {...base} series={withoutPoints} pending />);
+    expect(one.container.querySelector('[data-ai-id="test:chart:loading"] [data-ai-legend-placeholder]')).toBeNull();
+
+    const two = render(
+      <ChartPanel
+        {...base}
+        series={[
+          { key: 'a', label: 'A', points: POINTS },
+          { key: 'b', label: 'B', points: POINTS },
+        ]}
+        pending
+      />,
+    );
+    expect(two.container.querySelector('[data-ai-id="test:chart:loading"] [data-ai-legend-placeholder]')).not.toBeNull();
+  });
 });
 
 describe('ChartPanel empty states', () => {

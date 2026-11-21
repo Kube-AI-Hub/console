@@ -139,6 +139,13 @@ export function ClusterOverviewComponentsBlock({
                 emptyText={t('cluster.monitor.empty')}
                 height={160}
                 formatValue={(value) => formatComponentValue(value, chart?.kind ?? 'perSecond', units)}
+                /*
+                 * The block prints its own legend below (`:components:chart:legend`,
+                 * one row per line with the current value). The chart's legend would
+                 * restate the same labels directly above it, so it is suppressed here
+                 * and the richer block legend is the only one.
+                 */
+                legend="none"
                 data-ai-id="cluster-monitor:overview:components:chart:plot"
               />
               <div className="flex flex-wrap items-center gap-3 text-xs" data-ai-id="cluster-monitor:overview:components:chart:legend">

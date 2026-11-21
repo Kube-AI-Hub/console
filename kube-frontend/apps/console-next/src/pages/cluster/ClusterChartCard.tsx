@@ -144,13 +144,14 @@ export function ClusterChartCard({
         * and `hasData` are separate: a host that has not finished its first read passes
         * `loading`, and one whose read came back empty passes neither.
         *
-        * `legend` is on: `TimeSeriesChart` draws a legend row under its plot, and the
-        * skeleton stands in for the whole chart, not just the drawing area. The card's
-        * own legend below is then reproduced separately, at its own `mt-3`.
+        * The skeleton carries no legend row: the chart is drawn with `legend="none"`,
+        * so a placeholder inside the skeleton would vanish when data lands. The card's
+        * own legend below is the only one, and it is stood in for separately here at
+        * its own `mt-3` and height — that is what keeps the card from shrinking.
         */}
       {loading ? (
         <>
-          <ChartSkeleton height={height} legend aiId={`${aiId}:loading`} />
+          <ChartSkeleton height={height} aiId={`${aiId}:loading`} />
           {/*
             * The card's own legend, at its own height. `series` is empty while
             * loading (nothing has been fetched), so the row is built from a fixed
@@ -185,6 +186,15 @@ export function ClusterChartCard({
             formatValue={formatValue}
             refreshing={refreshing}
             refreshingLabel={veilLabel}
+            /*
+             * The card prints its own legend below (`<aiId>:legend`), one row per
+             * series with the latest value beside the label. The chart's legend would
+             * repeat the same labels a line above it — the two rows sat 32px apart
+             * saying the same words, which read as a rendering bug. The card's row is
+             * the richer of the two (it carries the number) and is already the toggle,
+             * so the chart's is suppressed rather than merged.
+             */
+            legend="none"
             onToggleSeries={(key) =>
               setHidden((current) => {
                 const next = new Set(current);

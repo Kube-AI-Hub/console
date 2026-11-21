@@ -229,6 +229,13 @@ export function ClusterOverviewRdmaBlock({
                 formatValue={(value) => formatValue(value, tab.kind)}
                 refreshing={refreshing}
                 refreshingLabel={t('cluster.monitor.refreshing')}
+                /*
+                 * The block prints its own legend below (`:rdma:chart:legend`, one row
+                 * per metric with the current value). The chart's legend would restate
+                 * the same labels directly above it, so it is suppressed and the
+                 * richer block legend — which the AC also names — is the only one.
+                 */
+                legend="none"
                 data-ai-id="cluster-monitor:overview:rdma:chart:plot"
               />
               <div className="flex flex-wrap items-center gap-3 text-xs" data-ai-id="cluster-monitor:overview:rdma:chart:legend">

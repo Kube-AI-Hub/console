@@ -141,8 +141,16 @@ export interface TimeSeriesChartProps extends Omit<React.HTMLAttributes<HTMLDivE
   refreshing?: boolean;
   /** Accessible name for the veil, e.g. 更新中… */
   refreshingLabel?: string;
-  /** Legend position. `none` renders no legend (the host may render its own). */
-  legend?: 'bottom' | 'none';
+  /**
+   * Legend position.
+   *
+   * Defaults to `'auto'`: a legend is drawn when the chart has more than one series
+   * and omitted for a single one, because the host's heading already names that line
+   * and a one-row legend under it reads as a duplicated label. `'bottom'` forces the
+   * legend even for one series; `'none'` suppresses it (the host renders its own,
+   * usually with the current value beside each label).
+   */
+  legend?: 'auto' | 'bottom' | 'none';
   /**
    * Called when the reader clicks a legend entry.
    *
@@ -269,6 +277,11 @@ export function seriesColors(
  *
  * Presentational only: no requests, no i18n, no routing. The host owns the window,
  * the data and the copy.
+ *
+ * The legend is conditional: drawn for two or more series, omitted for one (the
+ * host's heading already names that line) unless the host passes `legend="bottom"`.
+ * A host with its own legend row — one that also prints the current value — passes
+ * `legend="none"`, so a chart never shows two legends for the same lines.
  */
 export function TimeSeriesChart({
   series,
@@ -295,7 +308,7 @@ export function TimeSeriesChart({
   refreshing = false,
   refreshingLabel = '更新中…',
   'data-ai-id': chartAiId,
-  legend = 'bottom',
+  legend,
   onToggleSeries,
   className,
   ...attributes
@@ -435,6 +448,19 @@ export function TimeSeriesChart({
    */
   const colors = seriesColors(series, palette);
   const hasBar = visible.some((entry) => entry.type === 'bar');
+  /*
+   * One line needs no legend.
+   *
+   * A legend answers "which line is which"; with a single line there is nothing to
+   * disambiguate, and the chart's own title above it already says what the line is.
+   * Every single-metric panel — a container's CPU, a node's memory, the overview's
+   * usage plot — was printing the title twice, once as a heading and once as a
+   * legend row under the axis, which read as a stray duplicate label.
+   *
+   * The host can still ask for one: `legend="bottom"` draws it even for one series
+   * (a panel with no heading of its own). `none` always suppresses it.
+   */
+  const showLegend = legend === 'none' ? false : legend === 'bottom' ? true : series.length > 1;
 
   return (
     <div
@@ -567,7 +593,7 @@ export function TimeSeriesChart({
         ) : null}
       </div>
 
-      {legend === 'bottom' ? (
+      {showLegend ? (
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" data-ai-chart-legend>
           {plotted.map((entry, index) => {
             const color = colors.get(entry.key) ?? palette[index % palette.length]!;

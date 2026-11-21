@@ -107,25 +107,21 @@ export function RuleMetricDialog({ open, onOpenChange, rule }: RuleMetricDialogP
             </p>
           ) : null}
           {state === 'ready' ? (
-            <React.Fragment>
-              <TimeSeriesChart
-                series={series.map((entry) => ({ ...entry, smooth: true }))}
-                start={range.start}
-                end={range.end}
-                label={rule?.name ?? ''}
-                emptyText={t('monitoring.ruleGroups.metric.empty')}
-                height={180}
-                data-ai-id="alertingrules:metric:trend"
-              />
-              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ai-fg-muted" data-ai-id="alertingrules:metric:legend">
-                {series.map((entry) => (
-                  <li key={entry.key} className="flex items-center gap-1">
-                    <span className="size-2 rounded-full" style={{ background: entry.color }} aria-hidden="true" />
-                    {entry.label}
-                  </li>
-                ))}
-              </ul>
-            </React.Fragment>
+            /*
+             * The chart draws its own legend, and it is the only one: it toggles
+             * lines, which a static list cannot. The previous version printed a
+             * second `<ul>` of the same labels under the plot, so every multi-series
+             * expression showed its series names twice in a row.
+             */
+            <TimeSeriesChart
+              series={series.map((entry) => ({ ...entry, smooth: true }))}
+              start={range.start}
+              end={range.end}
+              label={rule?.name ?? ''}
+              emptyText={t('monitoring.ruleGroups.metric.empty')}
+              height={180}
+              data-ai-id="alertingrules:metric:trend"
+            />
           ) : null}
         </AiSurface>
 

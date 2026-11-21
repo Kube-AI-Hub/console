@@ -47,6 +47,8 @@ const LABELS: ChartPanelLabels = {
   retry: '重试',
   loading: '正在读取监控数据…',
   refreshing: '更新中…',
+  notReported: '本节点未上报该指标',
+  noSamples: '当前时间窗没有有效采样',
   autoPause: '暂停',
   autoResume: '继续',
   autoPauseLabel: '暂停自动刷新（每 5 秒）',

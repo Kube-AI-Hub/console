@@ -118,3 +118,18 @@ export const LegendInteractive: Story = {
 
 /** Nothing to draw is an explanation, not a flat line at zero. */
 export const Empty: Story = { args: { series: [{ key: 'gpu0', label: 'GPU-0', points: [] }] } };
+
+/**
+ * The legend is conditional, and these two stories are the pair that shows it.
+ *
+ * A single line gets no legend: the panel's heading above it already names the
+ * metric, and a one-row legend under the axis printed the same words twice. A host
+ * that has no heading of its own passes `legend="bottom"` to force the row back.
+ */
+export const SingleSeriesNoLegend: Story = {
+  args: { series: [{ ...SERIES[0]!, area: true, smooth: true }] },
+};
+
+export const SingleSeriesForcedLegend: Story = {
+  args: { series: [{ ...SERIES[0]!, area: true, smooth: true }], legend: 'bottom' },
+};

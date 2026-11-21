@@ -382,7 +382,14 @@ export function ChartPanel({
        * moves the page under the reader's cursor.
        */}
       <div className="relative" style={{ minHeight: height }}>
-        {resolvedState === 'loading' ? <ChartSkeleton height={height} legend aiId={`${aiId}:loading`} /> : null}
+        {resolvedState === 'loading' ? (
+          /*
+           * The skeleton reserves a legend row only when the chart will draw one:
+           * `TimeSeriesChart` omits the legend for a single series, and a placeholder
+           * row for a row that never arrives makes the panel shrink on load.
+           */
+          <ChartSkeleton height={height} legend={plotted.length > 1} aiId={`${aiId}:loading`} />
+        ) : null}
 
         {resolvedState === 'error' ? (
           <div className="flex flex-col items-start gap-2 py-6" data-ai-id={`${aiId}:error`}>

@@ -155,8 +155,10 @@ describe('TimeSeriesChart legend', () => {
     /*
      * The defect this pins: hiding the final visible series left nothing to draw, so
      * the chart collapsed into its empty state — "hide the last line" looked like the
-     * data had vanished. A single-series chart (the overview's usage plot) was one
-     * click away from a blank panel.
+     * data had vanished. One click away from a blank panel.
+     *
+     * Two series, one of them empty: the legend exists (more than one series) and the
+     * reader can hide the empty line, but hiding the only line with points is refused.
      */
     const view = render(
       <TimeSeriesChart
@@ -165,7 +167,10 @@ describe('TimeSeriesChart legend', () => {
         start={0}
         end={100}
         animate={false}
-        series={[{ key: 'only', label: '唯一', points: [{ at: 0, value: 1 }, { at: 100, value: 2 }] }]}
+        series={[
+          { key: 'only', label: '唯一', points: [{ at: 0, value: 1 }, { at: 100, value: 2 }] },
+          { key: 'blank', label: '空', points: [] },
+        ]}
       />,
     );
     fireEvent.click(legendButton(view.container, 'only'));
@@ -173,6 +178,66 @@ describe('TimeSeriesChart legend', () => {
     expect(isHidden(view.container, 'only')).toBe(false);
     expect(legendButton(view.container, 'only')).toHaveAttribute('aria-pressed', 'true');
     expect(view.container.querySelector('[data-ai-state="empty"]')).toBeNull();
+  });
+
+  it('prints no legend for a single series, because the heading already names it', () => {
+    /*
+     * A one-line chart has nothing to disambiguate, and every single-metric panel
+     * (a container's CPU, a node's memory) was printing its own title twice: once as
+     * the card heading and once as a legend row under the axis.
+     */
+    const view = render(
+      <TimeSeriesChart
+        label="容器 CPU"
+        emptyText="无数据"
+        start={0}
+        end={100}
+        animate={false}
+        series={[{ key: 'only', label: '容器 CPU', points: [{ at: 0, value: 1 }] }]}
+      />,
+    );
+    expect(view.container.querySelector('[data-ai-chart-legend]')).toBeNull();
+    expect(view.container.querySelector('[data-ai-legend="only"]')).toBeNull();
+  });
+
+  it('draws the legend for a single series when the host forces it', () => {
+    // `legend="bottom"` is the escape hatch for a panel with no heading of its own:
+    // the legend is then the only place the series is named.
+    const view = render(
+      <TimeSeriesChart
+        label="趋势"
+        emptyText="无数据"
+        start={0}
+        end={100}
+        animate={false}
+        legend="bottom"
+        series={[{ key: 'only', label: '唯一', points: [{ at: 0, value: 1 }] }]}
+      />,
+    );
+    expect(view.container.querySelector('[data-ai-chart-legend]')).not.toBeNull();
+    expect(legendButton(view.container, 'only')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('suppresses the legend when the host renders its own', () => {
+    /*
+     * `ClusterChartCard`, the RDMA block and the components block each print a legend
+     * row carrying the latest value. The chart's own row sat directly above it with
+     * the same labels, 32px apart — it read as a duplicated label rather than as a
+     * legend. `legend="none"` leaves the host's row as the only one.
+     */
+    const view = render(
+      <TimeSeriesChart
+        label="趋势"
+        emptyText="无数据"
+        start={0}
+        end={100}
+        animate={false}
+        legend="none"
+        series={SERIES}
+      />,
+    );
+    expect(view.container.querySelector('[data-ai-chart-legend]')).toBeNull();
+    expect(view.container.querySelector('[data-ai-legend="a"]')).toBeNull();
   });
 
   it('still lets a series with no points be toggled off', () => {

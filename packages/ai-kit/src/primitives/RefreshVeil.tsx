@@ -114,7 +114,7 @@ export function ChartSkeleton({ height, legend = false, aiId, className, ...attr
         * same height as the real legend so the panel does not grow when data lands.
         */}
       {legend ? (
-        <div className="flex h-5 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex h-5 flex-wrap items-center gap-x-4 gap-y-1" data-ai-legend-placeholder>
           {[0, 1, 2].map((index) => (
             <div key={index} className="flex items-center gap-1.5">
               <span className="size-2 shrink-0 animate-pulse rounded-full bg-ai-surface-3" />
