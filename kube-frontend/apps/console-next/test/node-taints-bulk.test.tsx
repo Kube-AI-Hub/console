@@ -220,4 +220,58 @@ describe('bulk taint editing', () => {
     expect((common.querySelector('[data-ai-id="node-taints:common:key:0"]') as HTMLInputElement).value)
       .toBe('shared');
   });
+
+  it('re-reads on every open and shows the loading state while it does', async () => {
+    /*
+     * A cached response satisfies the query synchronously, so the second open used to
+     * render the previous visit's data with no skeleton — and the fresh response
+     * arrived after the editor had already been built from the stale one.
+     *
+     * The read is delayed here on purpose: without the delay the response can land in
+     * the same tick as the mount and the loading state would be unobservable even
+     * when it is working.
+     */
+    const shared = { key: 'shared', value: '', effect: 'NoSchedule' };
+    let reads = 0;
+    let release: (() => void) | null = null;
+    const gate = () => new Promise<void>((resolve) => { release = resolve; });
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/stats')) return Response.json({ total: 1, healthy: 1, nvidia: 1 });
+      if (url.pathname.includes('/monitoring.')) return Response.json({ results: [] });
+      if (url.pathname.includes('/selfsubjectaccessreviews')) return Response.json({ status: { allowed: true } });
+      if (/\/nodes\/[^/]+$/.test(url.pathname)) {
+        reads += 1;
+        await gate();
+        const name = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+        return Response.json(node(name, [shared]));
+      }
+      return Response.json({ items: [node('a', [shared])], totalItems: 1 });
+    }));
+
+    mount();
+    await screen.findByText('a');
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择第 1 行' }));
+
+    // First open: the dialog is in its loading state until the read is released.
+    await userEvent.click(screen.getByRole('button', { name: '编辑污点' }));
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'loading'));
+    expect(reads).toBe(1);
+    release?.();
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'ready'));
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    // Second open: loading again, and a second read — not the cached answer.
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: '编辑污点' }));
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'loading'));
+    expect(reads).toBe(2);
+    release?.();
+    await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
+      .toHaveAttribute('data-ai-state', 'ready'));
+  });
 });

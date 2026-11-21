@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useMutation, useQueries } from '@tanstack/react-query';
+import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { ApiError, nodesApi, nodesWriteApi, type NodeDetail, type NodeTaint } from '@kube-ai-hub/api-client';
 import { Alert, Badge, Button, Collapse, Modal, Skeleton } from '@kube-ai-hub/ui';
 import { api } from '@/api';
@@ -40,6 +40,26 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
 }): React.ReactElement {
   const t = useT();
   /*
+   * Drop any cached node before this open's first read.
+   *
+   * `staleTime: 0` still lets a cached entry answer synchronously, so a reused
+   * instance (or a cache that outlived an unmount) would hand the editor the previous
+   * visit's nodes and skip the loading state entirely. Removing the entries *before*
+   * `useQueries` subscribes is what makes every open a real read: the skeleton shows,
+   * and the editor is built from what the API answers now.
+   *
+   * Done in a `useState` initialiser, not as a bare statement: the initialiser runs
+   * exactly once per mount, while a body statement would repeat on every render and,
+   * under StrictMode, discard a response that had just arrived.
+   */
+  const queryClient = useQueryClient();
+  React.useState(() => {
+    for (const name of names) {
+      queryClient.removeQueries({ queryKey: ['node-taints-bulk', cluster, name], exact: true });
+    }
+    return true;
+  });
+  /*
    * Re-read the nodes instead of trusting the list rows.
    *
    * The row has the taints but not the `resourceVersion`, and a bulk write without
@@ -53,10 +73,19 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
       queryFn: ({ signal }: { signal: AbortSignal }) => nodesApi(api).get({ cluster, name, namespace: '', signal }),
       retry: false,
       staleTime: 0,
+      gcTime: 0,
     })),
   });
   const nodes = React.useMemo(() => queries.map((query) => query.data).filter((node): node is NodeDetail => Boolean(node)), [queries]);
-  const loading = queries.some((query) => query.isPending);
+  /*
+   * "Still loading" for the reader, not for the cache.
+   *
+   * `isPending` turns false the moment a cached entry satisfies the query, so on a
+   * second open the dialog rendered a skeleton-less body with the previous visit's
+   * data while the real read was in flight. A query that is fetching is not ready to
+   * show, whatever the cache says.
+   */
+  const waiting = queries.length === 0 || queries.some((query) => query.isPending || query.isFetching);
   const loadError = queries.find((query) => query.isError)?.error;
 
   const [draft, setDraft] = React.useState<TaintDraft | null>(null);
@@ -81,6 +110,16 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
    */
   const baselineKey = names.join('\u0000');
   const [baselineOf, setBaselineOf] = React.useState<string | null>(null);
+  /*
+   * Whether the reads have actually come back this time.
+   *
+   * `isPending` is false on mount when the cache still holds the previous visit's
+   * response, so gating on `loading` alone froze `baseline` on stale data and the
+   * fresh response arrived too late to matter — `baseline` never re-freezes. A query
+   * that is fetching for any reason is not an answer yet, so the editor waits for
+   * both: nothing pending and nothing in flight.
+   */
+  const settled = queries.length > 0 && queries.every((query) => query.isFetched && !query.isFetching);
   React.useEffect(() => {
     // A different selection invalidates everything the reader edited for the old one.
     if (baselineOf !== null && baselineOf !== baselineKey) {
@@ -91,12 +130,12 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
       setBaselineOf(null);
       return;
     }
-    if (baseline || loading || nodes.length !== names.length) return;
+    if (baseline || !settled || nodes.length !== names.length) return;
     setBaseline(nodes);
     setBaselineOf(baselineKey);
     const shared = commonTaints(nodes);
     setDraft({ common: shared, perNode: Object.fromEntries(nodes.map((node) => [node.name, distinctTaints(node, shared)])) });
-  }, [baseline, baselineOf, baselineKey, loading, names.length, nodes]);
+  }, [baseline, baselineOf, baselineKey, names.length, nodes, settled]);
 
   const oldCommon = React.useMemo(() => (baseline ? commonTaints(baseline) : []), [baseline]);
 
@@ -217,19 +256,19 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
     footer={<div className="flex justify-end gap-2">
       <Button variant="ghost" disabled={save.isPending} onClick={() => { if (!save.isPending) dismiss(); }}
         {...{ 'data-ai-id': 'node-taints-bulk:cancel' }}>{done ? t('common.close') : t('common.cancel')}</Button>
-      {done ? null : <Button disabled={!draft || loading || save.isPending} loading={save.isPending}
+      {done ? null : <Button disabled={!draft || waiting || save.isPending} loading={save.isPending}
         onClick={submit} {...{ 'data-ai-id': 'node-taints-bulk:submit' }}>{t('common.confirm')}</Button>}
     </div>}>
     <div className="flex flex-col gap-3" data-ai-id="node-taints-bulk:surface"
-      data-ai-state={loading ? 'loading'
+      data-ai-state={waiting ? 'loading'
         : loadError ? 'error'
           : queries.some((query) => query.isFetching) ? 'refreshing'
             : 'ready'}>
       <Alert tone="warning">{t('node.taints.warning')}</Alert>
       {loadError ? <p role="alert" className="text-sm text-ai-danger">
         {loadError instanceof ApiError ? loadError.message : t('error.unknown')}</p> : null}
-      {loading ? <Skeleton className="h-40" /> : null}
-      {!loading && draft && baseline ? <>
+      {waiting ? <Skeleton className="h-40" /> : null}
+      {!waiting && draft && baseline ? <>
         <section className="rounded-ai-md border border-ai-line p-3">
           <h3 className="mb-1 text-sm font-medium text-ai-fg">{baseline.length > 1 ? t('node.taints.common') : t('node.taints.title')}</h3>
           <p className="mb-2 text-xs text-ai-fg-muted">{baseline.length > 1 ? t('node.taints.commonHint') : t('node.taints.singleHint')}</p>
