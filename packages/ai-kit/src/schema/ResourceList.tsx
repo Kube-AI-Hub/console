@@ -444,7 +444,22 @@ function ColumnFilter({ filter, value, onChange, labels }: {
   const active = value !== '';
   const selected = value.split(',').filter(Boolean);
   const selectedSet = new Set(selected);
-  const clear = (): void => onChange('');
+  /*
+   * Clearing is a finished decision, like choosing a value.
+   *
+   * `clear` used to only report the empty value, leaving the panel open — the reader
+   * then had to dismiss it to see the list they had just un-filtered, and on a panel
+   * whose only remaining content was the "all" row it read as if the click had been
+   * ignored. Closing it is the same rule `chooseOne` follows: one answer ends the
+   * visit.
+   *
+   * Multi-select clears too: "clear" is not a partial choice, so there is nothing left
+   * to keep the panel open for.
+   */
+  const clear = (): void => {
+    onChange('');
+    setOpen(false);
+  };
   const keyword = query.trim().toLowerCase();
   const matches = (filter.options ?? []).filter((option) => !keyword || option.label.toLowerCase().includes(keyword));
 
@@ -500,6 +515,12 @@ function ColumnFilter({ filter, value, onChange, labels }: {
             placeholder={filter.title}
             value={value}
             onChange={onChange}
+            /*
+             * The clear button inside the field is the same action as the footer's:
+             * it reports the empty value and ends the visit. Leaving the panel open
+             * after a clear made the reader dismiss it to see the un-filtered list.
+             */
+            onClear={() => setOpen(false)}
             clearLabel={labels?.clearFilter?.(filter.title)}
             clearAiId={filter.aiId ? `${filter.aiId}:clear` : undefined}
           />
