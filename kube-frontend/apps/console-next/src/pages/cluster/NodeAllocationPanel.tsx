@@ -3,7 +3,7 @@ import type { NodeDetail } from '@kube-ai-hub/api-client';
 import { Icon, Table, Tooltip, type IconName } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { allocationText, allocationValue, capacityLabel, formatCapacityValue, resourceIcon } from './nodeDetailModel';
-import { acceleratorForSubResource } from './acceleratorKinds';
+import { acceleratorByResource, acceleratorForSubResource } from './acceleratorKinds';
 import { useAcceleratorKinds } from './useAcceleratorKinds';
 
 export function NodeAllocationPanel({ node }: { node: NodeDetail }): React.ReactElement {
@@ -22,17 +22,27 @@ export function NodeAllocationPanel({ node }: { node: NodeDetail }): React.React
   const keys = Array.from(new Set([...primary, ...Object.keys(node.capacity), ...Object.keys(node.allocatable),
     ...Object.keys(node.allocated), ...Object.keys(node.allocatedLimits)]));
   const rows = keys.map((key) => ({ key }));
-  /* Accelerator memory carries its unit in the installer's metadata, not in the key. */
-  const unitFor = (key: string): string | undefined => {
+  /*
+   * A unit for the row, derived from what the resource *is* rather than its name.
+   *
+   * Accelerator memory carries its unit in the installer's metadata (`Mi`, `%`,
+   * `*256Mi`); an accelerator's own resource key counts cards. Everything else is
+   * formatted by shape in `formatCapacityValue` / `formatQuantity`.
+   */
+  const cardUnit = t('node.list.cards');
+  const unitFor = (key: string): { memoryUnit?: string; cardUnit?: string } => {
     const sub = acceleratorForSubResource(kinds, key);
-    return sub?.role === 'memory' ? sub.kind.memoryUnit : undefined;
+    if (sub?.role === 'memory') return { memoryUnit: sub.kind.memoryUnit };
+    // The kind's own key (`nvidia.com/gpu`) counts cards; its vcores sub-resource does not.
+    if (acceleratorByResource(kinds, key)) return { cardUnit };
+    return {};
   };
   return <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:capacity">
     <h2 className="mb-3 text-sm font-semibold">{t('node.allocation.title')}</h2>
     <Table rows={rows} rowKey={(row) => row.key} spotlightRows rowAttributes={(row) => ({ 'data-ai-resource': row.key })} columns={[
       { key: 'key', title: t('node.allocation.resource'), width: 200, render: (row) => {
         const label = capacityLabel(row.key, t, kinds);
-        const capacity = formatCapacityValue(row.key, node.capacity[row.key] ?? '', unitFor(row.key));
+        const capacity = formatCapacityValue(row.key, node.capacity[row.key] ?? '', unitFor(row.key).memoryUnit, unitFor(row.key).cardUnit);
         return <span className="flex min-w-0 items-center gap-2">
           {/*
             * The mark carries the tooltip, matching the totals block: the same three
@@ -61,12 +71,12 @@ export function NodeAllocationPanel({ node }: { node: NodeDetail }): React.React
             : <span className="truncate text-xs text-ai-fg" title={row.key}>{label}</span>}
         </span>;
       } },
-      { key: 'capacity', title: t('node.allocation.capacity'), render: (row) => <span className="whitespace-nowrap text-xs">{formatCapacityValue(row.key, node.capacity[row.key] ?? '', unitFor(row.key))}</span> },
-      { key: 'allocatable', title: t('node.allocation.allocatable'), render: (row) => <span className="whitespace-nowrap text-xs">{formatCapacityValue(row.key, node.allocatable[row.key] ?? '', unitFor(row.key))}</span> },
+      { key: 'capacity', title: t('node.allocation.capacity'), render: (row) => <span className="whitespace-nowrap text-xs">{formatCapacityValue(row.key, node.capacity[row.key] ?? '', unitFor(row.key).memoryUnit, unitFor(row.key).cardUnit)}</span> },
+      { key: 'allocatable', title: t('node.allocation.allocatable'), render: (row) => <span className="whitespace-nowrap text-xs">{formatCapacityValue(row.key, node.allocatable[row.key] ?? '', unitFor(row.key).memoryUnit, unitFor(row.key).cardUnit)}</span> },
       { key: 'requests', title: t('node.allocation.requests'), render: (row) => <span className="whitespace-nowrap text-xs"
-        data-ai-id={`node-detail:requests:${row.key}`}>{allocationText(row.key, allocationValue(node, 'requests', row.key), node.allocatable[row.key])}</span> },
+        data-ai-id={`node-detail:requests:${row.key}`}>{allocationText(row.key, allocationValue(node, 'requests', row.key), node.allocatable[row.key], unitFor(row.key).cardUnit)}</span> },
       { key: 'limits', title: t('node.allocation.limits'), render: (row) => <span className="whitespace-nowrap text-xs"
-        data-ai-id={`node-detail:limits:${row.key}`}>{allocationText(row.key, allocationValue(node, 'limits', row.key), node.allocatable[row.key])}</span> },
+        data-ai-id={`node-detail:limits:${row.key}`}>{allocationText(row.key, allocationValue(node, 'limits', row.key), node.allocatable[row.key], unitFor(row.key).cardUnit)}</span> },
     ]} />
     <p className="mt-2 text-[11px] text-ai-fg-muted">{t('node.allocation.hint')}</p>
   </section>;

@@ -19,9 +19,19 @@ export function allocationValue(node: NodeDetail, kind: 'requests' | 'limits', k
   return node.raw.metadata?.annotations?.[`node.kubesphere.io/${key}-${kind}`];
 }
 
-export function allocationText(key: string, value: string | undefined, allocatable: string | undefined): string {
+export function allocationText(key: string, value: string | undefined, allocatable: string | undefined,
+  /** Unit for a card-count resource (`卡` / `cards`); omitted for every other key. */
+  cardUnit?: string): string {
   if (value === undefined || value === '') return '-';
-  const formatted = formatQuantity(key, value);
+  /*
+   * The same unit rules the capacity columns use. `formatQuantity` alone leaves two
+   * kinds of row unlabelled: an accelerator key prints a bare number, and CPU loses
+   * its `Core` — both read as a different quantity from the columns beside them. The
+   * old console prints `7 卡 (100%)` and `88.4 Core (69%)`.
+   */
+  const formatted = cardUnit ? `${formatCount(value)} ${cardUnit}`
+    : key === 'cpu' ? `${formatCpu(value)} Core`
+      : formatQuantity(key, value);
   const used = quantityToNumber(value);
   const total = quantityToNumber(allocatable ?? '');
   return Number.isFinite(used) && Number.isFinite(total) && total > 0 ?
@@ -132,7 +142,7 @@ export function capacityLabel(key: string, t: (key: LocaleKey) => string, kinds:
  * `*256Mi` means "a count of 256Mi blocks" (Iluvatar, MThreads), so `40` renders as
  * `40 * 256Mi`, not as 10 GiB. Resolving it to bytes would be a silent unit change.
  */
-export function formatCapacityValue(key: string, quantity: string, memoryUnit?: string): string {
+export function formatCapacityValue(key: string, quantity: string, memoryUnit?: string, cardUnit?: string): string {
   if (!quantity) return '-';
   // Accelerator memory: honour the declared unit rather than the key's shape.
   if (memoryUnit !== undefined) {
@@ -150,6 +160,12 @@ export function formatCapacityValue(key: string, quantity: string, memoryUnit?: 
     return `${formatCount(quantity)} ${memoryUnit}`;
   }
   if (key === 'cpu') return `${formatCpu(quantity)} ${'Core'}`;
+  /*
+   * An accelerator's own resource key counts cards, and the old console prints the
+   * unit (`7 卡`). Without it the row reads as a bare number next to rows that carry
+   * `Core` / `GiB`, so a reader has to remember which is which.
+   */
+  if (cardUnit) return `${formatCount(quantity)} ${cardUnit}`;
   return formatQuantity(key, quantity);
 }
 

@@ -32,6 +32,10 @@ const raw = {
       'hugepages-1Gi': '0', 'hugepages-2Mi': '0', 'nvidia.com/gpu': '8',
     },
     allocatable: { cpu: '128', memory: '2147483648Ki', pods: '300', 'nvidia.com/gpu': '8' },
+    // Requests/limits feed the last two columns; without them those cells are `-`
+    // and the unit assertions would pass vacuously.
+    allocated: { cpu: '88', memory: '1073741824Ki', pods: '255', 'nvidia.com/gpu': '8' },
+    allocatedLimits: { cpu: '272', memory: '2147483648Ki', pods: '255', 'nvidia.com/gpu': '8' },
     nodeInfo: { architecture: 'amd64', operatingSystem: 'linux' },
   },
 };
@@ -124,6 +128,66 @@ describe('node detail resource totals', () => {
     expect(table).toHaveTextContent('临时存储');
     expect(table).toHaveTextContent('GPU - Nvidia/英伟达');
     expect(table.textContent).not.toContain('ephemeral-storage');
+  });
+
+  /**
+   * Card counts carry their unit, like every other row in the table.
+   *
+   * The old console prints `7 卡 (100%)`. Without it, an accelerator row reads as a
+   * bare number between rows that say `Core` and `GiB`, so a reader has to remember
+   * which column is which — and the Requests column looked like a different quantity
+   * from the capacity column beside it.
+   */
+  it('labels accelerator counts with their unit in every column', async () => {
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+
+    const table = view.container.querySelector('[data-ai-id="node-detail:capacity"]')!;
+    await waitFor(() => expect(table).toHaveTextContent('GPU - Nvidia/英伟达'));
+    const row = table.querySelector('[data-ai-resource="nvidia.com/gpu"]')!;
+    const cells = [...row.querySelectorAll('td')].map((cell) => (cell.textContent ?? '').trim());
+
+    // capacity, allocatable, requests, limits — all four carry the unit.
+    expect(cells[1]).toBe('8 卡');
+    expect(cells[2]).toBe('8 卡');
+    expect(cells[3]).toBe('8 卡 (100%)');
+    expect(cells[4]).toBe('8 卡 (100%)');
+  });
+
+  it('labels CPU requests and limits with Core, matching the capacity columns', async () => {
+    // The capacity column already said `128 Core`; the requests column said `88.7`,
+    // which reads as a different kind of number.
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+
+    const table = view.container.querySelector('[data-ai-id="node-detail:capacity"]')!;
+    await waitFor(() => expect(table).toHaveTextContent('CPU 总量'));
+    const row = table.querySelector('[data-ai-resource="cpu"]')!;
+    const cells = [...row.querySelectorAll('td')].map((cell) => (cell.textContent ?? '').trim());
+
+    expect(cells[1]).toBe('128 Core');
+    expect(cells[2]).toBe('128 Core');
+    expect(cells[3]).toContain('Core');
+    expect(cells[4]).toContain('Core');
+  });
+
+  it('leaves a plain count unlabelled', async () => {
+    // Pods are counted, not measured; a unit there would be noise, and the old
+    // console does not add one either.
+    stub();
+    const view = mount();
+    await screen.findByText('amd64');
+
+    const table = view.container.querySelector('[data-ai-id="node-detail:capacity"]')!;
+    await waitFor(() => expect(table).toHaveTextContent('容器组总量'));
+    const row = table.querySelector('[data-ai-resource="pods"]')!;
+    const cells = [...row.querySelectorAll('td')].map((cell) => (cell.textContent ?? '').trim());
+
+    expect(cells[1]).toBe('300');
+    expect(cells[3]).not.toContain('卡');
+    expect(cells[3]).not.toContain('Core');
   });
 
   it('keeps an unknown extended resource under its own name', async () => {

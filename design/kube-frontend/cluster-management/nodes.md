@@ -1042,3 +1042,28 @@ const state = query.isPending ? 'loading' : ...   // 错
 **何时重新考虑**：若将来趋势图改为订阅式（WebSocket 推点），`data` 会持续存在，`loading` 只在建连阶段出现，这条判断仍然成立；但那时 `refreshing` 的语义要重新定义——「正在等下一帧」与「正在等一次请求」不是一回事。
 
 **验证**：`node-monitor-panel.test.tsx` 新增两条——「keeps the drill-down plot on screen through an auto tick」（单图形态过 tick 后仍 `ready`、无 `:loading`、无 `:refreshing`）与「states this page's own cadence」（按钮文案含「30 秒」且不含「5 秒」）。mlu370 实测：开启自动刷新后 70 秒内观察 DOM 变化，`data-ai-state` 一次都没变过（始终 `ready`），`[data-ai-id$=":loading"]` 与 `[data-ai-id$=":refreshing"]` 均未出现；请求间隔 30 秒，按钮 `aria-label` 为「暂停自动刷新（每 30 秒）」。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23 — 容量与分配表的 GPU / CPU 行补单位（2026-11-21）
+
+**为什么**：「容量与资源分配」表的四列在 GPU 行显示成裸数字——`7 | 7 | 7 (100%) | 7 (100%)`，而相邻行是 `128 Core`、`2.0 TiB`。读者得记住哪一行按张算、哪一行按核算。老 console 同一行是 `7 卡 (100%)`。
+
+CPU 行有同类问题但只在前两列：容量列写了 `Core`（`formatCapacityValue` 特意加的），Requests/Limits 列没有（`allocationText` 走 `formatQuantity`，它对 `cpu` 只返回数字）。同一行里 `128 Core` 与 `88.7` 并排。
+
+**根因**：单位是**资源类型的属性**，而 `formatQuantity` 只能按键名猜——它认识 `cpu` / `memory` / `ephemeral-storage`，对 `nvidia.com/gpu` 走 `formatCount` 返回纯数字。
+
+**做法**：
+1. `formatCapacityValue` 增加可选的 `cardUnit`：加速卡主资源（`nvidia.com/gpu`）用它渲染 `${count} ${cardUnit}`。
+2. `allocationText` 同样增加 `cardUnit`，并对 `cpu` 补 `Core`——与容量列的写法对齐。
+3. `NodeAllocationPanel` 的 `unitFor(key)` 从「返回 memoryUnit」改为「返回 `{memoryUnit?, cardUnit?}`」，由 `acceleratorByResource(kinds, key)` 判定是不是卡数资源（`vcores` 子资源不算）。
+4. `NodeTotalsPanel` 的加速卡行同样传 `cardUnit`，两处一致。
+
+**为什么单位由 `acceleratorKinds` 决定而不是硬编码 `nvidia.com/gpu`**：加速卡种类来自平台下发的 `gpu.kinds` 表，`resourceName` 是哪种卡就按哪种卡算。硬编码会在接入第二家加速卡时漏掉。
+
+**被否方案**：
+- 在 `formatQuantity` 里加 `nvidia.com/gpu` 分支。它是通用格式化函数，不该知道具体厂商的资源名；而且下一种加速卡还要再加一个分支。
+- 只修 GPU、不动 CPU。同一行里两种单位风格并存，比两列都没单位更混乱。
+- 给容器组也加单位（`255 个`）。容器组是纯计数，老 console 也不加；加单位是噪音。
+
+**何时重新考虑**：若某种加速卡的主资源不是「张数」（例如按算力百分比出售），`cardUnit` 应改为由该 kind 的元数据声明，而不是一律用「卡」。
+
+**验证**：`node-totals-panel.test.tsx` 新增三条——加速卡四列都带 `卡`、CPU 的 Requests/Limits 带 `Core`、容器组保持无单位。fixture 补了 `allocated` / `allocatedLimits`，否则 Requests 列是 `-`、断言会空过。mlu370 实测 `agent` 集群 `sagesuite-demo`：GPU 行 `7 卡 | 7 卡 | 7 卡 (100%) | 7 卡 (100%)`，CPU 行 `128 Core | 127.6 Core | 88.7 Core (70%) | 272.6 Core (214%)`，容器组行 `300 | 300 | 255 (85%) | 255 (85%)`。console-next 362 passed。

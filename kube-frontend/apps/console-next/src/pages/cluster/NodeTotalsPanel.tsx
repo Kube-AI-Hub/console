@@ -89,7 +89,9 @@ export function NodeTotalsPanel({ node, usage }: {
       const sub = acceleratorForSubResource(kinds, key);
       const kind = acceleratorByResource(kinds, key) ?? sub?.kind;
       const memoryUnit = sub?.role === 'memory' ? kind?.memoryUnit : undefined;
-      return { key, label: capacityLabel(key, t, kinds), value: formatCapacityValue(key, node.capacity[key] ?? '', memoryUnit),
+      // The kind's own key counts cards; the old console prints the unit (`7 卡`).
+      const cardUnit = acceleratorByResource(kinds, key) ? t('node.list.cards') : undefined;
+      return { key, label: capacityLabel(key, t, kinds), value: formatCapacityValue(key, node.capacity[key] ?? '', memoryUnit, cardUnit),
         // Card counts get the accelerator mark; memory and cores get their own, so a
         // row of accelerator tiles is scannable rather than six identical glyphs.
         icon: (sub?.role === 'memory' ? 'memory' : sub?.role === 'vcores' ? 'cpu' : 'gpu') as IconName,
