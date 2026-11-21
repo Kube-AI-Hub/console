@@ -1,0 +1,30 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-19
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点元数据 · 两列对齐与结构化值的折叠
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-19
+story:
+- US5
+product: 一眼看出这个节点报了几张卡，而不必读 2877 个字符的 JSON。
+preconditions:
+- 当前账号可读节点；节点的注解里含 JSON 对象（设备清单类）
+steps:
+- 打开节点详情「元数据」页签
+- 取标签区与注解区任意两行的值元素，比较其左边缘
+- 找到值长度超过 120 字符的注解行，读取其折叠态文案
+- 点击该行的「展开」，读取展开后的元素
+- 读取布尔类标签的值
+- finally 不做写入，用例只读
+expected:
+- 同一区内各行值的左边缘一致（两列网格，不是逐行 flex-wrap）
+- 长值折叠态是摘要（「N 个字段」或「N 项」），不是被截断的原文前缀
+- 展开后是多行缩进的 JSON，且容器有高度上限、内部滚动
+- 布尔与空值显示为「是 / 否 /（空）」，不是 true / false / 悬空等号
+- 展开按钮在展开后变为「收起」

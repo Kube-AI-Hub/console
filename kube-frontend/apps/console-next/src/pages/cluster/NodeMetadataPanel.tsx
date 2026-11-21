@@ -4,7 +4,7 @@ import { Badge, Button, InputSearch, Panel, Tooltip } from '@kube-ai-hub/ui';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { useT } from '@/i18n';
 import { TAINT_EFFECTS } from './nodeTaints';
-import { formatValue, friendlyName, isFlagValue } from './nodeLabels';
+import { formatValue, friendlyName, isFlagValue, LONG_VALUE, prettyJson, summarize, valueShape } from './nodeLabels';
 
 /**
  * The node's metadata: labels, taints, annotations.
@@ -94,25 +94,85 @@ function KeyValueSection({ kind, entries, count, onEdit, editAiId }: {
       {rows.length > 0 ? <dl className="flex min-w-0 flex-col divide-y divide-ai-line" data-ai-id={`node-metadata:${kind}:list`}>
         {rows.map(([key, value]) => {
           const friendly = friendlyName(key);
-          return <div key={key} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 py-1.5" data-ai-row={key}>
-            <dt className="min-w-0 shrink-0 text-xs text-ai-fg">
+          /*
+           * Key column on the left, value on the right, both starting at the same x on
+           * every row. The first version let a long key wrap into the value's space, so
+           * no two rows lined up and the panel read as a paragraph rather than a table.
+           */
+          return <div key={key} className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(9rem,16rem)_minmax(0,1fr)]"
+            data-ai-row={key}>
+            <dt className="min-w-0 text-xs text-ai-fg">
               {friendly ? <>
+                {/* The readable name leads; the raw key is what `kubectl` needs. */}
                 <span className="font-medium">{friendly}</span>
-                <span className="ml-1.5 font-ai-mono text-[11px] text-ai-fg-muted" title={key}>{key}</span>
-              </> : <span className="font-ai-mono text-[11px] text-ai-fg-secondary" title={key}>{key}</span>}
+                <span className="mt-0.5 block break-all font-ai-mono text-[11px] text-ai-fg-muted" title={key}>{key}</span>
+              </> : <span className="break-all font-ai-mono text-[11px] text-ai-fg-secondary" title={key}>{key}</span>}
             </dt>
-            <dd className="min-w-0 flex-1 break-all text-[11px] text-ai-fg-secondary">
-              {isFlagValue(value)
-                ? <span className={value === 'true' ? 'text-ai-success' : value === 'false' ? 'text-ai-fg-muted' : 'text-ai-fg'}>
-                  {formatValue(value, t)}
-                </span>
-                : <span className="font-ai-mono">{value}</span>}
+            <dd className="min-w-0">
+              <MetadataValue value={value} />
             </dd>
           </div>;
         })}
       </dl> : null}
     </div>
   </Panel>;
+}
+
+/**
+ * One metadata value, drawn according to its shape.
+ *
+ * A node's annotations are machine records, not prose: `hami.io/node-gpu-info` is 2877
+ * characters of single-line JSON and `hami.io/node-mlu-register` is a 1359-character
+ * array. As one line they push the key off-screen; as raw text they are unreadable even
+ * when they fit. So:
+ *
+ * - flags become 是 / 否 / （空） — a bare `true` reads as a machine value, and an empty
+ *   role label would otherwise show a dangling `key=`;
+ * - JSON is pretty-printed and collapsed to `{…} 12 项` until the reader asks for it;
+ * - a machine-written comma list is wrapped one item per line so each is scannable;
+ * - anything else is shown inline, wrapped, in the mono face.
+ */
+function MetadataValue({ value }: { value: string }): React.ReactElement {
+  const t = useT();
+  const [open, setOpen] = React.useState(false);
+  const shape = valueShape(value);
+  const long = value.length > LONG_VALUE;
+
+  if (isFlagValue(value)) {
+    return <span className={value === 'true' ? 'text-xs text-ai-success' : 'text-xs text-ai-fg-muted'}>
+      {formatValue(value, t)}
+    </span>;
+  }
+
+  if (shape === 'text' && !long) {
+    return <span className="break-all font-ai-mono text-[11px] text-ai-fg-secondary">{value}</span>;
+  }
+
+  return <div className="flex min-w-0 flex-col gap-1">
+    {open ? (
+      shape === 'json'
+        ? <pre className="max-h-72 overflow-auto rounded-ai-sm bg-ai-surface-2 p-2 font-ai-mono text-[11px] leading-relaxed text-ai-fg-secondary"
+          data-ai-id="node-metadata:value:json">{prettyJson(value)}</pre>
+        : shape === 'list'
+          ? <ul className="flex flex-col gap-0.5 font-ai-mono text-[11px] text-ai-fg-secondary" data-ai-id="node-metadata:value:list">
+            {value.split(',').map((item, index) => <li key={index} className="break-all">{item}</li>)}
+          </ul>
+          : <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-ai-sm bg-ai-surface-2 p-2 font-ai-mono text-[11px] leading-relaxed text-ai-fg-secondary">{value}</pre>
+    ) : (
+      <span className="break-all font-ai-mono text-[11px] text-ai-fg-secondary">
+        {shape === 'text' ? `${value.slice(0, LONG_VALUE)}…` : summarize(value, t)}
+      </span>
+    )}
+    {/*
+      * The toggle is only offered when there is more to see. A "展开" that reveals the
+      * same single line is worse than no control at all.
+      */}
+    {long ? <button type="button" onClick={() => setOpen((current) => !current)}
+      data-ai-id="node-metadata:value:toggle"
+      className="self-start text-[11px] text-ai-link underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring">
+      {open ? t('node.metadata.collapse') : t('node.metadata.expand')}
+    </button> : null}
+  </div>;
 }
 
 /**

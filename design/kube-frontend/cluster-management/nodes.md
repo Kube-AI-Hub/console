@@ -23,6 +23,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-17
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-18
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-19
 
 ## 概述
 
@@ -1233,3 +1234,28 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若 K8s 新增 Effect 类型，`TAINT_EFFECTS` 与三句说明要一起加；文案表与常量表分开维护时容易漏一边。
 
 **验证**：`node-controls.test.tsx` 断言详情页与列表页打开的是同一个对话框（`node-taints-bulk:surface`）、Effect 三种中文与说明存在、下拉在 176px 下不折行（computed `white-space: nowrap`）。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-44 — 元数据行两列对齐，结构化值折叠（2026-11-22）
+
+**为什么**：第一版把键和值放在同一个 flex 行里 `flex-wrap`，长键换行后把值推到下一行，于是**没有两行的值起点是对齐的**——整块读起来像段落而不是表格。值的形态也没被区分：节点上真实的注解是 `hami.io/node-gpu-info`（2877 字符单行 JSON）和 `hami.io/node-mlu-register`（1359 字符数组），原样渲染时一行铺满整个视口，把键挤出屏幕，且换行后的 JSON 无法阅读。
+
+**做法**：
+
+1. **两列网格**：`sm:grid-cols-[minmax(9rem,16rem)_minmax(0,1fr)]`。左列固定区间、右列取剩余宽度，所有行的值起点相同；窄屏堆叠成单列。左列内可读名称在上（`font-medium`，主色）、原始键在下（等宽 11px、次要色）——可读名是扫读用的，原始键是粘进 `kubectl` 用的，两者都要在。
+2. **按值形态渲染**（`valueShape`）：
+   - 布尔与空值 → 是 / 否 /（空）。裸 `true` 读起来是机器值；角色标签的空值会显示成悬空的 `key=`。
+   - JSON（对象或数组）→ 折叠时一行摘要（`N 个字段` / `N 项`），展开时两空格缩进的多行 `<pre>`，`max-h-72` 内部滚动。
+   - 逗号分隔且无空格的清单（`nvidia.com/gpu,nvidia.com/vgpu,…`）→ 折叠时「N 项」，展开时每项一行。
+   - 其他 → 短的原样显示，超过 120 字符截断并提供展开。
+3. **摘要优先于原文**。折叠态显示的是「有东西，有多少」而不是前 120 个字符——读者第一眼要确认的是「这个节点报了几张卡」，而不是 JSON 的前缀。
+
+**为什么用 120 字符做阈值**：低于约 80 的两行值不值得多一个控件，高于约 200 的折叠行本身就是一堵墙。120 是这两者之间的判断，不是测量值。
+
+**被否方案**：
+- 一律 `break-all` 换行。2877 字符的 JSON 会变成几十行，把下面 19 条注解推到两屏之外。
+- 一律折叠、不给展开。注解里正是排查时要看的内容（设备清单、准入结果），只能看摘要等于把数据藏起来。
+- 用 `Collapse` 组件承载每条注解。那是「多个可折叠区块」的列表形态，这里要的是同一张表里少数行可展开；19 个折叠头比 19 行文本更难扫。
+
+**何时重新考虑**：若注解里出现需要语法高亮的结构化格式（YAML、嵌套多层的 JSON），或需要复制单个值时，给展开区加复制按钮与高亮。
+
+**验证**：`node-metadata-values.test.ts` 覆盖四种形态的判定（含「引号包裹的标量不算 JSON」「带空格的逗号串是散文」）、`prettyJson` 的缩进与失败回退、摘要计数；`node-metadata-panel.test.tsx` 覆盖两列结构与只读注解。mlu370 实测：`hami.io/node-gpu-info` 折叠为「12 个字段」，展开后 4375 字符多行；`hami.io/node-mlu-register` 折叠为「8 项」，展开 1834 字符。

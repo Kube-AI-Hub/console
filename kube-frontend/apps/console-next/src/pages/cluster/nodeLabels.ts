@@ -62,6 +62,27 @@ const FRIENDLY: Record<string, string> = {
 
   // Volume attachment, which decides where a pod may be scheduled.
   'volume.kubernetes.io/selected-node': '已选择的节点',
+
+  // Annotations: what the controllers on this node recorded.
+  'csi.volume.kubernetes.io/nodeid': 'CSI 节点标识',
+  'flannel.alpha.coreos.com/backend-data': 'Flannel 后端数据',
+  'flannel.alpha.coreos.com/backend-type': 'Flannel 后端类型',
+  'flannel.alpha.coreos.com/kube-subnet-manager': 'Flannel 子网管理',
+  'flannel.alpha.coreos.com/public-ip': 'Flannel 公网 IP',
+  'hami.io/gpu-mode-desired': 'GPU 模式（期望）',
+  'hami.io/gpu-mode-status': 'GPU 模式（状态）',
+  'hami.io/node-gpu-info': 'GPU 设备信息',
+  'hami.io/node-mlu-register': 'MLU 注册信息',
+  'kubeadm.alpha.kubernetes.io/cri-socket': 'CRI Socket',
+  'node.alpha.kubernetes.io/ttl': '节点 TTL',
+  'node.kubesphere.io/cpu-limits': 'CPU 上限',
+  'node.kubesphere.io/cpu-limits-fraction': 'CPU 上限比例',
+  'node.kubesphere.io/cpu-requests': 'CPU 请求',
+  'node.kubesphere.io/cpu-requests-fraction': 'CPU 请求比例',
+  'node.kubesphere.io/memory-limits': '内存上限',
+  'node.kubesphere.io/memory-limits-fraction': '内存上限比例',
+  'node.kubesphere.io/memory-requests': '内存请求',
+  'node.kubesphere.io/memory-requests-fraction': '内存请求比例',
 };
 
 /**
@@ -94,4 +115,73 @@ export function formatValue(value: string, t: Translate): string {
   if (value === 'false') return t('node.metadata.flag.false');
   if (value === '') return t('node.metadata.flag.empty');
   return value;
+}
+
+/**
+ * How a metadata value is shaped, which decides how it is drawn.
+ *
+ * A node's annotations are mostly machine records: `hami.io/node-gpu-info` is 2877
+ * characters of JSON on one line, and `hami.io/node-mlu-register` is a 1359-character
+ * array. Rendered as one line they push the key off-screen and make the panel a wall of
+ * text; rendered as raw text they are unreadable even when they fit.
+ *
+ * - `json` — parses, so it can be pretty-printed and collapsed to a summary line.
+ * - `list` — comma-separated with more than a couple of items: worth wrapping per item.
+ * - `text` — everything else.
+ */
+export type ValueShape = 'json' | 'list' | 'text';
+
+/** A value longer than this is collapsed by default, whatever its shape. */
+export const LONG_VALUE = 120;
+
+export function valueShape(value: string): ValueShape {
+  const trimmed = value.trim();
+  if (/^[[{]/.test(trimmed)) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (parsed !== null && typeof parsed === 'object') return 'json';
+    } catch {
+      // Not JSON after all; fall through to the plain-text shapes.
+    }
+  }
+  // Two or more commas with no spaces around them is a machine-written list
+  // (`nvidia.com/gpu,nvidia.com/vgpu`), not prose that happens to contain commas.
+  if (trimmed.split(',').length >= 3 && !/\s/.test(trimmed)) return 'list';
+  return 'text';
+}
+
+/** Pretty-print a JSON value, falling back to the raw string when it does not parse. */
+export function prettyJson(value: string): string {
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * A one-line summary of a structured value, for the collapsed state.
+ *
+ * `{…}` / `[…]` plus a count says "there is something here, and how much" without
+ * spending a screen row on it. The count is what a reader actually checks first
+ * ("does this node report 8 cards?"), so it is worth the extra parse.
+ */
+export function summarize(value: string, t: Translate): string {
+  const trimmed = value.trim();
+  if (valueShape(trimmed) === 'json') {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return t('node.metadata.summary.list', { count: parsed.length });
+      if (parsed && typeof parsed === 'object') {
+        const keys = Object.keys(parsed as Record<string, unknown>);
+        return t('node.metadata.summary.object', { count: keys.length });
+      }
+    } catch {
+      // fall through
+    }
+  }
+  if (valueShape(trimmed) === 'list') {
+    return t('node.metadata.summary.list', { count: trimmed.split(',').length });
+  }
+  return trimmed;
 }
