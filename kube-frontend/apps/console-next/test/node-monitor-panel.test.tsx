@@ -235,6 +235,52 @@ describe('node monitor window', () => {
     expect(toggle?.getAttribute('aria-label')).not.toContain('5 秒');
   });
 
+  it('drops the previous metric\'s curve when the host switches metric', async () => {
+    /*
+     * Switching a usage card changes `selected`, and with an unconditional
+     * `placeholderData` the panel would keep drawing the old metric's curve under the
+     * new metric's title — a GPU line labelled 内存使用率. The placeholder is now
+     * keyed on the metric, so a switch is a genuine first load.
+     */
+    stub();
+    const view = mount(<NodeTrendPanel cluster="host" node="gpu01" gpu metric="gpu" />);
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="node-detail:trend"]'))
+      .toHaveAttribute('data-ai-state', 'ready'));
+
+    view.rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <I18nProvider locale="zh">
+          <NodeTrendPanel cluster="host" node="gpu01" gpu metric="memory" />
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+
+    const panel = view.container.querySelector('[data-ai-id="node-detail:trend"]')!;
+    // No curve from the GPU metric survives the switch.
+    expect(panel).toHaveAttribute('data-ai-state', 'loading');
+    expect(view.container.querySelector('[data-ai-id="node-detail:trend:loading"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-ai-id="node-detail:trend:plot"]')).toBeNull();
+  });
+
+  it('names the missing metric instead of claiming it is loading', async () => {
+    /*
+     * A node that reports no GPU counters is not a read in flight. The plot used to
+     * print 加载中 for both, so the reader waited for data that was never coming.
+     */
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('/configs/gpu/kinds')) return Response.json([]);
+      // A successful read that carries no series at all.
+      return Response.json({ results: [] });
+    }));
+    const view = mount(<NodeTrendPanel cluster="host" node="gpu01" gpu metric="gpu" />);
+
+    await waitFor(() => expect(view.container.querySelector('[data-ai-id="node-detail:trend:empty"]')).not.toBeNull());
+    const empty = view.container.querySelector('[data-ai-id="node-detail:trend:empty"]')!;
+    expect(empty).toHaveTextContent('本节点未上报该指标');
+    expect(empty).not.toHaveTextContent('加载中');
+  });
+
   it('veils the plots on a click, keeps the curves, and clears when the read lands', async () => {
     const reads = stub({ delayMs: 120 });
     const view = mount(<NodeTrendPanel cluster="host" node="gpu01" gpu all />);

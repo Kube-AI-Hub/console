@@ -260,20 +260,12 @@ export function ClusterOverviewTab({
 
   const chartLabels = React.useMemo(() => chartPanelLabels(t), [t]);
   /*
-   * The panel's state, derived from this tab's query.
+   * The panel takes raw signals; `ChartPanel` decides what they draw.
    *
-   * `refreshing` is what keeps the plot on screen while new points arrive — the
-   * skeleton is for the first load only, so a refresh never blanks the chart.
+   * This tab used to map `isFetching` to `refreshing`, which veiled the plot on every
+   * auto-refresh tick — the strobe the shared rule exists to prevent. Only a reader's
+   * own click (`isManualRefresh`) draws the veil now.
    */
-  const chartState: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = query.isPending
-    ? 'loading'
-    : query.isError
-      ? 'error'
-      : chartPoints.length === 0
-        ? 'empty'
-        : query.isFetching
-          ? 'refreshing'
-          : 'ready';
 
   /**
    * The tab's main query state.
@@ -386,7 +378,11 @@ export function ClusterOverviewTab({
               end={end}
               step={step}
               labels={chartLabels}
-              state={chartState}
+              pending={query.data === undefined}
+              fetching={query.isFetching}
+              error={query.isError}
+              notReportedText={t('cluster.monitor.status.notReported')}
+              noSamplesText={t('cluster.overview.emptyTrend')}
               onRetry={() => void query.refetch()}
               onRefresh={refreshNow}
               manualRefresh={isManualRefresh}

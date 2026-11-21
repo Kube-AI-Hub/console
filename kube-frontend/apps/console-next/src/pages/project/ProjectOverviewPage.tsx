@@ -354,6 +354,8 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
       retry: t('common.retry'),
       loading: t('common.loading'),
       refreshing: t('cluster.monitor.refreshing'),
+      notReported: t('project.overview.trend.notReported'),
+      noSamples: t('cluster.overview.emptyTrend'),
       autoPause: t('cluster.monitor.autoPause'),
       autoResume: t('cluster.monitor.autoResume'),
       autoPauseLabel: t('cluster.monitor.autoPauseLabel'),
@@ -371,6 +373,12 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
         : query.isFetching
           ? 'refreshing'
           : 'ready';
+  /*
+   * `state` above still decides this block's own empty branch — "the project reports
+   * neither CPU nor memory" is a page-level fact, not a per-plot one. The two panels
+   * take the raw signals instead, so a running read does not veil them.
+   */
+  void state;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" data-ai-id="project-overview:trend">
@@ -390,8 +398,11 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
         end={resolved.end}
         step={resolved.step}
         labels={labels}
-        state={state}
-        {...(query.isError ? { error: query.error } : {})}
+        pending={query.data === undefined}
+        fetching={query.isFetching}
+        error={query.isError}
+        notReportedText={t('project.overview.trend.notReported')}
+        noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void query.refetch()}
         onRefresh={() => void query.refetch()}
         height={180}
@@ -407,8 +418,11 @@ function UsageTrendSection({ cluster, namespace }: { cluster: string; namespace:
         end={resolved.end}
         step={resolved.step}
         labels={labels}
-        state={state}
-        {...(query.isError ? { error: query.error } : {})}
+        pending={query.data === undefined}
+        fetching={query.isFetching}
+        error={query.isError}
+        notReportedText={t('project.overview.trend.notReported')}
+        noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void query.refetch()}
         onRefresh={() => void query.refetch()}
         height={180}

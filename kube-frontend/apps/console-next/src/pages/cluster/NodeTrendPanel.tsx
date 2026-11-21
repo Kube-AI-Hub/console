@@ -162,8 +162,15 @@ export function NodeTrendPanel({ cluster, node, gpu, all = false, metric, window
      * An auto-refresh tick changes the key, so the query would otherwise report
      * `pending` with no data — every plot vanished for a frame and came back, nineteen
      * times. Keeping the last answer is what makes a tick *update* the charts.
+     *
+     * Only for the *same* metric set. Switching a usage card changes `selected`, and
+     * a placeholder carried across that boundary would draw the previous metric's
+     * curve under the new metric's title — a GPU line labelled 内存使用率. The tick and
+     * the metric are both part of the key, so comparing the metric slot is enough to
+     * tell "same chart, new window" from "different chart".
      */
-    placeholderData: (previous) => previous,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[4] === (all ? 'all' : selected) ? previous : undefined,
     retry: false,
     staleTime: 0,
     queryFn: async ({ signal }) => {
@@ -192,22 +199,21 @@ export function NodeTrendPanel({ cluster, node, gpu, all = false, metric, window
     [query.data, t],
   );
   /*
-   * `loading` means "nothing to draw yet", not "a read is in flight".
+   * The three raw signals, handed to `ChartPanel` so the drawing rule lives there.
    *
-   * A tick changes the query key, so the observer sees a brand-new query whose
-   * `status` is `pending` even though `placeholderData` handed it the previous
-   * curves. Keying the skeleton off `isPending` therefore blanked the plot on every
-   * auto refresh — the flicker this rule exists to prevent. `query.data` is the
-   * honest test: with a placeholder there is data, and with data there is something
-   * to keep on screen.
+   * `pending` is "nothing to draw", not "a read is in flight": a tick changes the
+   * query key, so the observer sees a brand-new query whose status is `pending` even
+   * though `placeholderData` supplied the previous curves. `query.data` is the honest
+   * test — with a placeholder there is data, and with data there is something to keep
+   * on screen.
    *
-   * `refreshing` is the reader's own refresh only. An auto tick leaves the plot in
-   * `ready` so the line animates to its new shape instead of being veiled — the old
-   * console's behaviour, and the reason a veil is tied to `window.manual`.
+   * `manual` is the reader's own refresh. An auto tick leaves the panel in `ready` so
+   * the line animates to its new shape instead of being veiled.
    */
+  const pending = query.data === undefined;
   const state: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = query.isError
     ? 'error'
-    : query.data === undefined
+    : pending
       ? 'loading'
       : window.manual
         ? 'refreshing'
@@ -236,8 +242,16 @@ export function NodeTrendPanel({ cluster, node, gpu, all = false, metric, window
        * does not keep.
        */
       labels={labels}
-      state={state === 'empty' ? 'ready' : state}
-      emptyText={t('node.monitor.notReported')}
+      pending={pending}
+      fetching={query.isFetching}
+      error={query.isError}
+      /*
+       * Both empty sentences, because this panel can be empty for both reasons: a
+       * node without an accelerator reports no `gpu_card_*` series, and a metric that
+       * exists can still be quiet in a five-minute window.
+       */
+      notReportedText={t('node.monitor.notReported')}
+      noSamplesText={t('cluster.overview.emptyTrend')}
       onRetry={() => void query.refetch()}
       onRefresh={window.refresh}
       manualRefresh={window.manual}
@@ -278,7 +292,8 @@ export function NodeTrendPanel({ cluster, node, gpu, all = false, metric, window
         group={group}
         specs={specs}
         charts={charts}
-        state={query.isError ? 'error' : state}
+        pending={pending}
+        fetching={query.isFetching}
         labels={labels}
         start={start}
         end={end}
@@ -293,11 +308,12 @@ export function NodeTrendPanel({ cluster, node, gpu, all = false, metric, window
 }
 
 /** One group: a heading and its charts on a two-column grid. */
-function NodeMonitorGroupBlock({ group, specs, charts, state, labels, start, end, step, range, onRangeChange, manual, onRetry }: {
+function NodeMonitorGroupBlock({ group, specs, charts, pending, fetching, labels, start, end, step, range, onRangeChange, manual, onRetry }: {
   group: NodeMonitorGroup;
   specs: NodeChartSpec[];
   charts: NodeChart[];
-  state: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty';
+  pending: boolean;
+  fetching: boolean;
   labels: ChartPanelLabels;
   start: number;
   end: number;
@@ -326,8 +342,17 @@ function NodeMonitorGroupBlock({ group, specs, charts, state, labels, start, end
           end={end}
           step={step}
           labels={labels}
-          state={state === 'error' ? 'ready' : state}
-          emptyText={t('node.monitor.notReported')}
+          pending={pending}
+          fetching={fetching}
+          /*
+           * The tab draws one error above the groups, so a failed read must not also
+           * put every plot into its own error box: nineteen error boxes would suggest
+           * nineteen problems. `error` stays false here and the plots simply keep
+           * their empty text.
+           */
+          error={false}
+          notReportedText={t('node.monitor.notReported')}
+          noSamplesText={t('cluster.overview.emptyTrend')}
           /*
            * The window, the timer and 刷新 live in the toolbar. Passing them here as
            * well would give every plot its own picker — the thing this tab was

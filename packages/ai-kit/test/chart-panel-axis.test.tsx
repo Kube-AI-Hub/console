@@ -20,6 +20,8 @@ const LABELS: ChartPanelLabels = {
   retry: '重试',
   loading: '加载中',
   refreshing: '更新中…',
+  notReported: '本节点未上报该指标',
+  noSamples: '当前时间窗没有有效采样',
   autoPause: '暂停',
   autoResume: '继续',
   autoPauseLabel: '暂停自动刷新',
@@ -102,5 +104,51 @@ describe('ChartPanel axis', () => {
       />,
     );
     expect(view.container.querySelector('[data-ai-id="test:panel2:step"]')).toHaveTextContent('60s');
+  });
+
+  it('says why a metric is missing instead of claiming it is loading', () => {
+    /*
+     * A metric the node does not report is not a read in flight. The plot used to
+     * print 加载中 for both, so a CPU-only node's RDMA charts said "loading" for as
+     * long as the page was open. `emptyText` is the host's sentence; without it the
+     * old behaviour stays, so no existing caller changes.
+     */
+    const empty = render(
+      <ChartPanel
+        aiId="test:empty"
+        title="RDMA 吞吐"
+        series={[{ key: 'a', label: '甲', points: [] }]}
+        range={presetRange('1h')}
+        onRangeChange={() => undefined}
+        labels={LABELS}
+        state="ready"
+        emptyText="本节点未上报该指标"
+        height={120}
+      />,
+    );
+    expect(empty.container.querySelector('[data-ai-id="test:empty:empty"]')).toHaveTextContent('本节点未上报该指标');
+    // Two nodes carry the sentence: the visible span and the `sr-only` handle.
+    expect(empty.getAllByText('本节点未上报该指标')).toHaveLength(2);
+    empty.unmount();
+
+    const fallback = render(
+      <ChartPanel
+        aiId="test:fallback"
+        title="趋势"
+        series={[{ key: 'a', label: '甲', points: [] }]}
+        range={presetRange('1h')}
+        onRangeChange={() => undefined}
+        labels={LABELS}
+        state="ready"
+        height={120}
+      />,
+    );
+    /*
+     * With no host sentence, the panel now says which kind of empty it is instead of
+     * falling back to 加载中. A series with no points and no data behind it is "not
+     * reported"; `labels.loading` belongs to `state`, which is `ready` here.
+     */
+    expect(fallback.container.querySelector('[data-ai-id="test:fallback:empty"]')).toHaveTextContent(LABELS.notReported);
+    expect(fallback.container.querySelector('[data-ai-id="test:fallback:empty"]')).not.toHaveTextContent(LABELS.loading);
   });
 });

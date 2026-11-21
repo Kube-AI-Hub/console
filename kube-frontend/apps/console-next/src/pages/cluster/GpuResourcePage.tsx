@@ -132,6 +132,8 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
       retry: t('common.retry'),
       loading: t('common.loading'),
       refreshing: t('cluster.monitor.refreshing'),
+      notReported: t('gpu.monitor.notReported'),
+      noSamples: t('cluster.overview.emptyTrend'),
       autoPause: t('cluster.monitor.autoPause'),
       autoResume: t('cluster.monitor.autoResume'),
       autoPauseLabel: t('cluster.monitor.autoPauseLabel'),
@@ -140,6 +142,15 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
     [t],
   );
 
+  /*
+   * Two separate facts, and the surface needs both.
+   *
+   * `state` drives the page-level branches (a skeleton while nothing is known, an
+   * error panel, an empty page when the cluster reports no accelerator). The charts
+   * themselves take raw signals so `ChartPanel` decides whether a running read is a
+   * veil — this page's old `isFetching → refreshing` mapping veiled every plot on
+   * each auto-refresh tick.
+   */
   const state: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = trends.isPending
     ? 'loading'
     : trends.isError
@@ -210,7 +221,11 @@ export function GpuResourcePage({ cluster }: GpuResourcePageProps): React.ReactE
                 end={resolved.end}
                 step={resolved.step}
                 labels={labels}
-                state={state}
+                pending={trends.data === undefined}
+                fetching={trends.isFetching}
+                error={trends.isError}
+                notReportedText={t('gpu.monitor.notReported')}
+                noSamplesText={t('cluster.overview.emptyTrend')}
                 onRetry={() => void trends.refetch()}
                 onRefresh={() => void trends.refetch()}
                 height={180}

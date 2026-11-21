@@ -1067,3 +1067,46 @@ CPU 行有同类问题但只在前两列：容量列写了 `Core`（`formatCapac
 **何时重新考虑**：若某种加速卡的主资源不是「张数」（例如按算力百分比出售），`cardUnit` 应改为由该 kind 的元数据声明，而不是一律用「卡」。
 
 **验证**：`node-totals-panel.test.tsx` 新增三条——加速卡四列都带 `卡`、CPU 的 Requests/Limits 带 `Core`、容器组保持无单位。fixture 补了 `allocated` / `allocatedLimits`，否则 Requests 列是 `-`、断言会空过。mlu370 实测 `agent` 集群 `sagesuite-demo`：GPU 行 `7 卡 | 7 卡 | 7 卡 (100%) | 7 卡 (100%)`，CPU 行 `128 Core | 127.6 Core | 88.7 Core (70%) | 272.6 Core (214%)`，容器组行 `300 | 300 | 255 (85%) | 255 (85%)`。console-next 362 passed。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-39 — 加载/刷新/空态由 ChartPanel 统一判定（2026-11-21）
+
+**为什么**：四条规则（首屏占位条、点刷新遮罩、自动刷新曲线动画、切指标占位条）原本由五个宿主各自推导，已经分叉：
+
+| 宿主 | 旧推导 | 后果 |
+| --- | --- | --- |
+| `NodeTrendPanel` | `isError → data===undefined → manual` | 规则正确，但只有这一处 |
+| `GpuMonitorPanel` | `isPending → isError → isFetching ? refreshing` | **自动刷新也画遮罩** |
+| `GpuResourcePage` / `ProjectOverviewPage` / `ClusterOverviewTab` | 同上 | 同上 |
+
+`isFetching` 分不出「人点的」和「时钟的」，于是每次自动 tick 都盖一层遮罩——正是 `ChartPanel` 注释里说会 strobe 的行为。五份推导意味着改一条规则要改五处，而其中一处漏改就会让同一动作在两个页面表现不同。
+
+**做法**：
+1. `ChartPanel` 新增三个原始信号 `pending` / `fetching` / `error`，由组件自己推导状态；`state` 保留给 story 与静态宿主。
+2. **`fetching` 不参与视觉**：它区分「有请求在飞」与「什么都没发生」，而这个区别只通过 `manualRefresh` 可见。把 `fetching` 直接映射成 `refreshing` 就是旧代码的错误。
+3. **`pending` 的语义是「没有东西可画」而不是「有请求在飞」**：tick 改 queryKey 会产生一个 `status: pending` 的新查询，即使 `placeholderData` 已经把上一条曲线交过来。宿主必须传 `data === undefined`。
+4. **切换指标时丢弃 placeholder**：`NodeTrendPanel` 的 placeholder 按指标过滤（比较 queryKey 的指标槽），否则切卡后会用旧指标的曲线配新指标的标题——一条 GPU 曲线标着「内存使用率」。
+
+**空态为什么必须分两种**：`ChartPanel` 原来用同一个 `emptyText` 兼作两件事，兜底值是 `labels.loading`：
+
+```tsx
+emptyText={emptyText ?? labels.loading}
+```
+
+实测五个宿主里有四个完全没传 `emptyText`，于是一个「本节点没有 RDMA 计数器」的图表会**永远显示「加载中」**。三种「没有曲线」是不同事实：
+
+| 事实 | 含义 | 读者该做什么 |
+| --- | --- | --- |
+| 还在加载 | 结果未知 | 等 |
+| 未上报 | 这个对象没有该指标 | 换指标，或查 exporter |
+| 窗口无采样 | 指标有，但这段时间没点 | 换时间窗 |
+
+因此拆成 `notReportedText` / `noSamplesText`，按「有没有任何一条线带点」选择，默认取 `labels.notReported` / `labels.noSamples`，**不再兜底成 `labels.loading`**——`loading` 是 `state` 的事，`emptyText` 只在 `state !== 'loading'` 时才被画出来。
+
+**被否方案**：
+- 在宿主里保留推导、只把三处 `isFetching` 改掉。这样能修好今天的问题，但下一处新图表仍会各写一遍。
+- `fetching` 直接映射成 `refreshing`，靠宿主传 `manualRefresh` 覆盖。两个信号表达同一件事，迟早会有一个被漏传。
+- 空态只保留一个字符串、由宿主自己判断该说什么。宿主确实更了解，但**默认值**必须是对的，否则漏传就是「永远加载中」；现在默认按数据形状给出，宿主只在知道更多时覆盖。
+
+**何时重新考虑**：若后端能明确告知「该对象是否支持该指标」（例如返回 `supported: false`），`notReported` 可以由服务端给出，届时不需要靠「有没有 series」推断。
+
+**验证**：`chart-panel-state.test.tsx` 八条（首屏骨架、点刷新遮罩、自动刷新无遮罩无骨架、错误分支、显式 state、两种空态、有数据时不画空态标记）。`node-monitor-panel.test.tsx` 新增「换指标出占位条」与「未上报文案」两条。mlu370 实测：自动 tick 期间 `data-ai-state` 始终 `ready`、无 `:loading` 无 `:refreshing`；点刷新出现 `refreshing` 与遮罩；切到「内存」卡出现 `loading` 后转 `ready` 且标题变「内存使用率」；`a100-04`（无 GPU）的监控页签显示「本节点未上报该指标」而不是「加载中」，骨架数量为 0。

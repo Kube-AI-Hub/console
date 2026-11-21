@@ -17,6 +17,16 @@ export interface ChartPanelLabels extends TimeRangePickerLabels {
   /** Shown on the veil while a manual refresh runs. */
   refreshing: string;
   /**
+   * Shown when the read finished and this object reports no such metric.
+   *
+   * Distinct from {@link noSamples}: a node without an RDMA counter is a different
+   * fact from a metric that exists but has no point in the selected window, and the
+   * reader's next step differs — change the metric, or change the window.
+   */
+  notReported: string;
+  /** Shown when the metric exists but the window holds no sample. */
+  noSamples: string;
+  /**
    * Auto-refresh control, worded as a verb rather than a state.
    *
    * The cluster overview sets the precedent: the button reads 暂停 while refreshing
@@ -56,8 +66,36 @@ export interface ChartPanelProps {
   /** Prometheus step, printed under the plot. Defaults to the one the span implies. */
   step?: string;
   labels: ChartPanelLabels;
-  /** `loading` on the first load; `refreshing` keeps the plot and dims it. */
-  state: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty';
+  /**
+   * The visual state, when the host has already decided it.
+   *
+   * Prefer the three raw signals below (`pending` / `error` / `manualRefresh`): every
+   * monitoring surface derives this the same way, and five copies of that derivation
+   * had already drifted — three of them mapped `isFetching` to `refreshing`, which
+   * draws a veil on every auto-refresh tick. This prop stays for stories and static
+   * hosts that own no query.
+   */
+  state?: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty';
+  /**
+   * Nothing to draw yet: the first read is still in flight, or the key changed and
+   * no placeholder covers it. This is "show the skeleton", not "a request is running".
+   */
+  pending?: boolean;
+  /** A request is in flight. Never produces a visual on its own — see `manualRefresh`. */
+  fetching?: boolean;
+  /** The read failed. */
+  error?: boolean;
+  /**
+   * Shown inside the plot when no line has a sample.
+   *
+   * Prefer {@link notReportedText} / {@link noSamplesText}, which split the two
+   * different reasons a plot can be empty. This one is the older, single-string form.
+   */
+  emptyText?: string;
+  /** The read finished and this object reports no such metric. */
+  notReportedText?: string;
+  /** The metric exists but the selected window holds no sample. */
+  noSamplesText?: string;
   onRetry?: () => void;
   onRefresh?: () => void;
   /** Auto-refresh toggle; omit the pair to hide the control. */
@@ -126,6 +164,12 @@ export function ChartPanel({
   step,
   labels,
   state,
+  pending,
+  fetching,
+  error,
+  emptyText,
+  notReportedText,
+  noSamplesText,
   onRetry,
   onRefresh,
   autoRefresh,
@@ -192,17 +236,66 @@ export function ChartPanel({
     });
   };
 
-  const busy = state === 'refreshing';
+  /*
+   * The state, derived here unless the host decided it.
+   *
+   * One place, because the rule is "how the panel draws", not "what the host knows".
+   * Five surfaces had each written their own copy and three of them mapped
+   * `isFetching` to `refreshing` — which veils the plot on every auto-refresh tick,
+   * the strobe this component exists to avoid. The three raw signals cannot express
+   * that mistake: `fetching` on its own produces nothing, and only `manualRefresh`
+   * turns a refresh into a veil.
+   *
+   * `pending` means "nothing to draw", not "a request is running" — a tick that
+   * changes the query key is `pending` even when `placeholderData` supplied the
+   * previous curves, so a host must pass `data === undefined` here.
+   */
+  const resolvedState: 'loading' | 'refreshing' | 'ready' | 'error' | 'empty' = state ?? (
+    pending ? 'loading'
+      : error ? 'error'
+        : manualRefresh ? 'refreshing'
+          : 'ready'
+  );
+  /*
+   * `fetching` is accepted but deliberately unused for the visual: it distinguishes
+   * "a read is running" from "nothing is happening", and that difference is only
+   * visible through `manualRefresh`. Kept in the signature so a host can pass its
+   * whole query state without deciding which parts matter.
+   */
+  void fetching;
+
+  const busy = resolvedState === 'refreshing';
+  /*
+   * What the plot says when it has no line to draw.
+   *
+   * Three different facts were being collapsed into one string, and the fallback was
+   * `labels.loading` — so a node that reports no RDMA counters showed 加载中 forever,
+   * and the reader waited for data that was never coming. The two reasons a plot can
+   * be empty are now separate:
+   *
+   * - the object does not report this metric (`notReported`), and
+   * - the metric exists but this window holds no sample (`noSamples`).
+   *
+   * Which one applies is decided by whether *any* series carried a point: a metric
+   * that exists but is quiet in this window still returns a series, just an empty
+   * one, whereas an unreported metric returns no series at all. A host that knows
+   * better (it knows which metrics it asked for) overrides the text.
+   *
+   * `labels.loading` is never the fallback: `emptyText` is only drawn when the state
+   * is not `loading`, so using it here was two states sharing one string.
+   */
+  const hasAnyPoint = plotted.some((entry) => entry.points.length > 0);
+  const emptyLabel = emptyText ?? (hasAnyPoint ? noSamplesText ?? labels.noSamples : notReportedText ?? labels.notReported);
   /*
    * Whether this refresh is the reader's or the clock's.
    *
-   * `manualRefresh` is the precise signal: the host knows which request it started,
-   * and an auto tick must not veil. But `state === 'refreshing'` already means "data
-   * is on screen and being replaced" — a panel rendered in that state (a story, a
-   * host that has not wired the flag yet) must look like a refresh rather than like
-   * nothing happening. So the veil shows when either says so.
+   * `resolvedState === 'refreshing'` can only come from `manualRefresh`, so no
+   * fallback is needed: a veil means a person asked. The old `manualRefresh ===
+   * undefined` escape hatch existed because a host could pass `state="refreshing"`
+   * without the flag — that path is now the story-only `state` prop, where a veil is
+   * the correct rendering of an explicit "refreshing".
    */
-  const manual = busy && (manualRefresh === true || manualRefresh === undefined);
+  const manual = busy && (manualRefresh === true || state === 'refreshing');
 
   return (
     <section
@@ -213,7 +306,7 @@ export function ChartPanel({
         className,
       )}
       data-ai-id={aiId}
-      data-ai-state={state}
+      data-ai-state={resolvedState}
       aria-busy={busy}
       aria-label={title}
     >
@@ -274,9 +367,9 @@ export function ChartPanel({
        * moves the page under the reader's cursor.
        */}
       <div className="relative" style={{ minHeight: height }}>
-        {state === 'loading' ? <ChartSkeleton height={height} legend aiId={`${aiId}:loading`} /> : null}
+        {resolvedState === 'loading' ? <ChartSkeleton height={height} legend aiId={`${aiId}:loading`} /> : null}
 
-        {state === 'error' ? (
+        {resolvedState === 'error' ? (
           <div className="flex flex-col items-start gap-2 py-6" data-ai-id={`${aiId}:error`}>
             <p className="text-xs text-ai-fg-muted">{labels.error}</p>
             {onRetry ? (
@@ -294,7 +387,7 @@ export function ChartPanel({
          * measured 468px and the empty axes showed underneath the placeholder. A
          * refresh is different — there the previous series stay on screen, dimmed.
          */}
-        {state !== 'error' && state !== 'loading' ? (
+        {resolvedState !== 'error' && resolvedState !== 'loading' ? (
           <div
             /*
              * Dimming is for a *manual* refresh only. An auto-refresh moves the window
@@ -310,7 +403,7 @@ export function ChartPanel({
               start={resolved.start}
               end={resolved.end}
               label={title}
-              emptyText={labels.loading}
+              emptyText={emptyLabel}
               height={height}
               maxGap={gapForStep(resolved.step)}
               gridSlack={stepToMs(resolved.step) / 2}
@@ -355,9 +448,9 @@ export function ChartPanel({
        * picture, and that is what this handle marks. Kept as a sibling of the plot so
        * an automation can tell "no data in this window" from "still loading".
        */}
-      {state !== 'error' && state !== 'loading' && plotted.every((entry) => entry.points.length === 0) ? (
+      {resolvedState !== 'error' && resolvedState !== 'loading' && plotted.every((entry) => entry.points.length === 0) ? (
         <div className="sr-only" data-ai-id={`${aiId}:empty`} data-ai-state="empty">
-          {labels.error}
+          {emptyLabel}
         </div>
       ) : null}
     </section>

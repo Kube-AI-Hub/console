@@ -62,6 +62,16 @@ export function chartPanelLabels(t: ReturnType<typeof useT>): ChartPanelLabels {
     retry: t('common.retry'),
     loading: t('common.loading'),
     refreshing: t('cluster.monitor.refreshing'),
+    /*
+     * Two empty states, not one.
+     *
+     * A plot can be empty because the object does not report the metric, or because
+     * the metric exists and this window holds no sample. The reader's next step
+     * differs — change the metric, or change the window — so the sentence has to.
+     * Hosts override with their own wording where they know more.
+     */
+    notReported: t('node.monitor.notReported'),
+    noSamples: t('cluster.overview.emptyTrend'),
     autoPause: t('cluster.monitor.autoPause'),
     autoResume: t('cluster.monitor.autoResume'),
     autoPauseLabel: t('cluster.monitor.autoPauseLabel'),

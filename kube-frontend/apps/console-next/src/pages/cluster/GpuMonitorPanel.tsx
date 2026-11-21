@@ -45,8 +45,6 @@ export function GpuMonitorPanel({ cluster, node, uuid }: { cluster: string; node
     void query.refetch().finally(() => setOwnRefresh(false));
   }, [query]);
   const byName = new Map((query.data ?? []).map((series) => [series.name, series.points]));
-  const state: 'loading' | 'refreshing' | 'ready' | 'error' =
-    query.isPending ? 'loading' : query.isError ? 'error' : query.isFetching ? 'refreshing' : 'ready';
   const labels = React.useMemo<ChartPanelLabels>(() => chartPanelLabels(t), [t]);
   return <div data-ai-id="gpu-detail:monitor" className="flex flex-col gap-3">
     <p className="text-xs text-ai-fg-muted">{t('gpu.monitor.hint')}</p>
@@ -65,7 +63,19 @@ export function GpuMonitorPanel({ cluster, node, uuid }: { cluster: string; node
         end={resolved.end}
         step={resolved.step}
         labels={labels}
-        state={state}
+        /*
+         * Raw signals, not a pre-decided `state`.
+         *
+         * The old derivation mapped `isFetching` to `refreshing`, which veils the
+         * plot on every auto-refresh tick — a card this page refreshes on a timer
+         * would strobe. `ChartPanel` now decides, and only `ownRefresh` (a click)
+         * produces a veil.
+         */
+        pending={query.data === undefined}
+        fetching={query.isFetching}
+        error={query.isError}
+        notReportedText={t('gpu.monitor.notReported')}
+        noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void query.refetch()}
         onRefresh={refreshNow}
         manualRefresh={ownRefresh}

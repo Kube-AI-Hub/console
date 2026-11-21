@@ -71,23 +71,48 @@ vi.mock('@kube-ai-hub/ui/charts', () => ({
    * empty markers. The window picker is a button so the page's range control is
    * still reachable in the tree.
    */
-  ChartPanel: ({ aiId, title, state, labels, showRangePicker, onRefresh }: {
+  ChartPanel: ({ aiId, title, state, pending, error, labels, showRangePicker, onRefresh, ...attributes }: {
     aiId: string;
     title: string;
-    state: string;
-    labels: { loading: string; refresh: string };
+    state?: string;
+    pending?: boolean;
+    error?: boolean;
+    labels: { loading: string; refresh: string; notReported: string; noSamples: string };
     showRangePicker?: boolean;
     onRefresh?: () => void;
-  }) => (
-    <section data-ai-id={aiId} data-ai-state={state} aria-label={title}>
-      <div data-ai-id={`${aiId}:chart`} data-ai-state={state} />
-      <span data-ai-id={`${aiId}:legend`} />
-      <span data-ai-id={`${aiId}:step`} />
-      {state === 'empty' ? <div data-ai-id={`${aiId}:empty`} data-ai-state="empty" /> : null}
-      {onRefresh ? <button type="button" data-ai-id={`${aiId}:refresh`}>{labels.refresh}</button> : null}
-      {showRangePicker === false ? null : <span data-ai-id={`${aiId}:range`} />}
-    </section>
-  ),
+    [key: string]: unknown;
+  }) => {
+    /*
+     * The same derivation `ChartPanel` does, in miniature.
+     *
+     * Hosts pass raw signals now, so a mock that only read `state` saw `undefined`
+     * and reported `data-ai-state="null"` — the assertion failures were the mock
+     * drifting, not the product. Keeping the rule here means these cases still test
+     * the page's wiring rather than the panel's internals.
+     *
+     * `attributes` is spread last so a host that sets `data-ai-state` itself (the
+     * overview does, for its empty branch) still wins — the real panel does the same.
+     */
+    const resolved = state ?? (pending ? 'loading' : error ? 'error' : 'ready');
+    /*
+     * A host may override the state itself — the overview marks its chart `empty`
+     * when no series carried a point, which is a fact about the data rather than
+     * about the request. The real panel spreads `attributes` last for the same
+     * reason, so the mock has to read the effective value before deciding whether to
+     * draw the empty marker.
+     */
+    const effective = (attributes['data-ai-state'] as string | undefined) ?? resolved;
+    return (
+      <section data-ai-id={aiId} data-ai-state={effective} aria-label={title} {...attributes}>
+        <div data-ai-id={`${aiId}:chart`} data-ai-state={effective} />
+        <span data-ai-id={`${aiId}:legend`} />
+        <span data-ai-id={`${aiId}:step`} />
+        {effective === 'empty' ? <div data-ai-id={`${aiId}:empty`} data-ai-state="empty" /> : null}
+        {onRefresh ? <button type="button" data-ai-id={`${aiId}:refresh`}>{labels.refresh}</button> : null}
+        {showRangePicker === false ? null : <span data-ai-id={`${aiId}:range`} />}
+      </section>
+    );
+  },
   seriesColors: () => new Map<string, string>(),
   FALLBACK_CHART_COLORS: ['rgb(0 0 0)'],
   CHART_TOKENS: [],
