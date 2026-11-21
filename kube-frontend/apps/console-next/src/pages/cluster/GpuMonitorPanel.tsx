@@ -6,7 +6,7 @@ import { api } from '@/api';
 import { useT } from '@/i18n';
 import { chartPanelLabels } from './OverviewResourcePanel';
 import { gpuMemorySampleGib } from './gpuFormat';
-import { NodeMonitorToolbar } from './NodeMonitorToolbar';
+import { MonitorControls } from './MonitorControls';
 import { useNodeMonitorWindow } from './useNodeMonitorWindow';
 
 const CHARTS = [
@@ -52,7 +52,15 @@ export function GpuMonitorPanel({ cluster, node, uuid }: { cluster: string; node
   const byName = new Map((query.data ?? []).map((series) => [series.name, series.points]));
   const labels = React.useMemo<ChartPanelLabels>(() => chartPanelLabels(t), [t]);
   return <div data-ai-id="gpu-detail:monitor" className="flex flex-col gap-3">
-    <NodeMonitorToolbar window={window} aiPrefix="gpu-detail:monitor" />
+    {/*
+      * Title row with the controls at its right end — one heading for five plots, and
+      * the three window controls beside it. A bar of controls with no title read as
+      * page furniture rather than as "these five charts share one period".
+      */}
+    <div className="flex flex-wrap items-center justify-between gap-2" data-ai-id="gpu-detail:monitor:header">
+      <h2 className="text-sm font-semibold">{t('node.detail.monitor')}</h2>
+      <MonitorControls window={window} aiPrefix="gpu-detail:monitor" />
+    </div>
     <p className="text-xs text-ai-fg-muted">{t('gpu.monitor.hint')}</p>
     <div className="grid gap-3 xl:grid-cols-2">{CHARTS.map((chart) => {
       const raw = byName.get(chart.metric) ?? [];

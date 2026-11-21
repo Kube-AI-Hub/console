@@ -74,8 +74,16 @@ export function chartPanelLabels(t: ReturnType<typeof useT>): ChartPanelLabels {
     noSamples: t('cluster.overview.emptyTrend'),
     autoPause: t('cluster.monitor.autoPause'),
     autoResume: t('cluster.monitor.autoResume'),
-    autoPauseLabel: t('cluster.monitor.autoPauseLabel'),
-    autoResumeLabel: t('cluster.monitor.autoResumeLabel'),
+    /*
+     * The cadence in these labels must be the one the timer actually keeps.
+     *
+     * Every host that builds its labels here — the overview, the GPU card, the node
+     * monitor — moves its window every 30 seconds (`useOverviewRefresh`,
+     * `NODE_MONITOR_INTERVAL_MS`). The 5-second wording belongs to 集群监控, which
+     * spells its own labels out at the call site, so the shared default is 30.
+     */
+    autoPauseLabel: t('node.monitor.autoPauseLabel'),
+    autoResumeLabel: t('node.monitor.autoResumeLabel'),
   };
 }
 
@@ -224,7 +232,7 @@ export function NodeSummaryPanel({ cluster }: {
   </Panel>;
 }
 
-export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
+export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh, autoRefresh }: {
   cluster: string;
   /**
    * The page's refresh tick.
@@ -243,6 +251,15 @@ export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
    * buttons behaved differently — one dimmed the plot, the other changed it silently.
    */
   manualRefresh?: boolean;
+  /**
+   * The page's auto-refresh switch, shown as the chart's own 自动刷新 button.
+   *
+   * The timer itself lives on the page (`useOverviewRefresh`), because it moves the
+   * window for every block at once. The button belongs here, in the plot's title row,
+   * so the three controls sit together in the order the rest of the console uses:
+   * 自动刷新 → 刷新 → 时间范围.
+   */
+  autoRefresh?: { value: boolean; onChange: (next: boolean) => void };
 }): React.ReactElement {
   const t = useT();
   const [selected, setSelected] = React.useState<OverviewResource>('gpu-memory');
@@ -401,6 +418,7 @@ export function OverviewResourcePanel({ cluster, refreshAt, manualRefresh }: {
         onRetry={() => void trends.refetch()}
         onRefresh={refreshNow}
         manualRefresh={isManualRefresh}
+        {...(autoRefresh ? { autoRefresh } : {})}
         height={180}
         yDomain={[0, Math.max(100, ...points.map((point) => point.value))]}
         formatValue={(value) => `${Math.round(value)}%`}

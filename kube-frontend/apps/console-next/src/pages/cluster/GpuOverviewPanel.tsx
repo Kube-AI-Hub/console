@@ -9,7 +9,6 @@ import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { chartPanelLabels } from './OverviewResourcePanel';
 import { formatGpuMemory, gpuMemorySampleGib } from './gpuFormat';
 import { topologyRows } from './nodeDetailModel';
-import { NodeMonitorToolbar } from './NodeMonitorToolbar';
 import { NodeTopology } from './NodeTopology';
 import { useNodeMonitorWindow } from './useNodeMonitorWindow';
 
@@ -197,16 +196,17 @@ export function GpuOverviewPanel({ cluster, gpu, node }: {
         })}
       </div>
       {query.isError ? <ResourceErrorPanel error={query.error} onRetry={() => void query.refetch()} retryAiId="gpu-detail:usage-retry" /> : null}
-      {/* The window controls sit above the plot, as on the node monitor: one period for
-          this block, and the same three actions in the same order. */}
-      <NodeMonitorToolbar window={window} aiPrefix="gpu-detail:usage" />
+      {/*
+        * The three window controls live in the plot's own title row, in the order the
+        * rest of the console uses: 自动刷新 → 刷新 → 时间范围. They are `ChartPanel`'s
+        * own controls, not a bar above it, because this block owns exactly one plot.
+        */}
       <ChartPanel
         aiId="gpu-detail:usage-chart"
         title={t(chart.titleKey)}
         series={[{ key: chart.key, label: t(chart.titleKey), points, area: true, smooth: true }]}
         range={window.range}
         onRangeChange={window.setRange}
-        showRangePicker={false}
         start={window.resolved.start}
         end={window.resolved.end}
         step={window.resolved.step}
@@ -218,6 +218,8 @@ export function GpuOverviewPanel({ cluster, gpu, node }: {
         noSamplesText={t('cluster.overview.emptyTrend')}
         onRetry={() => void query.refetch()}
         manualRefresh={window.manual}
+        autoRefresh={{ value: window.auto, onChange: window.setAuto }}
+        onRefresh={window.refresh}
         height={180}
         {...(chart.unit === '%' ? { yDomain: [0, 100] as [number, number] } : {})}
         formatValue={(value) => formatMetric(chart.key, value, chart.unit)}

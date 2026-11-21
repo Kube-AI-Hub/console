@@ -191,3 +191,18 @@ API 客户端把节点的 `virtualCardMode` 映射到 `NodeSummary.gpuMode`（�
 - `TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-01`
 - `TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-02`
 - `TC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-03`
+
+### DEC-L3-CLUSTER-GPU-GPU_CARD-DETAIL-09：三件套控件只有一个实现，顺序固定
+
+**问题**：`ChartPanel` 内置了「自动刷新 → 刷新 → 时间范围」，而多图表的页面各自又写了一套工具栏，顺序是「时间范围 → 自动刷新 → 刷新」。同一个控制组在两类页面上顺序相反，且集群概览的单一图表干脆没有自动刷新按钮。
+
+**决策**：
+
+- 抽出 `MonitorControls`，两种布局：`inline`（在图表标题栏右侧）与 `bar`（多图表页签的独立粘性行）。`NodeMonitorToolbar` 保留为 `layout="bar"` 的薄包装，调用点语义不变。
+- 顺序统一为 **自动刷新 → 刷新 → 时间范围**。理由：前两个重读当前窗口，第三个换窗口；从左到右是「同一问题再问一次」到「换一个问题」。
+- 多图表页签补上标题（「监控」），控件放在标题右侧靠右——与「事件」页签 `ResourceList` 的形状一致。此前工具栏独占一行、没有标题，读起来像页面家具而不是「这五张图共用一个周期」。
+- 集群概览的单一图表补上自动刷新：把页面的 `useOverviewRefresh` 的 `auto`/`setAuto` 传进 `OverviewResourcePanel`，再交给 `ChartPanel` 的 `autoRefresh`。
+
+**顺带修正**：`chartPanelLabels` 的自动刷新文案写的是「每 5 秒」，而使用它的页面（概览、显卡、节点）定时器都是 30 秒。已改为 30 秒；集群监控页是唯一 5 秒的页面，它自己拼文案，不经过这个 helper。
+
+**验证**：六个页面逐一量过——控件顺序均为 auto-refresh / refresh / range，最后一枚按钮距标题行右边缘 0px。

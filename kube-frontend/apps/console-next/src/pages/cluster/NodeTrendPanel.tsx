@@ -7,7 +7,7 @@ import { api } from '@/api';
 import { useT } from '@/i18n';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { chartPanelLabels } from './OverviewResourcePanel';
-import { NodeMonitorToolbar } from './NodeMonitorToolbar';
+import { MonitorControls } from './MonitorControls';
 import { useNodeMonitorWindow } from './useNodeMonitorWindow';
 import {
   NODE_CARD_METRICS,
@@ -272,7 +272,16 @@ export function NodeTrendPanel({ cluster, node, gpu, all = false, metric, window
   }
 
   return <div className="flex min-w-0 flex-col gap-5" data-ai-id="node-detail:monitor" data-ai-state={state}>
-    <NodeMonitorToolbar window={window} aiPrefix="node-detail:monitor" />
+    {/*
+      * A title row with the controls at its right end, the same shape the 事件 tab uses
+      * (`ResourceList` prints its title with the toolbar beside it). The controls used to
+      * be a bar of their own above this row, which left the tab without a heading and put
+      * the three buttons where a reader looks for a title.
+      */}
+    <div className="flex flex-wrap items-center justify-between gap-2" data-ai-id="node-detail:monitor:header">
+      <h2 className="text-sm font-semibold">{t('node.detail.monitor')}</h2>
+      <MonitorControls window={window} aiPrefix="node-detail:monitor" />
+    </div>
     {query.isError ? (
       /*
        * One error for the tab, not nineteen.

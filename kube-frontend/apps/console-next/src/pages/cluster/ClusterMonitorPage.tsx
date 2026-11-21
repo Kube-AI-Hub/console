@@ -266,28 +266,11 @@ export function ClusterMonitorPage({ cluster, node, tab, metric, onTabChange }: 
           {!node ? <p className="text-sm text-ai-fg-muted">{t('cluster.monitor.description')}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5" {...actionProps('cluster-monitor:range')}>
-          <TimeRangePicker
-            value={range}
-            onChange={setRange}
-            presets={rangePresets((key) => t(`cluster.monitor.range.${key}` as 'cluster.monitor.range.1h'))}
-            labels={{
-              placeholder: t('cluster.monitor.range.1h'),
-              custom: t('cluster.monitor.rangeCustom'),
-              rangePlaceholder: t('cluster.monitor.rangePlaceholder'),
-              step: t('cluster.monitor.step'),
-              stepHint: t('cluster.monitor.stepHint'),
-              stepOptions: RANGE_STEP_OPTIONS.map((value) => ({ value, label: value })),
-              cancel: t('common.cancel'),
-              confirm: t('common.confirm'),
-              invalid: t('cluster.monitor.rangeInvalid'),
-            }}
-            aiId="cluster-monitor:range"
-          />
           {/*
-            Auto-refresh and manual refresh are the same kind of action (re-read the
-            window), so they are the same kind of control and sit together — the shape
-            the cluster overview's header uses. The label is the verb: 暂停 while
-            running, 继续 while paused, so the button always names what a click does.
+            The order is 自动刷新 → 刷新 → 时间范围 on every monitoring surface: the
+            first two re-read the current window, the third changes which window that is.
+            Reading left to right goes from "same question again" to "a different
+            question", and the picker ends up where the other pages put it.
           */}
           <Button
             size="sm"
@@ -320,6 +303,23 @@ export function ClusterMonitorPage({ cluster, node, tab, metric, onTabChange }: 
             {!queryBusy ? <Icon name="refresh" /> : null}
             {t('common.refresh')}
           </Button>
+          <TimeRangePicker
+            value={range}
+            onChange={setRange}
+            presets={rangePresets((key) => t(`cluster.monitor.range.${key}` as 'cluster.monitor.range.1h'))}
+            labels={{
+              placeholder: t('cluster.monitor.range.1h'),
+              custom: t('cluster.monitor.rangeCustom'),
+              rangePlaceholder: t('cluster.monitor.rangePlaceholder'),
+              step: t('cluster.monitor.step'),
+              stepHint: t('cluster.monitor.stepHint'),
+              stepOptions: RANGE_STEP_OPTIONS.map((value) => ({ value, label: value })),
+              cancel: t('common.cancel'),
+              confirm: t('common.confirm'),
+              invalid: t('cluster.monitor.rangeInvalid'),
+            }}
+            aiId="cluster-monitor:range"
+          />
         </div>
       </header>
 
