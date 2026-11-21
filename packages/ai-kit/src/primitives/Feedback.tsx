@@ -275,7 +275,32 @@ export function Tooltip({ content, children, side = 'top', trigger = 'hover' }: 
             sideOffset={6}
             className="z-50 rounded-ai-sm bg-ai-fg px-2 py-1 text-[11px] leading-4 text-ai-bg animate-ai-fade-in"
           >
-            {content}
+            {/*
+             * The panel is inverted: `bg-ai-fg` with `text-ai-bg`. Content that names
+             * its own `text-ai-fg-*` colour therefore lands foreground-on-foreground
+             * and disappears — the taint list did exactly that, twice.
+             *
+             * Rather than asking every call site to remember the rule, this wrapper
+             * re-points the foreground tokens at the panel's own background colour. A
+             * child asking for `text-ai-fg` now paints the inverted ink and stays
+             * readable; a child naming no colour still inherits `text-ai-bg`.
+             *
+             * The override lives on an inner element on purpose: `bg-ai-fg` above is
+             * `rgb(var(--ai-fg))`, so setting the variable on the panel itself would
+             * repaint its background too. The tokens are `rgb(var(--x) / <alpha>)`,
+             * which is why a variable swap is enough and no child needs editing.
+             */}
+            <div style={{
+              '--ai-fg': 'var(--ai-bg)',
+              '--ai-fg-secondary': 'rgb(var(--ai-bg) / 0.9)',
+              '--ai-fg-muted': 'rgb(var(--ai-bg) / 0.75)',
+              '--ai-fg-faint': 'rgb(var(--ai-bg) / 0.62)',
+              /* Separators too: `border-ai-line` is a light hairline that vanishes on
+               * this panel, so a list of taints read as one block. */
+              '--ai-line': 'rgb(var(--ai-bg) / 0.25)',
+            } as React.CSSProperties}>
+              {content}
+            </div>
             <TooltipPrimitive.Arrow className="fill-ai-fg" />
           </TooltipPrimitive.Content>
         </TooltipPrimitive.Portal>

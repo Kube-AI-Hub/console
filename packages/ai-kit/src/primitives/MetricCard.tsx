@@ -336,12 +336,13 @@ export function MetricCard({
 }
 
 /**
- * The tooltip wrapper, with the palette rule baked in.
+ * The tooltip wrapper for a metric tile.
  *
- * `Tooltip` paints `bg-ai-fg` with `text-ai-bg` — an inverted panel. Content that
- * names a `text-ai-fg-*` colour inside it is foreground ink on a foreground
- * background, which is invisible; two separate surfaces made that mistake. Wrapping
- * here means a host cannot make it again: it passes content, not colours.
+ * This used to claim it made the palette mistake impossible while forwarding straight
+ * to `Tooltip` — a comment that described a guard instead of being one, which is how
+ * the same bug shipped a second time. The guard now lives in `Tooltip` itself: its
+ * panel re-points the foreground tokens on its own content, and
+ * `test/tooltip-contrast.test.tsx` fails on any call site that names one anyway.
  */
 function MetricTooltip({ content, children }: { content: React.ReactNode; children: React.ReactNode }): React.ReactElement {
   return <Tooltip content={content}>{children as React.ReactElement}</Tooltip>;

@@ -303,22 +303,29 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
             const name = friendlyName(taint.key);
             const effect = t(`node.taints.effect.${taint.effect}` as 'node.taints.effect.NoSchedule');
             const valueText = taintValueText(taint.value);
+            /*
+             * No `text-ai-fg-*` anywhere in here: the panel is inverted (`bg-ai-fg`
+             * with `text-ai-bg`), so a foreground token is ink on ink. The readable
+             * line inherits the panel's own colour; the raw key and value step back
+             * with opacity rather than a second token, which keeps them legible
+             * whatever the panel's palette is.
+             */
             return <span key={`${taint.key}=${taint.value}:${taint.effect}`}
-              className="flex flex-col gap-0.5 border-t border-ai-line pt-1.5 first:border-t-0 first:pt-0"
+              className="flex flex-col gap-0.5 border-t border-current/25 pt-1.5 first:border-t-0 first:pt-0"
               data-ai-row={`${taint.key}=${taint.value}:${taint.effect}`}>
               <span className="flex flex-col">
-                {name ? <span className="text-ai-fg">{name}</span> : null}
-                <span className="break-all font-ai-mono text-[11px] text-ai-fg-muted">{taint.key}</span>
+                {name ? <span>{name}</span> : null}
+                <span className="break-all font-ai-mono text-[11px] opacity-75">{taint.key}</span>
               </span>
               {taint.value ? <span className="flex items-baseline gap-1.5">
-                <span className="text-ai-fg-secondary">{t('node.taints.value')}</span>
-                {valueText ? <span className="text-ai-fg">{valueText}</span> : null}
-                <span className="break-all font-ai-mono text-[11px] text-ai-fg-muted">{taint.value}</span>
+                <span className="opacity-75">{t('node.taints.value')}</span>
+                {valueText ? <span>{valueText}</span> : null}
+                <span className="break-all font-ai-mono text-[11px] opacity-75">{taint.value}</span>
               </span> : null}
               <span className="flex items-baseline gap-1.5">
-                <span className="text-ai-fg-secondary">{t('node.taints.effect')}</span>
-                <span className="text-ai-fg">{effect}</span>
-                <span className="font-ai-mono text-[11px] text-ai-fg-muted">{taint.effect}</span>
+                <span className="opacity-75">{t('node.taints.effect')}</span>
+                <span>{effect}</span>
+                <span className="font-ai-mono text-[11px] opacity-75">{taint.effect}</span>
               </span>
             </span>;
           })}

@@ -1446,3 +1446,22 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若 ks-apiserver 给 core 组加上 `/api/v1/clusters/<c>/...` 形态，两套路径会并存，需要选一套并删掉另一套；若 Radix 换掉 `react-remove-scroll`（或它改了 `data-scroll-locked`），`useScrollLockShield` 的判据要跟着改，`select-scroll-shield.test.ts` 会先红。
 
 **验证**：`taint-editor-key.test.tsx` 覆盖「一键清空」「清空后候选仍展开」「重复行仍可改」；`interaction-regressions.test.tsx` 覆盖「锁生效时滚轮停在弹层、未锁定时照常冒泡」；`member-cluster-paths.test.ts` 与 `node-resources.test.ts` 覆盖成员写入 URL（`/api/clusters/agent/v1/nodes/a100-04`）；`portalMounts` 断言 `/kube-frontend/api/clusters/...` 属于 API 前缀。浏览器实测（预览构建）：候选列表滚轮后 `scrollTop` 从 0 变 200，清除按钮点击后值为空、按钮消失、列表仍在；部署后在 `agent` 集群节点上清空污点，节点 `spec.taints` 变为空且提示「已更新 1 个节点」。
+
+### GOT-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-05 — 反色浮层里的前景色，第二次踩同一个坑（2026-11-22）
+
+**现象**：节点列表「无法调度」徽标的污点浮层，文字与背景几乎同色，看不清。截图里只剩下一片浅蓝，`node.kubernetes.io/unschedulable` 勉强能认出轮廓。
+
+**原因**：`Tooltip` 的 hover 面板是**反色**的——`bg-ai-fg` 配 `text-ai-bg`，深色主题下是浅底深字，浅色主题下是深底浅字。浮层内容如果自己写 `text-ai-fg` / `text-ai-fg-muted`，就是前景色画在前景底上：`--ai-fg` 既是面板底色也是文字色，对比度约 1.1:1。
+
+**为什么是第二次**：第一次踩坑后，`MetricCard.tsx` 的 `MetricTooltip` 上写了一段注释，说「包装在这里，宿主就不会再犯」——但那个函数只是把参数原样转给 `Tooltip`，**没有做任何事**。注释描述了一个不存在的防护，于是下一个人（这次是我）照着「组件库已经处理了」的印象写内容，又踩了一次。
+
+**修法（两层）**：
+
+1. **结构性修复**：`Tooltip` 在内容外再包一层，把 `--ai-fg` 重指向 `var(--ai-bg)`，`-secondary` / `-muted` / `-faint` 用 `rgb(var(--ai-bg) / 0.9 | 0.75 | 0.62)`，`--ai-line` 用 `rgb(var(--ai-bg) / 0.25)`。因为这些 token 的消费形式都是 `rgb(var(--x) / <alpha>)`，换变量即可让**任何**子元素自动适配，调用点不必知道面板是反色的。覆盖必须放在内层元素上：`bg-ai-fg` 本身就是 `rgb(var(--ai-fg))`，在面板自己身上改变量会把底色一起改掉。
+2. **契约测试**：`packages/ai-kit/test/tooltip-contrast.test.tsx` 与 `apps/console-next/test/tooltip-contrast.test.ts` 扫描所有 `<Tooltip content={...}>`，任何 `text-ai-fg*` 都失败（扫描前先剥掉注释，否则解释「为什么不能用」的注释会误报）。库内与 app 各一份，因为第二次的错误发生在 app 里。
+
+**为什么不能只靠注释**：这个仓库已经有先例——注释写在那里，问题照样复发。可执行的断言才会失败，注释不会。
+
+**实测**：mlu370 `agent` 集群 `a100-04` 的污点浮层，修复前浅底浅字；修复后面板 `rgb(222,235,246)`、文字 `rgb(11,24,77)`，对比度 **13.83:1**（WCAG AA 要求 4.5:1），次要信息用 `opacity: 0.75` 降级约 8:1。
+
+**同类风险**：任何反色表面都有这个陷阱。`Navigation.tsx` 的折叠提示与 `Toggles.tsx` 的角标也用 `bg-ai-fg text-ai-bg`，它们目前只放纯文本，没有前景色类；若将来在其中加内容，契约测试会拦下。
