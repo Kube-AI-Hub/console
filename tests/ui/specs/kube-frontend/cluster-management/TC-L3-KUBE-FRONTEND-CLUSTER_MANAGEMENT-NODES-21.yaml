@@ -1,0 +1,30 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点事件 · 原因列的中文说明与原始原因
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21
+story:
+- US5
+product: 不必记得 BackOff 是什么意思，也能把界面上的原因和 kubectl 输出对上。
+preconditions:
+- 当前账号可读节点与事件；节点上至少有一条事件
+steps:
+- 打开该节点的详情，切到「事件」页签
+- 读取「原因」列任一单元格的文本
+- 若该原因在内置目录中，确认单元格同时含中文说明与原始原因
+- 若该原因不在目录中，确认单元格只含原始原因
+- 切换语言到英文，再读同一单元格
+- finally 不做写入，用例只读
+expected:
+- 已知原因分两行：中文说明在上、原始原因在下（等宽小字）
+- 原始原因始终可见，不是只在 tooltip 里
+- 未知原因只显示原始原因，不出现臆造的说明
+- 中文说明随语言切换器变化，原始原因保持不变
+
