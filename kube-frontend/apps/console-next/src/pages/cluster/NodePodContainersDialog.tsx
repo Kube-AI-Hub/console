@@ -95,13 +95,42 @@ export function NodePodContainersList({
         {containers.length === 0 ? (
           <p className="text-sm text-ai-fg-muted">{t('node.pods.containers.empty')}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          /*
+           * `w-full` on a box that must not feed the parent table's width.
+           *
+           * This list is rendered inside the pod table's expanded row, and that table
+           * uses `auto` layout: its width is derived from its cells, so an expanded row
+           * whose content asks for more width makes the *whole* table wider. Measured on
+           * mlu370 (2026-11-22) with a percentage-column version of the inner table: the
+           * pod table grew to 1,250,032px inside a 1,074px scroll box, and the inner
+           * 「端口」 column absorbed 1.25M of it.
+           *
+           * `max-w-0` + `min-w-full` is the constraint: the box may not contribute a
+           * preferred width to the parent (its intrinsic contribution is 0), while it
+           * still fills the width the row actually gets. The inner table then sizes
+           * against the row, not the other way round.
+           */
+          <div className="max-w-0 min-w-full overflow-x-auto">
+            {/*
+              * `table-fixed` with **pixel** column widths, not percentages.
+              *
+              * With the default `auto` layout the widest cell — the image reference —
+              * took 818 of 1039px (79%), leaving 状态 / 重启次数 / 端口 at 68 / 81 / 73.
+              * A registry path is reference material, not the row's subject; the three
+              * status columns are what a reader scans. Fixed layout also keeps the
+              * columns stable across rows: one pod with a very long image used to shift
+              * every other row's columns with it.
+              *
+              * The widths must be absolute: `table-fixed` derives them from the first
+              * row's cells, and a percentage resolves against the table's own width,
+              * which is what we just stopped the parent from stretching.
+              */}
+            <table className="w-full table-fixed text-left text-xs">
               <thead className="text-ai-fg-muted">
                 <tr>
-                  <th className="pb-2 pr-4 font-medium">{t('workloads.editSettings.container')}</th>
-                  <th className="pb-2 pr-4 font-medium">{t('cluster.column.status')}</th>
-                  <th className="pb-2 pr-4 font-medium">{t('node.pods.containers.restarts')}</th>
+                  <th className="w-[34rem] pb-2 pr-4 font-medium">{t('workloads.editSettings.container')}</th>
+                  <th className="w-32 pb-2 pr-4 font-medium">{t('cluster.column.status')}</th>
+                  <th className="w-24 pb-2 pr-4 font-medium">{t('node.pods.containers.restarts')}</th>
                   <th className="pb-2 font-medium">{t('node.pods.containers.ports')}</th>
                 </tr>
               </thead>

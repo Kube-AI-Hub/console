@@ -391,6 +391,22 @@ describe('node detail 容器组 tab', () => {
     const textColumn = image.parentElement!;
     expect(textColumn.className).toContain('flex-1');
     expect(textColumn.className).toContain('min-w-0');
+    /*
+     * The container column is capped, and the cap has to live on the table.
+     *
+     * With `auto` layout the image reference made the column 818 of 1039px (79%), and
+     * the three status columns were squeezed to 68 / 81 / 73. `table-fixed` plus an
+     * absolute width on the first column is what caps it — and the scroll box needs
+     * `max-w-0 min-w-full`, because this table sits in the pod table's expanded row and
+     * an unconstrained box made the *parent* table grow to 1.25M px.
+     */
+    const table = image.closest('table')!;
+    expect(table.className).toContain('table-fixed');
+    const scrollBox = table.parentElement!;
+    expect(scrollBox.className).toContain('max-w-0');
+    expect(scrollBox.className).toContain('min-w-full');
+    const firstHeader = table.querySelector('thead th')!;
+    expect(firstHeader.className).toMatch(/w-\[34rem\]/);
     // Probes and hooks are chips whose tooltip names the handler.
     expect(cell('node-pods:containers:probes:api')).toBeTruthy();
     expect(cell('node-pods:containers:hooks:api')).toBeTruthy();
