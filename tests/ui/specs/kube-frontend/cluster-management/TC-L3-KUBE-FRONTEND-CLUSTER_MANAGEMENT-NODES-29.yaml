@@ -25,5 +25,6 @@ expected:
 - 不存在 limit=-1 的 /nodes 请求；筛选项来自 /nodes/stats 的 roles 与 labels 字段
 - /nodes/stats 同时含 total、healthy、厂商计数与 roles、labels，前四项形状与旧版一致
 - 两次加载的选项顺序一致
-- 显卡页打开节点筛选时不发请求；输入后请求带 name 参数且 limit 不是 -1
-- 空查询不产生节点选项
+- 显卡页打开节点筛选时即请求第一页（limit=50，不带 name），并列出节点选项
+- 输入后请求带 name 参数且 limit 不是 -1
+- 面板关闭时不预取节点选项

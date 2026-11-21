@@ -365,6 +365,15 @@ export interface ListSchema<TRow> {
    */
   rowAttributes?: (row: TRow) => Record<string, string>;
   /**
+   * Render a full-width detail row beneath a row, opened by its own disclosure control.
+   *
+   * The schema layer already knows how to page and sort; a list that opens a row's
+   * detail should not have to give up the toolbar to get it. Returning `null` for a row
+   * keeps that row without a disclosure control, so a list can offer expansion only
+   * where there is something to show.
+   */
+  expandedRow?: (row: TRow) => React.ReactNode;
+  /**
    * Current sort, when the host owns the order.
    *
    * Sorting stays controlled rather than internal because a resource list is
@@ -424,6 +433,24 @@ export interface ResourceListProps<TRow> {
   onAction?: (action: string, row: TRow) => void;
   /** Called with the primary action key and the current selection. */
   onBulkAction?: (action: string, keys: string[]) => void;
+  /**
+   * Expand a row by clicking anywhere on it, not only its disclosure control.
+   *
+   * Paired with `schema.expandedRow`. A row whose whole surface opens its detail is the
+   * friendlier target — the disclosure button stays for keyboard and screen-reader
+   * users, and clicks on links or buttons inside the row are left alone.
+   */
+  rowClickable?: boolean;
+  /** Handle prefix for the disclosure controls, e.g. `node-pods:expand`. */
+  expandAiPrefix?: string;
+  /**
+   * Open a row's detail by hovering it.
+   *
+   * Passed through to `Table`. Opt-in, because a hover that changes the layout under the
+   * pointer is wrong for a long data table and cannot be the only way in — the
+   * disclosure control and the row click stay.
+   */
+  expandOnHover?: boolean;
   className?: string;
   visibleColumnKeys?: string[];
   onVisibleColumnsChange?: (keys: string[]) => void;
@@ -501,14 +528,19 @@ function ColumnFilter({ filter, value, onChange, labels }: {
   /*
    * Remote options, when the host cannot ship the whole list.
    *
+   * Loaded when the panel **opens**, not on mount: the control lives in a table header
+   * that is always rendered, so fetching on mount would issue the request for every
+   * list page load even when nobody opens the picker. Re-running on each open keeps the
+   * first page fresh (a node may have been added since) at the cost of one bounded read.
+   *
    * A debounce, because every keystroke would otherwise be a request and the panel
-   * would flicker through results for prefixes the reader already moved past. 250ms
-   * is the same delay the page's other typed filters use.
+   * would flicker through results for prefixes the reader already moved past. 250ms is
+   * the same delay the page's other typed filters use.
    */
   const [remote, setRemote] = React.useState<Array<{ value: string; label: string; hint?: string; keywords?: string; disabled?: boolean }>>([]);
   const [remoteLoading, setRemoteLoading] = React.useState(false);
   React.useEffect(() => {
-    if (!filter.loadOptions) return undefined;
+    if (!filter.loadOptions || !open) return undefined;
     let cancelled = false;
     setRemoteLoading(true);
     const timer = setTimeout(() => {
@@ -523,7 +555,7 @@ function ColumnFilter({ filter, value, onChange, labels }: {
       });
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [filter, query]);
+  }, [filter, query, open]);
 
   const source = filter.loadOptions ? remote : (filter.options ?? []);
   // Remote results are already narrowed by the server; re-filtering them locally
@@ -734,6 +766,9 @@ export function ResourceList<TRow>({
   onSortChange,
   onAction,
   onBulkAction,
+  rowClickable = false,
+  expandAiPrefix,
+  expandOnHover = false,
   visibleColumnKeys,
   onVisibleColumnsChange,
   className,
@@ -1219,6 +1254,10 @@ export function ResourceList<TRow>({
               onSortChange: (next: TableSortState) => onSortChange?.(next),
             }
           : {})}
+        {...(schema.expandedRow ? { expandedRow: schema.expandedRow } : {})}
+        {...(schema.expandedRow && rowClickable ? { rowClickable: true } : {})}
+        {...(schema.expandedRow && expandOnHover ? { expandOnHover: true } : {})}
+        {...(schema.expandedRow && expandAiPrefix ? { expandAiPrefix } : {})}
         selection={
           schema.selection === 'multiple' && onSelectionChange
             ? {

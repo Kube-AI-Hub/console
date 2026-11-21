@@ -88,9 +88,13 @@ export function useVendorFilter(args: {
  *
  * The picker used to read every node once (`pageSize: -1`) and filter locally. A node
  * is ~34 KB — its whole status plus 44 labels — so a 10000-node cluster meant 323 MiB
- * of JSON parsed on the main thread to show a dropdown of names. Now each keystroke
- * asks the server for the handful of nodes whose name matches, using the `name`
- * parameter the list endpoint already supports.
+ * of JSON parsed on the main thread to show a dropdown of names. Now it asks the server
+ * for one bounded page, narrowed by `name` when the reader types.
+ *
+ * An empty query returns the **first page** rather than nothing: opening the picker and
+ * seeing an empty box gives the reader no hint that nodes exist or what they are called,
+ * and forces a keystroke before the control does anything. One page of 50 is a bounded,
+ * predictable cost — it is the same read the list itself makes, not the whole cluster.
  *
  * Each option carries the node's internal IP as a second line and as a search keyword.
  * Names are not always what a reader has: an alert, a pod's `spec.nodeName` and a
@@ -104,12 +108,8 @@ export function useNodeSearch(cluster: string): (query: string) => Promise<Array
     const trimmed = query.trim();
     const body = await nodeListApi(api).list({
       cluster, page: 1, pageSize: 50, sortBy: 'name', order: 'asc',
-      // An empty query would list the first 50 nodes, which is not "no filter" — it is
-      // an arbitrary slice presented as the whole set. Ask for nothing instead and let
-      // the panel say "type to search".
       ...(trimmed ? { keyword: trimmed } : {}),
     });
-    if (!trimmed) return [];
     return body.items.map((node) => ({
       value: node.name,
       label: node.name,

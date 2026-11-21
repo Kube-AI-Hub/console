@@ -130,17 +130,31 @@ describe('useNodeFilter', () => {
     expect(options[0]!.keywords).toContain('172.16.10.21');
   });
 
-  it('returns nothing for an empty query rather than an arbitrary first page', async () => {
-    // "The first 50 nodes" is not "no filter" — it would present an arbitrary slice as
-    // the whole set. The panel says "type to search" instead.
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      items: [{ metadata: { name: 'gpu02' }, status: {} }], totalItems: 1,
-    })));
+  it('returns the first page for an empty query', async () => {
+    /*
+     * Opening the picker has to show something: an empty box gives no hint that nodes
+     * exist or what they are called, and forces a keystroke before the control does
+     * anything. One bounded page is the same read the list itself makes — not the whole
+     * cluster, which is what this picker used to do.
+     */
+    const calls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      calls.push(url);
+      return Response.json({ items: [{ metadata: { name: 'gpu02' }, status: {} }], totalItems: 1 });
+    }));
     const { result } = renderHook(
       () => useNodeFilter({ cluster: 'host', title: 'Node', aiId: 'x:filter:node' }),
       { wrapper },
     );
-    expect(await result.current.loadOptions!('   ')).toEqual([]);
+
+    const options = await result.current.loadOptions!('   ');
+    expect(options.map((option) => option.value)).toEqual(['gpu02']);
+    const last = calls.at(-1)!;
+    // No `name` narrowing, and still a bounded page.
+    expect(last.searchParams.has('name')).toBe(false);
+    expect(last.searchParams.get('limit')).toBe('50');
+    expect(last.searchParams.get('page')).toBe('1');
   });
 
   it('omits the hint for a node that reports no address', async () => {

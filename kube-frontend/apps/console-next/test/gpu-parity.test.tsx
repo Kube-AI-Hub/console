@@ -226,10 +226,11 @@ describe('GPU pages', () => {
 
     await userEvent.click(document.querySelector<HTMLElement>('[data-ai-id="cluster-gpus:filter:node"]')!);
     /*
-     * The picker searches on the server now, so the panel is empty until something is
-     * typed — a 10000-node cluster cannot ship every name to the browser. Typing is
-     * part of the interaction, not a shortcut around it.
+     * Opening the picker shows the first page: an empty box would give no hint that
+     * nodes exist or what they are called. Typing then narrows it on the server, so a
+     * 10000-node cluster never ships every name to the browser.
      */
+    expect(await screen.findByRole('option', { name: 'gpu02' }, { timeout: 5000 })).toBeInTheDocument();
     const searchBox = await screen.findByRole('textbox', { name: '节点' });
     await userEvent.type(searchBox, 'a100');
     expect(await screen.findByRole('option', { name: 'a100-64' }, { timeout: 5000 })).toBeInTheDocument();

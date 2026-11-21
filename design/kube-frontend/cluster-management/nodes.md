@@ -33,6 +33,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-30
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28
 
@@ -1480,18 +1481,18 @@ const isHidden = (key: string): boolean => onToggleSeries
 **做法**：
 1. **当前值用 `last=true`**，一次请求取 `pod_cpu_usage|pod_memory_usage_wo_cache|pod_gpu_usage|pod_gpu_memory_usage`。实测同一节点：30 分钟范围 758 KB / 166 KB，即时读小 4.5 倍，而且列表列要的本来就是「现在多少」。
 2. **两种形状都接受**（`sampleValue`：优先 `value[1]`，回退 `values.at(-1)[1]`），因为部署上两种都见过；非有限值一律 `undefined`，由列渲染 `-`。
-3. **趋势是另一次范围读**，窗口由页签唯一的控件决定，`resources_filter` 只带当前页可见的容器组名字。185 个容器组 × 4 指标 × 1 小时约 760 KB，按页限定后降到几十 KB。
-4. **时间范围不能每次渲染重新解析**。`resolveRange(presetRange(...))` 读 `Date.now()`，放在渲染期会让 `end` 每秒变化、查询键随之变化，趋势查询永不停止。窗口在选定或切换节点时解析一次（`useState` + effect），与 `ContainerMonitorPanel` 同一处理。
-5. **窗口用本页自己的三个档位**，不调 `presetRange('6h')`：共享预设表里没有 `6h`/`24h`，`presetRange` 会静默回退到 1 小时——标签换了、窗口没换、查询键没变，点击看起来毫无反应。`TREND_WINDOWS` 显式声明 `ms`。
+3. **趋势是另一次范围读**，`resources_filter` 只带当前页可见的容器组名字。185 个容器组 × 4 指标 × 1 小时约 760 KB，按页限定后降到几十 KB。
+4. **窗口固定为最近 1 小时，页签内不提供时间范围控件**。列表上方的周期选择器会被读成「筛选这些行」，而它只影响四张 40px 的小图——是全页签唯一不作用于列表的控件，也因此是最容易被误点的一个。旧 console 的卡片同样只有一段固定窗口，没有选择器。换周期看趋势属于「监控」页签，那里有覆盖整页的时间范围。
+5. **时间范围不能每次渲染重新解析**。`resolveRange` 读 `Date.now()`，放在渲染期会让 `end` 每秒变化、查询键随之变化，趋势查询永不停止。现在没有控件可选，窗口只在切换节点时解析一次（`useState` + effect），与 `ContainerMonitorPanel` 同一处理。
 
 **被否方案**：
 - 只用范围读、取最后一个点。能工作，但为了一个当前值下载整段历史，而且每行四条曲线会让列表首屏多等一次大响应。
 - 每行一次即时读。185 个请求换同一份数据，且行内请求无法共享窗口。
-- 趋势用 `presetRange` 并只保留 1h/6h/24h 三个按钮、不加映射。这就是上面第 5 条描述的静默回退，页面上表现为「点 6 小时没反应」。
+- 在表格上方放 1h/6h/24h 三个档位（本页最初的做法）。试过之后移除：它让页签多出一个与列表无关的控件，点击后表格一行不变、只有小图重画；而且 `presetRange('6h')` 在共享预设表里没有 `6h`，会静默回退到 1 小时，标签换了窗口没换。周期选择属于监控页签。
 
-**何时重新考虑**：若后端提供按节点的批量即时快照（一次返回 pods + 四指标），当前值这一读可以合并；若监控接口改为只返回一种形状，`sampleValue` 的回退分支可以删掉。
+**何时重新考虑**：若后端提供按节点的批量即时快照（一次返回 pods + 四指标），当前值这一读可以合并；若监控接口改为只返回一种形状，`sampleValue` 的回退分支可以删掉；若产品要求在本页签看更长周期，应复用监控页签的窗口控件而不是另造一套档位。
 
-**验证**：`node-resources.test.ts` 覆盖即时读的请求形状（`last=true`、无 `start`/`step`）、矩阵解析取最后一点、`NaN` 不变成 0、GPU/显存两列、`podTrends` 的 `resources_filter` 与按 `namespace/pod` 归组、空页不发请求；`node-pods-tab.test.tsx` 覆盖四条迷你趋势、无序列的列不画图、切换窗口触发第二次读取；ai-kit `trend-chart.test.tsx` 覆盖 `height` 默认 96 与指定 40。mlu370 实测（2026-11-22）：`host` / `njc-0f06-ai02-ds4` 的 174 条 CPU、174 条内存、1 条 GPU 与 1 条显存序列全部解析成功，页面 CPU 显示 `420 m` 而不是 `-`。
+**验证**：`node-resources.test.ts` 覆盖即时读的请求形状（`last=true`、无 `start`/`step`）、矩阵解析取最后一点、`NaN` 不变成 0、GPU/显存两列、`podTrends` 的 `resources_filter` 与按 `namespace/pod` 归组、空页不发请求；`node-pods-tab.test.tsx` 覆盖四条迷你趋势、无序列的列不画图、页签内不存在 `node-pods:trend-window`；ai-kit `trend-chart.test.tsx` 覆盖 `height` 默认 96 与指定 40。mlu370 实测（2026-11-22）：`host` / `njc-0f06-ai02-ds4` 的 174 条 CPU、174 条内存、1 条 GPU 与 1 条显存序列全部解析成功，页面 CPU 显示 `420 m` 而不是 `-`；页面停留 4 秒期间趋势请求不重复。
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-63 — 指标列是「值 + 行内趋势」，不是四个额外列（2026-11-22）
 
@@ -1503,7 +1504,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 1. 四个指标列各自在数值下方渲染 `PodSparkline`（`TrendChart`，`height={40}`、`area`、无坐标轴）。数值与曲线同一格，垂直排列。
 2. `TrendChart` 新增 `height?: number`（默认 96，即原 `h-24`）。24 单位 viewBox 只缩放，`vectorEffect="non-scaling-stroke"` 保证线宽不变；默认值不变由单测固定。
 3. 无序列时 `PodSparkline` 返回 `null`，不画空图也不画零线——数值格已经说了 `-`，再画一条零线是第二个说法。
-4. 一个页签只有一套时间范围控件，放在表格上方；行内不出现第二个选择器。
+4. 页签内没有时间范围控件：曲线固定覆盖最近 1 小时，行内也没有第二个选择器（见 DEC-62 第 4 条）。
 
 **被否方案**：
 - 独立「趋势」列放一张复合图。读者要来回对照行与图，而且 20 行的复合图无法分辨是哪个容器组。
@@ -1514,29 +1515,32 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **验证**：`node-pods-tab.test.tsx` 断言 `node-pods:trend:cpu:<pod>` 存在且 `data-ai-points="2"`、`data-ai-trend-height="40"`，无序列的内存格没有趋势节点；ai-kit `trend-chart.test.tsx` 断言默认 96 与显式 40 两种高度、viewBox 与路径不变。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-64 — 容器列表用弹窗承载，内容按旧容器行补齐（2026-11-22）
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-64 — 容器列表在行内展开，容器行按旧 console 排布（2026-11-22，两轮修订）
 
-承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28`。
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-30`、`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26`。
 
-**为什么**：旧卡片在行内展开容器列表（`Cards/Containers/Item`），每行带镜像、状态、重启次数、端口、请求/上限，以及日志、终端、探针、生命周期四个入口。新页用 schema 化表格，没有行展开槽位，于是第一版把内容压成了八列只读表格——信息少了，入口一个也没有。
+**为什么**：旧卡片在行内展开容器列表（`Cards/Pods/Item.jsx` → `Cards/Containers/Item`），每行是「图标 + 名称/镜像 + 状态 + 重启 + 端口 + 请求 + 上限 + 日志/终端」。第一版做成弹窗（表格没有展开槽位），第二版改成行内展开但仍用通用表格的列序，容器行被摊成十列、图片与资源各占一列。产品复核两次后定为现在这版：**行内展开**，且**容器行的字段与排布照旧 console**。
 
 **做法**：
-1. 保留弹窗形态（表格没有展开槽位，且指南 §5 要求抽象等到第二个使用者出现）。`ResourceList` 的 `expandedRow` 只在 `Table` 上有，`ResourceList` 未透出；为一个页面新增透出需要同时补 Storybook 与所有消费者回归，收益不抵成本。
-2. **把旧容器行的内容补回弹窗**：端口列（`containerPort/protocol`）、状态副行（`running`/`waiting`/`terminated` 或等待/终止原因，退出码 0 显示「已完成」）、探针与生命周期两个可悬停标签（浮层列处理器与延迟/超时）、日志与终端行操作、名称链到容器详情页。
-3. **终端只对 `running` 容器出现**。对等待或已终止的容器 exec 必然失败，提供一个只会报错的按钮比没有更糟。
-4. **初始化容器按 `initContainerStatuses` 判定就绪**：`terminated.exitCode === 0` 即完成。原先只读 `containerStatuses`，导致已完成的初始化容器永远显示「未就绪」、重启次数恒为 0。
+1. **`Table` 已有 `expandedRow`，`ResourceList` 透出它**，并新增 `rowClickable` 与 `expandAiPrefix`。`expandOnHover` 保留为可选能力但**没有页面使用**。
+2. **点击整行展开**（链接/按钮/输入框除外），再点收起，同一时刻至多一行。行首展开按钮保留给键盘与读屏（`aria-expanded` + 稳定句柄）。
+3. **悬停展开被移除**。两个实测原因：展开会把指针下方的行推走，预览在表格里向下跳；而且点击时指针必然还在行上，「悬停开、点击关」让点击看起来是坏的。保留 `expandOnHover` 只是因为它已有实现，任何页面都不要传。
+4. **`NodePodContainersList` 是唯一的容器表**，行内展开与弹窗都渲染它。列序照旧 console：图标 + 状态点 → 名称（两行：名称与标签 / 原因或「镜像：…」）→ 状态（就绪徽标 + 自身状态）→ 重启次数 → 端口 → 请求 → 上限 → 日志/终端图标动作。
+5. **请求与上限各一列，只列已声明的资源**（`cpu 250m, memory 2Gi`）。旧行用 `formatResourceInfo` 拼接已声明的项；把未声明的写成 `cpu -` 会让读者以为值是「负」或「空」，所以直接略过。
+6. **主列表把状态并入名称列**：状态徽标、kubectl 原因、创建时间放在名称单元格第二行，`容器` 与 `创建时间` 两列随之取消。列表从十列降到七列。
 
 **被否方案**：
-- 给 `ResourceList` 透出 `expandedRow` 并在本页用行内展开。更贴近旧页，但为一个页面改共享列表 API，还要补 Storybook 与全部消费者的回归；而且展开区在 20 行表格里会把行高拉成两种。
-- 只加日志/终端，不补端口与探针。那两样正是「这个容器在暴露什么、健康检查怎么配的」，排查时最先要看的字段。
-- 探针/生命周期用 `Tag` 组件。`Tag` 未从 `@kube-ai-hub/ui` 导出，且这张表里没有其它标签；在密集行里加带边框的胶囊会被读成状态。改用中性小底色的可悬停文本。
+- 只保留弹窗。对比两个容器组的容器要开关两次遮罩，比旧页多一步。
+- 悬停即展开。见做法 3 的两个实测原因。
+- 容器行沿用通用十列表格。图片独占一列、请求与上限各拆 CPU/内存两列，会让一行在 1200px 里横向滚动，而旧行是一行读完的。
+- 请求/上限把未声明资源写成 `-`。`cpu -, memory 2Gi` 读起来像「cpu 是空值」；旧行只列已声明的。
+- 探针/生命周期用 `Tag`。`Tag` 未从 `@kube-ai-hub/ui` 导出，且密集行里带边框的胶囊会被读成状态；用中性小底色的可悬停文本。
 
-**何时重新考虑**：若第二个页面也需要行内展开容器，或容器数量使弹窗难以浏览，再给 `ResourceList` 加 `expandedRow` 并统一两处。
+**何时重新考虑**：若单容器组容器数多到一行展开过高（20+），给展开区加最大高度与内部滚动，而不是退回弹窗；若列表改为卡片形态，展开区回到卡片下方。
 
-**验证**：`node-resources.test.ts` 覆盖初始化容器就绪与失败原因、端口/探针/生命周期/状态的扁平化、多网卡地址解析与不可解析时回退主地址；`node-pods-tab.test.tsx` 覆盖弹窗内的端口、探针与生命周期标签、状态副行、日志按钮、仅运行中容器有终端、名称链接到容器详情。
+**验证**：ai-kit `component-capabilities.test.tsx` 覆盖「行内链接不触发展开、其余位置点击切换」；`node-pods-tab.test.tsx` 覆盖七列、名称单元格里的状态/原因/时间、行点击展开与收起、`aria-expanded`，以及容器行的状态点、请求/上限单行拼接、无资源时单个 `-`、镜像在名称第二行、日志/终端/详情链；`node-resources.test.ts` 覆盖初始化容器就绪与多网卡地址解析。
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-59 — 标签列只显示运维分类，筛选走服务端 labelSelector（2026-11-22）
-
 **为什么**：运维用标签给机器分类（池、用途、是否开 vGPU），然后按分类批量操作。列表里看不到标签，就无法「先看分类、再选机器」。但节点标签不能全展示：`agent` 集群每节点 44–47 个，其中绝大多数是 `feature.node.kubernetes.io/pci-10de.present`、`nvidia.com/cuda.driver-version.full` 这类由 Kubernetes、NFD、设备插件写入的硬件事实。
 
 **做法**：
@@ -1582,8 +1586,9 @@ const isHidden = (key: string): boolean => onToggleSeries
 2. **角色/标签的排除规则移到服务端**。客户端不再看到单个节点，`worker`/`control-plane`/`master` 的排除只能跟着搬。标签**不过滤**：哪些值得展示是展示层的判断，服务端不该编码它。
 3. **结果排序**。Go 的 map 迭代是随机的，不排序的筛选下拉会在每次刷新后重排，无法使用。
 4. **facets 失败不影响计数**。计数是主答案且已算出；facets 出错时降级为空选项，统计条仍然正确。
-5. **显卡页的节点选择器改为服务端搜索**。`ListFilter` 新增可选的 `loadOptions(query)`：存在时搜索走服务端（250ms 防抖），面板显示「搜索中…」，`options` 被忽略。节点选择器用它，每次按键发 `?name=<输入>&limit=50`，不再 `pageSize: -1`。
-6. **空查询返回空列表**，而不是「前 50 个节点」——后者会把任意切片当作全集呈现。
+5. **显卡页的节点选择器改为服务端分页搜索**。`ListFilter` 新增可选的 `loadOptions(query)`：存在时选项走服务端（250ms 防抖），面板显示「搜索中…」，`options` 被忽略。节点选择器用它，每次发 `?page=1&limit=50`，有输入时追加 `name`，不再 `pageSize: -1`。
+6. **空查询返回第一页，不是空列表**。打开面板看到空框，读者无法判断「没有节点」还是「要先输入」，也不知道节点叫什么；第一页 50 条是列表本身就在做的同一次有界读取，不是全量。
+7. **只在面板打开时请求**。筛选控件常驻表头，挂载即拉取会让每次进列表页都发一次没人用的请求；按 `open` 触发、每次打开重取，代价是有界的一页，换来的是刚加的节点立刻可见。
 
 **为什么合并进 `/stats` 而不是新端点**：两者都是「这个集群里有什么」的答案，都从同一批对象派生，新端点意味着再走一遍。用户选择了这个方案。
 
@@ -1625,3 +1630,48 @@ const isHidden = (key: string): boolean => onToggleSeries
 **验证**：`taint-editor-key.test.tsx` 断言候选里不再出现受控键、受控键的行显示警示且 `role="alert"`、`unschedulable` 的提示指向「停止调度」；mlu370 实测候选只剩 3 项，输入 `memory-pressure` 出现警示文案。
 
 **顺带**：节点列表的状态列改为**任何状态**都显示「N 条污点」+ 浮层，不再只在「无法调度」时显示——`dedicated=gpu` 会让普通工作负载避开一个健康节点，只在 cordon 时显示会把这种常见情况藏起来。实测两条运维自有污点：行内显示「2 条污点」，浮层逐条列出 `dedicated=gpu`（拒绝调度）与 `example.com/maintenance=batch-7`（尽量不调度）。
+
+### GOT-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-07 — 对话框关闭必须清空草稿，不能指望父组件卸载（2026-11-22）
+
+**现象**：节点详情页第二次打开「编辑污点」，看到的是上一次的编辑内容。
+
+**原因**：`baseline` 与 `draft` 是对话框自己的 state，设计上「打开时冻结、关闭时丢弃」。冻结是为了让 diff 稳定——读者打字时重算 baseline 会把他刚删掉的污点复活。但关闭时只调了父组件的 `onClose()`，没有清 state；父组件虽然会把对话框从树里去掉，`Modal` 的退出动画期间子树仍在，而 React 对同位置同类型的组件会复用实例，于是第二次打开沿用上一次的 `baseline` 与 `draft`。
+
+同一个 bug 还有第二个表现：保存成功后对话框不关闭，所以「第二次打开」其实就是同一次打开。两处都修了。
+
+**做法**：
+
+1. **`dismiss()` 统一出口**：取消、Esc、遮罩点击、保存成功四条路径都先清 `draft` / `baseline` / `outcomes` / `localError`，再调 `onClose()`。让「关闭」自己保证「什么都没带过去」，而不是依赖父组件是否卸载。
+2. **`baseline` 记住它描述的是哪组节点**（`baselineOf`）。批量编辑 A 再改 B 时，节点集变了，旧的 baseline 描述的是另一批对象；比对不一致就整组丢弃重来。
+3. **保存成功即关闭**（无失败时）。读者要求改的东西已经改完，停在结果页只是让他关一个没话说的面板；列表背后已经显示新状态。失败与「没有变更」两种保留：前者要列出仍需处理的节点，后者若直接消失会被读成保存成功。
+
+**验证**：`node-taints-bulk.test.tsx` 四条——保存后关闭、失败保留并列出节点名、「没有需要写入的变更」时保留、取消后重开只剩节点真实污点。真实页面验证受阻于 mlu370 的 `ks-apiserver` 正在滚动（登录端点 404），代码路径由这四条断言覆盖。
+
+**补充（2026-11-22，同日复现）**：上面的 `dismiss()` 只解决了 state 残留，没有解决**数据**残留。`staleTime: 0` 仍然允许缓存条目同步满足查询，所以第二次打开时 `isPending` 是 false——`baseline` 用上一次的节点冻结，随后到达的新响应已经没有机会（`baseline` 一旦设定就不再重算），页面也不会显示 loading。修法有三处：① 在 `useQueries` 订阅**之前**用 `queryClient.removeQueries` 清掉该节点的缓存（放在 `useState` 惰性初始化器里，每次挂载执行一次，避免 StrictMode 重复执行丢弃刚到的响应）；② `gcTime: 0`，卸载即释放；③ 增加 `waiting`——任一查询 `isPending || isFetching` 即视为未就绪，用它驱动骨架与 `data-ai-state`，而不是用 `isPending`。`baseline` 的初始化条件也从 `loading` 改为 `settled`（已取到且不在请求中）。mlu370 实测：第二次打开 `data-ai-state` 先为 `loading`，随后 `ready`，行数 0、草稿为空，网络读取计数从 5 增至 6。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-65 — 编辑标签与编辑污点共用一套行编辑器（2026-11-22）
+
+**为什么**：同一个「元数据」页签里的两个编辑入口长得像两个产品。污点是 `TaintEditor`——每行 键 + 值 + Effect + 删除，列表下方「添加污点」，整块套一个 `border-ai-line` 的 section；标签却走 `ResourceForm` 的 `key-value` 字段——表单自己的标签行、表单自己的「添加」行、2 列网格、字段级提交行。读者刚在污点对话框里学会「点下面的按钮加一行」，打开标签对话框却要学第二套。
+
+还有一处功能差异被这套差异掩盖：`key-value` 字段的**键**是等宽小字，值也是等宽小字，而元数据页签里同一个标签的键是「友好名 + 原始键」两行。编辑器和它编辑的只读视图对不上。
+
+**做法**：
+
+1. **新增 `LabelEditor`，行结构与 `TaintEditor` 同形**：`flex flex-wrap items-start gap-2` 的行，键与值各 `min-w-[10rem] flex-1`，删除是 `Button variant="ghost" size="icon"` 的垃圾桶图标（同一个 `Icon name="trash"`），列表下方「添加标签」，重复键在行下方 `role="alert"` 标红。
+2. **键与值各占一半，撑满整行**。标签的值经常和键一样长（`nvidia.com/gpu.product` / `NVIDIA-A100-SXM4-80GB`），给键一个窄列只会把值挤到换行。实测（1440px 视口、`size="xl"` 对话框、行宽 828px）：两列各 388px，删除按钮 36px，`306 + 388 + 8 + 388 + 8 + 36 = 1128` 与行右边界一致，中间没有空档。
+3. **键是组合框，候选来自 `FRIENDLY` 表**。与污点键同一个理由：节点上的标签绝大多数是平台和运维自己写的（`node.kubesphere.io/...`、`example.com/pool`），封闭列表会让常见情况无法输入；候选只放有可读名的键，每条以「可读名 + 原始键」两行展示，搜索同时匹配两者。候选列表 `w-80`，因为两行内容在窄列里会逐条折行。
+4. **值用等宽字体**（`font-ai-mono text-[11px]`），与元数据页签的只读值一致；键用正文字体，因为键位置显示的是可读名在前的那一行。
+5. **空列表也显示一行**。否则没有标签的节点打开对话框只有一个「添加标签」按钮，读者要先点一下才能开始输入；有标签的节点却直接落在输入框里。此时「添加标签」把这一行算作第一行（不再叠一行空白），空行在填键之前不进入 record。
+6. **删除的键仍以 `null` 发送**（沿用原实现）。merge patch 里「不出现」是「保留」，读者删掉的标签必须显式写成 `null`，否则会以为删掉了、其实还在。
+7. **提交前校验键的语法**，把 422 提前成本地一条消息，并指出是哪个键。Kubernetes 的标签键规则（可带一个 `/` 前缀、字母数字与 `-_.`、总长 253）不是读者能从字段本身看出来的。
+8. **重复键也在这里拦下**。编辑器对外发的是 record，一个键只能有一个值——两行同名时第二行的值会在提交时无声消失。`LabelEditor` 通过 `onDuplicateChange` 把「当前是否有重复」告诉对话框，提交时若为真则停在原地并说明，而不是写一半。
+9. **对话框换成 `size="xl"` + `Alert` + 带边框的 section + footer 按钮**，与 `NodeTaintsBulkDialog` 一致：标题、一句说明、警示条、区块标题与提示、编辑器、底部「取消 / 确认」。删掉 `ResourceForm` 的字段级提交行——一个对话框只有一个确认按钮。
+
+**被否方案**：
+- 保留 `ResourceForm`，只给 `key-value` 字段加 `wide` 或改宽度。宽度不是根因；根因是「表单字段」与「行编辑器」是两种交互，改宽度只会得到一条更宽的、仍然像表单的行。
+- 让 `LabelEditor` 直接复用 `TaintEditor`（传一个 `hideEffect`）。污点的值带 Effect 列与约定帮助行，标签没有；把两套语义塞进一个组件的开关里，下一次改污点就会顺手改到标签。
+- 标签值也上候选（常见值列表）。标签值的取值空间比键更开放（版本号、型号、任意分类名），一份候选表只会让读者以为「只能填这些」。
+
+**何时重新考虑**：若标签与注解都开放编辑，`LabelEditor` 与注解编辑器应合并成一个 `KeyValueEditor`，由调用方声明「键是否有候选」「值是否多行」；若对话框里同时出现两个以上列表编辑区，`size="xl"` 不够用时再考虑分区折叠。
+
+**验证**：`label-editor.test.tsx` 十一条——现有标签成行显示、改已有值、加空行并在填键前保留、空列表加第一条时不叠空白行、候选带可读名与原始键、自由键可输入、删除、重复键标红并指名、空键行说明不会写入、空列表自带一行、重复键上报给对话框；`node-controls.test.tsx` 新增一条「重复键时提交被拒且不发请求，改掉重复后提示消失」，与既有 7 条合计 8 条。浏览器实测（mlu370，`host/njc-0f06-ai02-ds4`）：对话框 896×770，行宽 828，键/值各 388，删除按钮 36，1024 / 1280 / 1440 三档视口下 `scrollWidth - clientWidth` 均为 0；候选列表 58 项、容器 `overflow-y: auto`、滚轮后 `scrollTop` 600；「清除键」点击后值为空；重复键两行各一条 `role="alert"`，提交被本地拒绝并显示「有重复的标签键」，改掉重复后提示消失、对话框仍开着；非法键显示具体键名；取消不写入、重开只剩节点真实标签（18 行、无 `example.com/cancel-test`）；「添加标签」后行数 16 → 17。
