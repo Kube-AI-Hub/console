@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from urllib.parse import quote
 
 import pytest
@@ -42,8 +43,10 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_19(cluster_management_page
     if long_key is not None:
         row = ui.page.locator(f'[data-ai-id="node-metadata:annotations"] [data-ai-row="{long_key}"]')
         expect(row).to_be_visible()
-        # The collapsed text is a count, not a truncated prefix of the raw value.
-        expect(row).to_contain_text("项")
+        # The collapsed text is a count, not a truncated prefix of the raw value. Objects
+        # read 「N 个字段」 and arrays 「N 项」 (AC-19), so either is correct — the node
+        # this case lands on decides which.
+        expect(row).to_contain_text(re.compile(r"(项|个字段)"))
         toggle = row.locator('[data-ai-id="node-metadata:value:toggle"]')
         expect(toggle).to_have_text("展开")
         toggle.click()

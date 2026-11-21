@@ -182,26 +182,39 @@ describe('node detail 容器组 tab', () => {
       return row as HTMLElement;
     });
     const labels = [...header.querySelectorAll('th')].map((th) => th.textContent?.trim() ?? '');
-    for (const expected of ['名称', '项目', '容器组 IP', 'GPU 用量', 'GPU 显存用量', 'CPU', '内存']) {
+    for (const expected of ['名称', '项目 / 容器组 IP', 'GPU 用量', 'GPU 显存用量', 'CPU', '内存']) {
       expect(labels).toContain(expected);
     }
+    // 项目 and 容器组 IP are one column now: two short strings about the same pod, each
+    // of which used to spend a column's width on ten characters.
+    expect(labels).not.toContain('项目');
+    expect(labels).not.toContain('容器组 IP');
     // 容器, 创建时间 and 状态 are gone: the counter is a badge beside the name, and the
     // status, its reason and the timestamp share the name cell's second line — the old
     // card's reading order, and three fewer columns on a 20-row table.
     expect(labels).not.toContain('容器');
     expect(labels).not.toContain('创建时间');
     expect(labels).not.toContain('状态');
-    // 项目 stays before the IP column: the tab's own columns keep their order.
-    expect(labels.indexOf('项目')).toBeLessThan(labels.indexOf('容器组 IP'));
     // GPU before CPU — an AI-compute console reads the accelerator first.
     expect(labels.indexOf('GPU 用量')).toBeLessThan(labels.indexOf('CPU'));
   });
 
-  it('shows the object’s pod IP and every reading the monitoring API reports', async () => {
+  it('stacks the project over the pod IP in one cell, and shows every reading', async () => {
     stub();
     renderPanel();
     const ip = await waitFor(() => mustCell('node-pods:pod-ip'));
     expect(ip.textContent?.trim()).toBe('10.233.71.9');
+    /*
+     * 项目 and IP share a cell: the project on top, the address underneath. The cell
+     * handle (`node-pods:project`) and the address handle (`node-pods:pod-ip`) are
+     * separate, so an automation asking for either gets one value rather than a
+     * concatenation.
+     */
+    const project = mustCell('node-pods:project');
+    expect(project.textContent?.trim()).toBe('llm-apps');
+    expect(project.closest('td')).toBe(ip.closest('td'));
+    // The address is below the project, not beside it.
+    expect(project.getBoundingClientRect().bottom).toBeLessThanOrEqual(ip.getBoundingClientRect().top + 1);
     // The second address is a badge, not a second column: the old card's `+N` tooltip.
     expect(cell('node-pods:pod-ip-more')?.textContent?.trim()).toBe('+1');
 
@@ -329,8 +342,8 @@ describe('node detail 容器组 tab', () => {
 
   /*
    * The container row keeps the old console's shape: an icon with a state dot, a name
-   * cell whose second line is the reason or the image, then state / restarts / ports /
-   * requests / limits, with logs and terminal as icon actions.
+   * cell whose second line is the reason or the image, then state / restarts / ports,
+   * with logs and terminal as bordered icon buttons beside the name.
    */
   it('lays the container row out as icon, name+actions+image, state, restarts, ports', async () => {
     stub();
@@ -349,18 +362,29 @@ describe('node detail 容器组 tab', () => {
      */
     expect(cell('node-pods:containers:requests:api')).toBeNull();
     expect(cell('node-pods:containers:limits:api')).toBeNull();
-    // The image is the name cell's second line when there is no reason, capped so a
-    // long registry path cannot widen the table, with the full reference in a tooltip.
+    /*
+     * The image is the name cell's second line when there is no reason. It has no fixed
+     * cap: it truncates against the column's own width, so a short reference is not cut
+     * short in a wide table and a long one still cannot widen the column.
+     */
     const image = mustCell('node-pods:containers:image:api');
     expect(image.textContent).toContain('registry/api:1.4');
     expect(image.className).toContain('truncate');
-    expect(image.className).toContain('max-w-');
+    expect(image.className).toContain('min-w-0');
+    expect(image.className).not.toContain('max-w-');
     // Probes and hooks are chips whose tooltip names the handler.
     expect(cell('node-pods:containers:probes:api')).toBeTruthy();
     expect(cell('node-pods:containers:hooks:api')).toBeTruthy();
-    // The container's own state, which is why a badge alone is not enough.
+    /*
+     * The container's own state, which is why a badge alone is not enough. A reason is a
+     * Kubernetes token and must be translated — `CrashLoopBackOff` used to print raw, and
+     * `Completed` still would on a terminated container — with the token kept in `title`
+     * for a reader comparing against `kubectl describe`.
+     */
     expect(cell('node-pods:containers:state:api')?.textContent?.trim()).toBe('运行中');
-    expect(cell('node-pods:containers:state:sidecar')?.textContent?.trim()).toBe('CrashLoopBackOff');
+    const sidecarState = mustCell('node-pods:containers:state:sidecar');
+    expect(sidecarState.textContent?.trim()).toBe('容器反复崩溃重启');
+    expect(sidecarState.getAttribute('title')).toBe('CrashLoopBackOff');
     // Logs for every container; a terminal only for a running one. Both live in the
     // name cell, beside the container they act on, and carry a tooltip because an icon
     // alone does not say "logs".
@@ -368,10 +392,38 @@ describe('node detail 容器组 tab', () => {
     expect(cell('node-pods:containers:terminal:api')).toBeTruthy();
     expect(cell('node-pods:containers:terminal:sidecar')).toBeNull();
     expect(apiRow.contains(cell('node-pods:containers:logs:api'))).toBe(true);
-    expect(cell('node-pods:containers:logs:api')!.getAttribute('aria-label')).toBe('日志');
+    /*
+     * A short labelled button, not an icon-only square: two bare glyphs on a dense row
+     * asked the reader to guess, so the word is inside the button and doubles as its
+     * accessible name. It is still 24px tall, so it sits on the name's line.
+     */
+    const logsButton = mustCell('node-pods:containers:logs:api');
+    expect(logsButton.tagName).toBe('BUTTON');
+    expect(logsButton.className).toContain('border');
+    expect(logsButton.textContent?.trim()).toBe('日志');
+    expect(logsButton.className).toContain('h-6');
     // The container's own page is one click away from its name.
     expect(cell('node-pods:containers:detail:api')?.getAttribute('href'))
       .toContain('/projects/llm-apps/pods/api-0/containers/api');
+    // No trailing hint line: the name is already the link, and the sentence was noise.
+    expect(cell('node-pods:containers:hint')).toBeNull();
+  });
+
+  /*
+   * A finished container must not print `Completed`.
+   *
+   * `terminated` with exit code 0 is already labelled 已完成 by the badge; the reason
+   * line has to say the same thing in the reader's language, not echo the API token.
+   */
+  it('translates a terminated container’s reason instead of printing the token', async () => {
+    stub({ allReady: true });
+    renderPanel();
+    fireEvent.click((await waitFor(() => mustCell('node-pods:containers:api-0'))).closest('tr')!);
+    const dialog = await waitFor(() => mustCell('node-pods:containers:dialog'));
+    const initRow = dialog.querySelector('[data-ai-row="init-db"]') as HTMLElement;
+    // The init container's status is `terminated` with exit code 0.
+    expect(initRow.textContent).toContain('已完成');
+    expect(initRow.textContent).not.toContain('Completed');
   });
 
   /*

@@ -21,7 +21,10 @@ describe('Table row positioning', () => {
     const source = readFileSync(join(PRIMITIVES, 'Table.tsx'), 'utf8');
     // The row's className block is the one that also carries `border-b border-ai-line`.
     const start = source.indexOf("'border-b border-ai-line transition-colors duration-ai-fast'");
-    const end = source.indexOf("onRowClick && 'cursor-pointer'");
+    // The row block ends where the clickable cue is decided. That cue covers both a
+    // host-supplied `onRowClick` and a row that expands on click, so the marker names
+    // the expression rather than one of its two terms.
+    const end = source.indexOf("&& 'cursor-pointer',");
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     const rowBlock = source.slice(start, end);

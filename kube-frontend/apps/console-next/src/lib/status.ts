@@ -191,3 +191,19 @@ export function eventReasonText(t: (key: never) => string, reason: string): stri
   const key = EVENT_REASON_KEYS[reason.trim()];
   return key ? t(key as never) : undefined;
 }
+
+/**
+ * A container's state reason, in the reader's language.
+ *
+ * The same catalogue as the event column, for the same reason: `Completed` and
+ * `CrashLoopBackOff` are the values Kubernetes writes, not words a Chinese page should
+ * print. The raw token stays reachable through the cell's `title`, so a reader
+ * comparing against `kubectl describe` still has it.
+ *
+ * Unlike `eventReasonText`, an unknown reason returns the token itself rather than
+ * `undefined`: a container row has no second line to fall back to, and showing the
+ * token is more useful than showing nothing.
+ */
+export function containerReasonText(t: (key: never) => string, reason: string): string {
+  return eventReasonText(t, reason) ?? reason;
+}

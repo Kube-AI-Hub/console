@@ -1,0 +1,31 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 容器组页签的每行趋势
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+story:
+- US5
+product: 从一个读数看出这个容器组是刚开始吃资源，还是长期如此。
+preconditions:
+- 当前账号可读节点与容器组，节点上有容器组，且该集群监控接口可用
+steps:
+- 打开一个运行中节点的详情，切到「容器组」页签
+- 确认表格上方与行内都没有时间范围控件
+- 逐行核对 GPU 用量/GPU 显存/CPU/内存四格：有数值的格下方应有曲线，无序列的格不应出现曲线
+- 量一条曲线的高度，确认行内趋势是紧凑尺寸而不是整块图表
+- 多次刷新列表，确认曲线不会每次渲染都重新请求
+- 拦截或断开监控接口后刷新，观察列表与提示
+- finally 不做写入，用例只读
+expected:
+- 页签内没有时间范围控件：曲线固定覆盖最近 1 小时，换周期看趋势属于「监控」页签
+- 有序列的指标格下方有曲线；无序列的格没有曲线，也没有零值直线
+- 行内曲线高度明显小于监控页的图表（约 40px 量级），不撑高整行
+- 同一节点、同一页数据只发起一次趋势读取；窗口起止不随渲染次数变化
+- 监控接口失败时列表仍显示，四列显示 "-"，顶部出现「监控不可用」说明

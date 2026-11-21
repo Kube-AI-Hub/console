@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { Badge, Button, Modal, Tooltip } from '@kube-ai-hub/ui';
+import { Badge, Button, Icon, Modal, Tooltip } from '@kube-ai-hub/ui';
 import { actionProps } from '@kube-ai-hub/ai-surface';
 import { useT } from '@/i18n';
+import { containerReasonText } from '@/lib/status';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
 import { ContainerLogsDialog } from '@/pages/app-workloads/ContainerLogsDialog';
 import { ExecConsoleDialog } from '@/components/resource/ExecConsoleDialog';
@@ -49,13 +50,19 @@ function probeSummary(t: ReturnType<typeof useT>, probe: NodePodProbe): string {
   })}`;
 }
 
-/** A container's own state, in the reader's words; unknown stays visibly unknown. */
+/**
+ * A container's own state, in the reader's words; unknown stays visibly unknown.
+ *
+ * `reason` is a Kubernetes token (`Completed`, `CrashLoopBackOff`, `OOMKilled`), so it
+ * goes through the reason catalogue rather than straight into the cell: the page is
+ * Chinese, and `Completed` under a 「已完成」 badge reads as an untranslated leftover.
+ */
 function stateLabel(t: ReturnType<typeof useT>, container: NodePodContainer): string {
   if (container.state.phase === '') return t('node.pods.containers.unknown');
   // `terminated` with exit code 0 is the old card's 「已完成」, not 「已终止」.
   if (container.state.phase === 'terminated' && container.state.exitCode === 0) return t('node.pods.containers.completed');
   const key = `node.pods.containers.${container.state.phase}` as 'node.pods.containers.running';
-  return container.state.reason || t(key);
+  return container.state.reason ? containerReasonText(t, container.state.reason) : t(key);
 }
 
 /** The dot beside the icon, coloured by the container's state. */
@@ -109,54 +116,59 @@ export function NodePodContainersList({
                         * The indicator is the container's own state, so the reader can
                         * scan a pod's containers by colour before reading any text.
                         */}
-                      <td className="py-2 pr-4">
-                        <span className="flex items-start gap-2">
-                          <span className="relative mt-0.5 grid size-5 shrink-0 place-items-center rounded-ai-sm bg-ai-surface-3 text-ai-fg-muted"
+                      <td className="py-2.5 pr-4">
+                        {/*
+                          * The container icon is the row's anchor, so it is larger than a
+                          * cell's text and vertically centred against the whole two-line
+                          * block — `items-center`, not `items-start`: top-aligning a 28px
+                          * mark against a 14px first line left it hanging below the name.
+                          *
+                          * The glyph is the sprite's `docker`, the same artwork the old
+                          * console used (`Icon name="docker"`), not a hand-drawn box.
+                          */}
+                        <span className="flex items-center gap-2.5">
+                          <span className="relative grid size-7 shrink-0 place-items-center rounded-ai-sm bg-ai-surface-3 text-ai-fg-secondary"
                             aria-hidden>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-                              strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
-                              <path d="M4 7h16M4 12h16M4 17h10" />
-                            </svg>
-                            <span className={`absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-ai-surface-1 ${indicatorClass(container)}`}
+                            <Icon name="docker" size={18} />
+                            <span className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-ai-surface-1 ${indicatorClass(container)}`}
                               data-ai-id={`node-pods:containers:indicator:${container.name}`} />
                           </span>
-                          <span className="flex min-w-0 flex-col gap-0.5">
-                            <span className="flex min-w-0 flex-wrap items-center gap-1">
+                          <span className="flex min-w-0 flex-col gap-1">
+                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <a className="truncate font-medium text-ai-link hover:underline" href={detailUrl(container)}
                                 data-ai-id={`node-pods:containers:detail:${container.name}`}>{container.name}</a>
                               {/*
                                 * Logs and terminal sit right after the name, the way the
                                 * old row put its two icons there: they act on *this*
                                 * container, so they belong beside its identity rather
-                                * than in a trailing column of their own. Each carries a
-                                * tooltip because an icon alone does not say "logs".
+                                * than in a trailing column of their own.
+                                *
+                                * Labelled, short buttons rather than icon-only squares.
+                                * Two bare glyphs in a dense row asked the reader to
+                                * guess; a 24px-tall button with the word inside says
+                                * what it opens, and it is still small enough to sit on
+                                * the name's line without stretching it.
                                 */}
-                              <Tooltip content={t('node.pods.containers.logs')}>
-                                <Button size="sm" variant="ghost" aria-label={t('node.pods.containers.logs')}
-                                  {...actionProps(`node-pods:containers:logs:${container.name}`)}
-                                  onClick={() => setLogsFor(container)}>
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-                                    strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden>
-                                    <path d="M4 5h16M4 10h16M4 15h10M4 20h7" />
-                                  </svg>
-                                </Button>
-                              </Tooltip>
+                              <Button size="sm" variant="secondary"
+                                className="h-6 min-h-0 shrink-0 gap-1 px-1.5 text-[11px] sm:min-h-0"
+                                {...actionProps(`node-pods:containers:logs:${container.name}`)}
+                                onClick={() => setLogsFor(container)}>
+                                <Icon name="log" size={12} />
+                                {t('node.pods.containers.logs')}
+                              </Button>
                               {/*
                                 * A terminal only exists for a running container: exec into
                                 * a waiting or terminated one fails, and offering it would
                                 * be a button whose only outcome is an error.
                                 */}
                               {container.state.phase === 'running' ? (
-                                <Tooltip content={t('node.pods.containers.terminal')}>
-                                  <Button size="sm" variant="ghost" aria-label={t('node.pods.containers.terminal')}
-                                    {...actionProps(`node-pods:containers:terminal:${container.name}`)}
-                                    onClick={() => setTerminalFor(container)}>
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-                                      strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden>
-                                      <path d="m5 8 4 4-4 4M12 16h7" />
-                                    </svg>
-                                  </Button>
-                                </Tooltip>
+                                <Button size="sm" variant="secondary"
+                                  className="h-6 min-h-0 shrink-0 gap-1 px-1.5 text-[11px] sm:min-h-0"
+                                  {...actionProps(`node-pods:containers:terminal:${container.name}`)}
+                                  onClick={() => setTerminalFor(container)}>
+                                  <Icon name="terminal" size={12} />
+                                  {t('node.pods.containers.terminal')}
+                                </Button>
                               ) : null}
                               {container.init ? (
                                 <span className="rounded-ai-sm bg-ai-surface-3 px-1 text-[11px] text-ai-fg-muted">
@@ -189,17 +201,24 @@ export function NodePodContainersList({
                               ) : null}
                             </span>
                             {/* The old row's second line: the reason when there is one,
-                                otherwise the image. The image is capped and truncated —
-                                a full registry path plus digest is wider than the table —
-                                and its tooltip carries the whole reference so the tag is
-                                never lost. */}
+                                otherwise the image.
+                                *
+                                * The image has **no fixed cap**: it takes the width the
+                                * container column has and truncates only when it does
+                                * not fit (`min-w-0` + `truncate` inside the column's
+                                * own width). A fixed `max-w` cut short references that
+                                * would have fit in a wide table, and a long registry
+                                * path still cannot widen the column. The tooltip
+                                * carries the whole reference, so the tag is never lost.
+                                */}
                             {reason ? (
-                              <span className="text-[11px] text-ai-fg-muted" data-ai-id={`node-pods:containers:reason:${container.name}`}>
-                                {reason}
+                              <span className="truncate text-[11px] text-ai-fg-muted" title={container.state.reason}
+                                data-ai-id={`node-pods:containers:reason:${container.name}`}>
+                                {containerReasonText(t, reason)}
                               </span>
                             ) : (
                               <Tooltip content={<span className="break-all font-mono">{container.image}</span>}>
-                                <span className="block max-w-[22rem] cursor-help truncate font-mono text-[11px] text-ai-fg-muted"
+                                <span className="block min-w-0 cursor-help truncate font-mono text-[11px] text-ai-fg-muted"
                                   data-ai-id={`node-pods:containers:image:${container.name}`}>
                                   {t('node.pods.containers.image')}：{container.image}
                                 </span>
@@ -213,7 +232,9 @@ export function NodePodContainersList({
                           <Badge tone={container.ready ? 'success' : 'warning'}>
                             {container.ready ? t('node.pods.containers.ready') : t('node.pods.containers.notReady')}
                           </Badge>
-                          <span className="text-[11px] text-ai-fg-muted" data-ai-id={`node-pods:containers:state:${container.name}`}>
+                          <span className="text-[11px] text-ai-fg-muted"
+                            title={container.state.reason || undefined}
+                            data-ai-id={`node-pods:containers:state:${container.name}`}>
                             {stateLabel(t, container)}
                           </span>
                         </span>
@@ -229,12 +250,6 @@ export function NodePodContainersList({
             </table>
           </div>
         )}
-        {/* The container page is one click away from every row; this says so once,
-            instead of a repeated column that would spend 90px per row on the same
-            sentence. */}
-        <p className="text-[11px] text-ai-fg-muted" data-ai-id="node-pods:containers:hint">
-          {t('node.pods.containers.detail')}
-        </p>
       </div>
       {logsFor ? <ContainerLogsDialog
         target={{ cluster, namespace, pod: podName, container: logsFor.name }}

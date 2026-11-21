@@ -238,6 +238,29 @@ export interface TableProps<T> {
    * the returned node renders in a full-width row beneath it.
    */
   expandedRow?: (row: T) => React.ReactNode;
+  /**
+   * Open a row's detail by hovering it.
+   *
+   * Removed from the node detail's 容器组 tab on 2026-11-22: a hover that opens a row
+   * moves every row below it, so the pointer ends up over a different row than the one
+   * it entered, and the preview flickers down the table. It also fought the click — the
+   * pointer is necessarily on the row when a click lands, so "hover opened it, click
+   * closed it" made the gesture look broken. Kept as an opt-in capability for a host
+   * whose detail row does not shift the rows below it; no current page passes it.
+   *
+   * Off by default; requires `expandedRow`.
+   */
+  expandOnHover?: boolean;
+  /**
+   * Make the whole row the click target for its expansion.
+   *
+   * The disclosure control remains (keyboard, screen readers, and as the visual cue
+   * that the row opens). Clicks on a link or a button inside the row are left alone,
+   * so a name link or a row action still does what it looks like it does.
+   */
+  rowClickable?: boolean;
+  /** Handle prefix for the disclosure controls, rendered as `<prefix>:<row key>`. */
+  expandAiPrefix?: string;
 }
 
 /**
@@ -267,6 +290,9 @@ export function Table<T>({
   sortFallback,
   onSortChange,
   expandedRow,
+  expandOnHover = false,
+  rowClickable = false,
+  expandAiPrefix,
 }: TableProps<T>): React.ReactElement {
   const allKeys = rows.map((row, index) => rowKey(row, index));
   const selected = new Set(selection?.selectedKeys ?? []);
@@ -330,6 +356,43 @@ export function Table<T>({
       else next.add(key);
       return next;
     });
+  };
+
+  /*
+   * The hover preview, when the host opts in (`expandOnHover`).
+   *
+   * `hoverKey` remembers which row the hover opened, so a pointer leaving a row that the
+   * reader expanded by clicking does not close it. A click on a hover-opened row keeps it
+   * open (the pointer is necessarily still on the row when the click lands, so toggling
+   * would close the row just clicked); a click on an open row that is not hover-owned
+   * closes it, which is the ordinary toggle.
+   *
+   * No page passes `expandOnHover` today: the node detail's 容器组 tab tried it and
+   * dropped it, because an expanding row moves the rows below the pointer.
+   */
+  const [hoverKey, setHoverKey] = React.useState<string | null>(null);
+  const openRow = (key: string) => {
+    setHoverKey(key);
+    setExpandedKeys(new Set([key]));
+  };
+  const closeHovered = (key: string) => {
+    if (hoverKey !== key) return;
+    setHoverKey(null);
+    setExpandedKeys((expanded) => {
+      const next = new Set(expanded);
+      next.delete(key);
+      return next;
+    });
+  };
+  /** A click on the row: promote a hover preview, otherwise toggle. */
+  const clickRow = (key: string) => {
+    if (hoverKey === key) {
+      // Already open because the pointer is here; the click pins it.
+      setHoverKey(null);
+      return;
+    }
+    setHoverKey(null);
+    toggleExpanded(key);
   };
 
   // One leading column for selection, one for the disclosure control. Both are
@@ -542,7 +605,22 @@ export function Table<T>({
                 <React.Fragment key={key}>
                   <tr
                     data-selected={isSelected ? 'true' : undefined}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
+                    data-expanded={expandedRow ? (isExpanded ? 'true' : 'false') : undefined}
+                    onClick={(event) => {
+                      if (onRowClick) { onRowClick(row); return; }
+                      /*
+                       * A row that opens its detail is the friendlier target, but a
+                       * click on a link or a button inside it must keep doing what it
+                       * looks like it does — the pod name, the IP's tooltip trigger,
+                       * a row action. Those stop here; everything else toggles.
+                       */
+                      if (!expandedRow || !rowClickable) return;
+                      const target = event.target as HTMLElement | null;
+                      if (target?.closest('a, button, input, select, textarea, [role="button"], [role="link"]')) return;
+                      clickRow(key);
+                    }}
+                    onMouseEnter={expandOnHover ? () => openRow(key) : undefined}
+                    onMouseLeave={expandOnHover ? () => closeHovered(key) : undefined}
                     {...(rowAttributes ? rowAttributes(row) : {})}
                     className={cn(
                       'border-b border-ai-line transition-colors duration-ai-fast',
@@ -559,8 +637,11 @@ export function Table<T>({
                        * context and cannot affect column widths.
                        */
                       spotlightRows && '[&>td:first-child]:shadow-[inset_2px_0_0_0_transparent] [&>td:first-child]:transition-shadow [&>td:first-child]:duration-ai-fast hover:[&>td:first-child]:shadow-[inset_2px_0_0_0_rgb(var(--ai-accent))]',
-                      onRowClick && 'cursor-pointer',
+                      (onRowClick || (expandedRow && rowClickable)) && 'cursor-pointer',
                       isSelected && 'bg-ai-accent/5',
+                      // An open row keeps the tinted surface while the pointer is
+                      // elsewhere, so the reader can tell which row the detail belongs to.
+                      isExpanded && 'bg-ai-surface-2',
                     )}
                   >
                     {expandedRow ? (
@@ -569,8 +650,8 @@ export function Table<T>({
                           type="button"
                           aria-label={isExpanded ? '收起' : '展开'}
                           aria-expanded={isExpanded}
-                          onClick={() => toggleExpanded(key)}
-                          className="grid size-5 cursor-pointer place-items-center rounded-ai-sm text-ai-fg-muted transition-colors duration-ai-fast hover:bg-ai-surface-3 hover:text-ai-fg"
+                          {...(expandAiPrefix ? { 'data-ai-id': `${expandAiPrefix}:${key}` } : {})}
+                          onClick={() => toggleExpanded(key)}                          className="grid size-5 cursor-pointer place-items-center rounded-ai-sm text-ai-fg-muted transition-colors duration-ai-fast hover:bg-ai-surface-3 hover:text-ai-fg"
                         >
                           <svg
                             viewBox="0 0 24 24"

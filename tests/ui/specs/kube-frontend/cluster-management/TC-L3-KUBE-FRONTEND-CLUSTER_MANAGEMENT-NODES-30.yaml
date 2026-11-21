@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-30
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点详情 · 容器组的行内展开与容器列表
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-30
+story:
+- US5
+product: 不离开列表就能看到某个容器组里有哪些容器、哪个在重启。
+preconditions:
+- 当前账号可读节点与容器组，节点上至少有一个带容器的容器组
+steps:
+- 打开一个运行中节点的详情，切到「容器组」页签
+- 点击某一行除名称链接与按钮以外的位置，观察该行下方
+- 再点一次同一行，观察展开区
+- 悬停另一行，确认它不展开
+- 用键盘聚焦行首展开按钮并回车
+- 悬停容器名称后的日志图标，再把指针移到镜像值上
+- 找一个已终止（退出码 0）的容器，读取状态列
+- 观察没有容器的容器组所在行
+- finally 不做写入，用例只读
+expected:
+- 点击行内空白处在该行下方展开容器列表，行首展开按钮的 aria-expanded 变为 true
+- 再次点击同一行收起；同一时刻至多展开一行
+- 悬停不展开：指针移到行上时该行保持收起
+- 行首展开按钮可用键盘操作，带 aria-expanded 与稳定句柄
+- 展开区四列：容器、状态、重启次数、端口；没有请求/上限列，也没有单独的操作列
+- 容器列两行：第一行是容器图标（比文字大、相对整行垂直居中）与状态点、名称、紧接名称之后的日志与终端按钮（带边框、含图标与文字；终端仅运行中容器）；第二行是原因或「镜像：…」
+- 日志与终端按钮高度不超过名称行高，不把该行撑高；按钮文字为「日志」「终端」
+- 状态原因按目录翻译：已终止且退出码 0 的容器显示「已完成」，不出现 `Completed`；原始 token 保留在单元格 title 里
+- 镜像值不设固定上限，只在超出容器列宽度时以省略号截断；悬停 tooltip 显示完整镜像地址与版本
+- 展开区末尾没有额外的「容器详情」说明文字
+- 点击名称链接跳转到容器组详情，不触发展开
+- 没有容器的容器组不显示展开按钮，点击该行也不展开
+- 展开不发起额外请求：容器数据随容器组列表一次返回

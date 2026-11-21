@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { Badge, Tag, Panel, Progress, resolveProgressTone } from '../src/primitives/Display';
@@ -284,6 +284,39 @@ describe('Table row expansion', () => {
     const headerRow = screen.getAllByRole('row')[0]!;
     expect(within(headerRow).getAllByRole('columnheader')).toHaveLength(3);
   });
+
+  /*
+   * The row itself is the click target, because a disclosure control alone is a 20px
+   * target for the one action the table exists for. A click on a link or a button inside
+   * the row still belongs to that control — the pod name navigates, a row action acts —
+   * so only the rest of the row toggles.
+   */
+  it('opens on a row click but leaves links and buttons alone', async () => {
+    render(<Table
+      columns={[
+        { key: 'name', title: '名称', render: (row: Row) => <a href={`#${row.name}`}>链接:{row.name}</a> },
+        { key: 'cpu', title: 'CPU', render: (row: Row) => String(row.cpu) },
+      ]}
+      rows={ROWS}
+      rowKey={(row) => row.name}
+      expandedRow={expanded}
+      rowClickable
+    />);
+
+    // The link keeps its own behaviour: no expansion from clicking it.
+    await userEvent.click(screen.getByRole('link', { name: '链接:gpu01' }));
+    expect(screen.queryByText('详情:gpu01')).not.toBeInTheDocument();
+
+    // Anywhere else in the row toggles it.
+    await userEvent.click(screen.getByText('62'));
+    expect(screen.getByText('详情:gpu01')).toBeInTheDocument();
+  });
+  /*
+   * Hover expansion is not exercised: no page passes `expandOnHover`. The node
+   * detail's 容器组 tab tried it and removed it — an expanding row moves the rows
+   * below the pointer, so the preview jumps down the table. The capability stays
+   * opt-in in `Table`.
+   */
 });
 
 describe('Dropdown control', () => {
