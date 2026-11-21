@@ -16,6 +16,39 @@
 
 ---
 
+## 2026-11-21 复核：本作用域确认的两处内容退化
+
+> 11-17 的复验按「页签是否存在」判定了节点详情与集群监控，结论是「已交付」。
+> 产品在真实使用中指出：**页签在，但页签里的东西少了**；**页签恢复了，独立页却没退役**。
+
+### A. 节点详情 ›「容器组」Tab 字段缺失（严重）
+
+| 维度 | 旧 `Nodes/Detail/Pods/index.jsx` → `Cards/Pods` | 新 `NodeResourcesPanel`（kind=pods） | 结论 |
+| --- | --- | --- | --- |
+| 形态 | 卡片列表，`limit={6}` | 表格 | 改变 |
+| 列 | 名称 / 状态 / 容器组 IP / 节点+IP / 状态原因 tip | 名称 / 项目 / 状态 | **缺 IP、缺状态原因** |
+| 监控 | 4 条曲线（`pod_gpu_usage`、`pod_gpu_memory_usage`、`pod_cpu_usage`、`pod_memory_usage_wo_cache`） | 无 | **缺失** |
+| 容器 | 卡内展开容器列表（`Cards/Containers/Item`） | 无 | **缺失** |
+
+**不是接口缺数据**：`WorkloadSummary.podIP` 已存在（`workloads.ts:226-227`），
+`ClusterPodsPage` 与 `WorkloadListPage` 都在画 `node` + `podIP`；只有这个消费面没画。
+
+### B. 显卡列表：列集已对齐，内容待逐格核对
+
+旧 `Nodes/Gpus/index.jsx` 与 `GpusPage.tsx` 的列一一对应（11 列），
+状态文案 i18n 已由 `b1a038c2e` 修。**列数相同不代表单元格内容相同**，需逐格对照后关闭。
+
+### C. 集群监控「排行」：页签与独立页并存（一个能力两个入口）
+
+- 旧：`monitor-cluster` 第 6 页签；
+- 迁移初期：拆为独立页 `node-usage`；
+- 11-18：监控页恢复 5 页签（`ClusterRankingTab`）；
+- **现在**：两者都渲染 `NodeRankingPanel` 的完整视图（第三处消费者 `ClusterOverviewPage` 是 `preview`，合法）。
+
+需产品二选一：保留页签并让 `node-usage` 重定向，或保留独立页并把监控页签登记为「别处承接」+ 等价证据。
+
+---
+
 ## 2026-11-17 复验
 
 > 复验方式：读 6 份方法文档 → 读本文件旧正文 → **重新枚举两侧路由** → 逐能力读当前新 UI 源码。

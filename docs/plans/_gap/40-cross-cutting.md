@@ -13,6 +13,46 @@
 >
 > 本作用域 11-17 判定的 22 项中，**CRD 实例 / IPPool / VolumeSnapshotContent 的写能力、StorageClass 写、企业空间角色写、用户组 watch 已交付**；日志检索深度（集群维度/导出/高亮/直方图下钻）与图表库（饼图/堆叠柱）仍是真实缺口。
 
+## 2026-11-21 复核：列表字段与页签归属的两类退化
+
+> 产品在真实使用中发现的两类问题，**都是本文 §8「列表通用能力」没有覆盖到的层面**：
+> 本文按「档位/列显隐/刷新/实时/空态」五件事核对列表，**没有核对「列集是否与旧页等价」**。
+> 这是清单本身的盲区，不是执行不到位。
+
+### A. 列表字段被简化（子页面内嵌列表最重）
+
+**已验证：节点详情 ›「容器组」Tab**
+
+| 维度 | 旧 | 新 | 结论 |
+| --- | --- | --- | --- |
+| 呈现 | `components/Cards/Pods` 卡片（`limit={6}`） | `NodeResourcesPanel` 的 `ResourceList` 表格 | 形态改变 |
+| 列 | 名称 / 状态 / **容器组 IP** / 节点+IP / 状态原因 tip | 名称 / 项目 / 状态（**3 列**） | 缺 IP 与状态原因 |
+| 监控 | 每卡 4 条曲线（`pod_gpu_usage`、`pod_gpu_memory_usage`、`pod_cpu_usage`、`pod_memory_usage_wo_cache`） | 无 | 整块缺失 |
+| 容器列表 | 卡内展开容器（`Cards/Containers/Item`） | 无 | 整块缺失 |
+
+**数据在、列没画**：`WorkloadSummary` 已带 `podIP` / `node`（`packages/api-client/src/workloads.ts:226-227,259-270`），
+同一类型在 `ClusterPodsPage`（6 列，含 node+podIP）与 `WorkloadListPage`（8 列，含 node+podIP）都画了。
+**同一数据源、三个消费面、三套列定义**，其中一份写少了。
+
+**显卡列表**：列集 11/11 与旧 `Nodes/Gpus` 一一对应（NODE/INDEX/ID/STATUS/MODEL/NUMA/VENDOR/MODE/VGPU/COMPUTE/MEMORY），
+状态字段 i18n 已由 `b1a038c2e` 补齐。**列数相同不等于内容相同**——单元格内容仍需逐格对照。
+
+**方法论补正**：§8 的「列表能力」五件事要加第六件——**列集等价性**（旧列集的超集，允许新增不允许静默删减）。
+
+### B. 页签拆成独立页后，旧页签未退役
+
+**已验证：集群监控 ›「资源用量排行」**
+
+- 旧：`monitor-cluster` 的第 6 个页签（`Monitor/Cluster/routes.js`）。
+- 迁移初期：拆成独立页 `/clusters/:c/node-usage`。
+- 2026-11-18：监控页恢复 5 页签，`ClusterRankingTab` 复用 `NodeRankingPanel`。
+- **现在：页签与独立页同时存在，渲染同一个组件** → 一个能力两个入口，违反宪法「一个动作一个入口」。
+
+**方法论补正**：§8 之外还需要一条**入口唯一性**检查——对每个共享面板组件列出消费者，
+出现两次以上完整视图即为重复入口（`grep -rn 'NodeRankingPanel' --include=*.tsx apps/console-next/src/pages/` 即可）。
+
+---
+
 ## 2026-11-17 复验
 
 ### 0.1 复验口径
