@@ -79,6 +79,16 @@ const NEW_CONSOLE_API_PREFIXES = [
   `${NEW_CONSOLE_PREFIX}/apis`,
   `${NEW_CONSOLE_PREFIX}/api/v1`,
   /*
+   * The core group's member-cluster form, `/api/clusters/<c>/v1/...`.
+   *
+   * A member core write goes here (`coreWritePath`), and it is not under `/api/v1`.
+   * Left out, the request reaches the static mount and the browser parses the SPA
+   * shell as JSON — measured on the taint editor (2026-11-22), where clearing a
+   * taint on an `agent`-cluster node reported "Not Found" while ks-apiserver
+   * answered 200 for the same PATCH.
+   */
+  `${NEW_CONSOLE_PREFIX}/api/clusters`,
+  /*
    * The OIDC endpoints the console calls directly: `userinfo` (who am I) and
    * `logout` (revoke this token). Both are `/oauth/*` on the API server, so they
    * need the same forwarding as the resource prefixes — without this the console

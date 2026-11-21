@@ -47,19 +47,29 @@ export function corePath(cluster: string | undefined, rest: string): string {
 }
 
 /**
- * A core-group (`/api/v1/...`) **write**, which only the host cluster supports.
+ * A core-group (`/api/v1/...`) **write**, routed to the right cluster.
  *
- * Measured on A100: `POST /kapis/.../configmaps` → 405, `POST /api/v1/.../configmaps` → 201. So writes
- * have to use the core group, and the core group has no member-cluster form. Before this guard the
- * console silently wrote to the **host** cluster while the reader was looking at a member: two
- * ConfigMaps created from `xc`'s page appeared on `host`.
+ * The member form is `/api/clusters/<c>/v1/...`, not `/api/v1/clusters/<c>/...`.
+ * Measured on the mlu370 deployment (2026-11-22, cluster `agent`):
  *
- * Refusing is the only honest option: writing to a cluster the reader did not choose is worse than
- * saying the operation is unavailable here.
+ *   GET    /api/clusters/agent/v1/nodes/a100-04          200
+ *   PATCH  /api/clusters/agent/v1/nodes/a100-04          200
+ *   POST   /api/clusters/agent/v1/namespaces/default/configmaps  201
+ *   PATCH  /api/v1/nodes/a100-04                         404 (host has no such node)
+ *   PATCH  /kapis/clusters/agent/resources.../nodes/a100-04      405
+ *
+ * This replaces an earlier guard that refused every member write. That guard was
+ * written from a measurement of `/api/v1/clusters/<c>/...` (404) and `/kapis/...`
+ * (405) and concluded the core group "has no member-cluster form". It does — the
+ * segment goes between the API root and the version, the same place `clusterScoped`
+ * puts it for grouped APIs. The cost of the wrong conclusion was that clearing a
+ * taint on a member-cluster node failed with a platform-limitation message while the
+ * old console performed the same write successfully.
+ *
+ * Refusing when the path cannot be built is still better than writing to the host
+ * cluster behind the reader's back; what changed is that this path exists.
  */
 export function coreWritePath(cluster: string | undefined, rest: string): string {
-  if (cluster && cluster !== 'host') {
-    throw new Error('该资源暂不支持在成员集群上从控制台写入：ks-apiserver 的 core 组没有成员集群形态，写入会落到主集群。');
-  }
-  return `/api/v1/${rest}`;
+  if (!cluster || cluster === 'host') return `/api/v1/${rest}`;
+  return `/api/clusters/${encodeURIComponent(cluster)}/v1/${rest}`;
 }

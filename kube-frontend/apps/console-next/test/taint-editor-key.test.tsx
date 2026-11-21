@@ -82,6 +82,27 @@ describe('taint editor key field', () => {
     expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
   });
 
+  it('clears the key with one click instead of backspacing an identifier', async () => {
+    const { onChange } = mount([{ key: 'node.kubernetes.io/memory-pressure', value: '', effect: 'NoSchedule' }]);
+    // A taint key is a 40-character identifier; the clear button is the same control the
+    // search boxes draw, so "start over" is one click rather than N backspaces.
+    await userEvent.click(screen.getByRole('button', { name: '清除键' }));
+
+    expect(onChange).toHaveBeenLastCalledWith([{ key: '', value: '', effect: 'NoSchedule' }]);
+    expect(screen.getByRole('combobox', { name: '键' })).toHaveValue('');
+    // No clear button once the field is empty — there is nothing left to clear.
+    expect(screen.queryByRole('button', { name: '清除键' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the suggestion list open after clearing, so another key can be picked', async () => {
+    mount([{ key: 'node.kubernetes.io/memory-pressure', value: '', effect: 'NoSchedule' }]);
+    await userEvent.click(screen.getByRole('button', { name: '清除键' }));
+
+    // Clearing is usually the first half of "choose a different one".
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
+  });
+
   it('marks a duplicated row but keeps the list usable', async () => {
     // Two rows with the same key+effect: the field is invalid, and picking a different
     // suggestion is how the reader fixes it.
@@ -94,5 +115,48 @@ describe('taint editor key field', () => {
     expect(second.getByRole('combobox', { name: '键' })).toHaveAttribute('aria-invalid', 'true');
     await userEvent.click(second.getByRole('combobox', { name: '键' }));
     expect(screen.getByRole('option', { name: /内存压力/ })).toBeInTheDocument();
+  });
+
+  /*
+   * The value field's help line.
+   *
+   * A taint's value is usually empty, so the field's placeholder is 「可留空」 — but
+   * `node.cloudprovider.kubernetes.io/uninitialized` is the one key whose value must be
+   * `true`, and a taint missing it is silently not matched by the cloud controller.
+   * The hint is the only place the editor can say that.
+   */
+  it('says which value a well-known key needs', () => {
+    mount([{ key: 'node.cloudprovider.kubernetes.io/uninitialized', value: '', effect: 'NoSchedule' }]);
+    const hint = document.querySelector('[data-ai-id="node-taints:value-hint:0"]');
+    expect(hint).toBeTruthy();
+    // The note explains the consequence, not just the string to type.
+    expect(hint!.textContent).toContain('true');
+    expect(hint!.textContent).toContain('控制器');
+  });
+
+  it('stops nagging once the conventional value is filled in', () => {
+    mount([{ key: 'node.cloudprovider.kubernetes.io/uninitialized', value: 'true', effect: 'NoSchedule' }]);
+    const hint = document.querySelector('[data-ai-id="node-taints:value-hint:0"]');
+    // Still a line, but now it confirms rather than warns: the reader who typed it
+    // should not keep seeing the instruction to type it.
+    expect(hint!.textContent).toContain('常见值');
+    expect(hint!.textContent).not.toContain('控制器不会匹配');
+  });
+
+  it('translates a flag value without hiding the raw string', () => {
+    // `true` is what the node stores; 是 is what it means. Both belong on screen, and
+    // the field itself keeps the raw one because that is what gets written.
+    mount([{ key: 'dedicated', value: 'true', effect: 'NoSchedule' }]);
+    const hint = document.querySelector('[data-ai-id="node-taints:value-hint:0"]');
+    expect(hint!.textContent).toContain('true');
+    expect(hint!.textContent).toContain('是');
+    expect(screen.getByRole('textbox', { name: '值' })).toHaveValue('true');
+  });
+
+  it('stays quiet for a value that needs no explanation', () => {
+    // `gpu` on an operator's own key has no convention and no readable form; a line
+    // restating it would be noise on every row.
+    mount([{ key: 'dedicated', value: 'gpu', effect: 'NoSchedule' }]);
+    expect(document.querySelector('[data-ai-id="node-taints:value-hint:0"]')).toBeNull();
   });
 });

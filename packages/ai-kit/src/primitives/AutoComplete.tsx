@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '../utils/cn';
 import { inputClassName } from './Input';
+import { useScrollLockShield } from './useScrollLockShield';
 
 /**
  * Text input with a suggestion list.
@@ -36,6 +37,17 @@ export interface AutoCompleteProps {
    */
   contentClassName?: string;
   emptyText?: string;
+  /**
+   * Render a clear button inside the field when it has a value.
+   *
+   * A combobox that only accepts typing leaves "remove what is here" as N backspaces,
+   * and on a taint key that is a 40-character identifier. The button matches the one
+   * `InputSearch` draws — same glyph, same place, same focus ring — so the two fields
+   * read as one family.
+   */
+  clearLabel?: string;
+  clearAiId?: string;
+  onClear?: () => void;
   'aria-label'?: string;
   'aria-invalid'?: boolean;
   /** Stable automation handle, rendered on the input that acts as the combobox. */
@@ -54,6 +66,9 @@ export function AutoComplete({
   className,
   contentClassName,
   emptyText = '无匹配项',
+  clearLabel,
+  clearAiId,
+  onClear,
   ...aria
 }: AutoCompleteProps): React.ReactElement {
   // Uncontrolled by default. A caller that passes `value` owns it; one that only
@@ -83,6 +98,8 @@ export function AutoComplete({
    */
   const blurTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  /** Scroll shield for the suggestion popup; see `useScrollLockShield`. */
+  const popupRef = useScrollLockShield<HTMLDivElement>();
 
   const cancelClose = () => {
     if (blurTimer.current) {
@@ -206,42 +223,108 @@ export function AutoComplete({
       }}
     >
       <PopoverPrimitive.Anchor asChild>
-        <input
-          ref={inputRef}
-          id={id}
-          role="combobox"
-          autoComplete="off"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-          aria-label={aria['aria-label']}
-          aria-invalid={aria['aria-invalid']}
-          {...(aria['data-ai-id'] ? { 'data-ai-id': aria['data-ai-id'] } : {})}
-          disabled={disabled}
-          value={value}
-          placeholder={placeholder}
-          className={cn(inputClassName, className)}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setQuery(event.target.value);
-            openList();
-            setActiveIndex(-1);
-          }}
-          onFocus={openList}
-          /*
-           * Opening on focus alone is not enough: clicking an input that already
-           * has focus fires no focus event, so a second click after the list was
-           * dismissed left the user with no way to reopen it but typing. React's
-           * handler on `mousedown` covers that case without stealing focus.
-           */
-          onMouseDown={openList}
-          onBlur={scheduleClose}
-          onKeyDown={onKeyDown}
-        />
+        {/*
+          * The field is a wrapper, not a bare `<input>`, when it can be cleared: the
+          * button has to sit inside the field's border and the input has to give up
+          * its own right padding. Same structure `Input` uses for `trailing`.
+          */}
+        {clearLabel ? (
+          <div data-ai-field=""
+            className={cn(
+              'flex min-h-11 w-full items-center gap-2 rounded-ai-md border border-ai-line bg-ai-surface-1 px-3 sm:min-h-9',
+              'transition-colors duration-ai-fast hover:border-ai-line-strong',
+              'focus-within:border-ai-accent focus-within:ring-2 focus-within:ring-ai-accent/25',
+              'aria-[invalid=true]:border-ai-danger',
+              disabled ? 'cursor-not-allowed opacity-50' : '',
+              className,
+            )}
+            {...(aria['aria-invalid'] ? { 'aria-invalid': true } : {})}
+          >
+            <input
+              ref={inputRef}
+              id={id}
+              role="combobox"
+              autoComplete="off"
+              aria-expanded={open}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+              aria-label={aria['aria-label']}
+              aria-invalid={aria['aria-invalid']}
+              {...(aria['data-ai-id'] ? { 'data-ai-id': aria['data-ai-id'] } : {})}
+              disabled={disabled}
+              value={value}
+              placeholder={placeholder}
+              // No ring of its own: the wrapper draws it, so the button is inside it.
+              className="min-w-0 flex-1 bg-transparent text-sm text-ai-fg outline-none placeholder:text-ai-fg-faint focus-visible:outline-none disabled:cursor-not-allowed"
+              onChange={(event) => {
+                setValue(event.target.value);
+                setQuery(event.target.value);
+                openList();
+                setActiveIndex(-1);
+              }}
+              onFocus={openList}
+              /*
+               * Opening on focus alone is not enough: clicking an input that already
+               * has focus fires no focus event, so a second click after the list was
+               * dismissed left the user with no way to reopen it but typing. React's
+               * handler on `mousedown` covers that case without stealing focus.
+               */
+              onMouseDown={openList}
+              onBlur={scheduleClose}
+              onKeyDown={onKeyDown}
+            />
+            {value ? (
+              <button type="button" aria-label={clearLabel} data-ai-id={clearAiId} disabled={disabled}
+                className="grid size-6 shrink-0 place-items-center rounded-ai-sm text-ai-fg-muted hover:text-ai-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring"
+                // Keep focus in the field: the click would blur the input and close the
+                // list, and the reader is usually clearing to type something else.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setValue('');
+                  setQuery('');
+                  setActiveIndex(-1);
+                  onClear?.();
+                  inputRef.current?.focus();
+                  setOpen(true);
+                }}>
+                <svg viewBox="0 0 24 24" className="size-3.5" stroke="currentColor" fill="none" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <input
+            ref={inputRef}
+            id={id}
+            role="combobox"
+            autoComplete="off"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+            aria-label={aria['aria-label']}
+            aria-invalid={aria['aria-invalid']}
+            {...(aria['data-ai-id'] ? { 'data-ai-id': aria['data-ai-id'] } : {})}
+            disabled={disabled}
+            value={value}
+            placeholder={placeholder}
+            className={cn(inputClassName, className)}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setQuery(event.target.value);
+              openList();
+              setActiveIndex(-1);
+            }}
+            onFocus={openList}
+            onMouseDown={openList}
+            onBlur={scheduleClose}
+            onKeyDown={onKeyDown}
+          />
+        )}
       </PopoverPrimitive.Anchor>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
+          ref={popupRef}
           /*
            * Keep focus on the input. `Popover` defaults to moving focus into the
            * content on open, which blurs the input; the input's `onBlur` then

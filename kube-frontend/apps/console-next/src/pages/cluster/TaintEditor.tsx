@@ -3,7 +3,7 @@ import type { NodeTaint } from '@kube-ai-hub/api-client';
 import { AutoComplete, Button, Icon, Input, Select, Tooltip } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 import { friendlyName } from './nodeLabels';
-import { COMMON_TAINT_KEYS, TAINT_EFFECTS, taintId } from './nodeTaints';
+import { COMMON_TAINT_KEYS, COMMON_TAINT_VALUES, TAINT_EFFECTS, taintId, taintValueText } from './nodeTaints';
 
 /**
  * Row editor for a taint list.
@@ -73,6 +73,27 @@ export function TaintEditor({ value, onChange, disabled, aiId = 'node-taints' }:
     {value.length === 0 ? <p className="text-xs text-ai-fg-muted">{t('node.taints.none')}</p> : null}
     {value.map((taint, index) => {
       const duplicate = duplicateIds.has(taintId(taint));
+      /*
+       * The help line under the value field, if there is anything true to say.
+       *
+       * A well-known key wins over the generic translation: it carries an instruction
+       * (`uninitialized` needs `true`), which is more useful than restating the value
+       * the reader just typed. When the key has no convention, a value with a readable
+       * form still gets its line — `true` → 是 is the difference between a flag and a
+       * word for someone who does not read taints daily.
+       */
+      const convention = COMMON_TAINT_VALUES[taint.key.trim()];
+      const readableValue = taintValueText(taint.value);
+      const valueHint = convention
+        ? (taint.value === convention.value
+            ? `${t('node.taints.valueConventional', { value: convention.value })}${readableValue ? `（${readableValue}）` : ''}`
+            /* The empty case names both the string to type and what happens without
+             * it: "缺少该值控制器不会匹配" alone leaves the reader to guess the value. */
+            : `${t('node.taints.valueExpected', { value: convention.value })}${convention.note}`)
+        : readableValue
+          ? `${t('node.taints.valueReadable', { raw: taint.value, readable: readableValue })}`
+          : '';
+      const valueHintId = `${aiId}-value-hint-${index}`;
       return <div key={index} className="flex flex-wrap items-start gap-2" data-ai-id={`${aiId}:row:${index}`}>
         <div className="min-w-[8rem] flex-1">
           {/*
@@ -85,15 +106,36 @@ export function TaintEditor({ value, onChange, disabled, aiId = 'node-taints' }:
             placeholder={t('node.taints.keyPlaceholder')} aria-label={t('node.taints.key')}
             {...(duplicate ? { 'aria-invalid': true } : {})}
             data-ai-id={`${aiId}:key:${index}`}
+            /* A taint key is a 40-character identifier; clearing it by backspace is the
+             * wrong amount of work for "pick another one". Same clear control as the
+             * search boxes. */
+            clearLabel={t('node.taints.clearKey')} clearAiId={`${aiId}:key:${index}:clear`}
+            onClear={() => patch(index, { key: '' })}
             /* The list is wider than the field: the raw key sits on its own line and a
              * 9-character column would wrap every suggestion. */
             contentClassName="w-80 min-w-80"
             filter={filterKey}
             onChange={(key) => patch(index, { key })} />
         </div>
-        <Input className="min-w-[8rem] flex-1" disabled={disabled} value={taint.value}
-          aria-label={t('node.taints.value')} placeholder={t('node.taints.valuePlaceholder')}
-          onChange={(event) => patch(index, { value: event.target.value })} />
+        <div className="min-w-[8rem] flex-1">
+          <Input className="w-full" disabled={disabled} value={taint.value}
+            aria-label={t('node.taints.value')} placeholder={t('node.taints.valuePlaceholder')}
+            {...(valueHint ? { 'aria-describedby': valueHintId } : {})}
+            onChange={(event) => patch(index, { value: event.target.value })} />
+          {/*
+            * The value field's own line of help.
+            *
+            * Two cases, both of which the field alone cannot express: a well-known key
+            * whose value must be a specific string (`uninitialized=true` is the one
+            * that silently does nothing when the value is missing), and a value the
+            * reader typed that has a readable form (`true` → 是). The second is shown
+            * under the field rather than replacing what they typed, because the raw
+            * string is what gets written to the node.
+            */}
+          {valueHint ? <p id={valueHintId} className="mt-1 text-[11px] leading-4 text-ai-fg-muted" data-ai-id={`${aiId}:value-hint:${index}`}>
+            {valueHint}
+          </p> : null}
+        </div>
         {/*
           * `w-56`, not `w-44`: 「尽量不调度（软性限制）」 is the longest effect label and
           * needs ~190px. At 176px it wrapped to two lines, which made every row of the

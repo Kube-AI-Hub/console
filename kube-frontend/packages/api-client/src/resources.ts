@@ -144,8 +144,7 @@ function writePath(cluster: string, namespace: string, resource: string): string
   const namespaceSegment = namespace ? `namespaces/${encodeURIComponent(namespace)}/` : '';
   const prefix = kubePrefix(resource);
   // A grouped resource (`/apis/<group>/...`) takes the member segment like a read does; a core
-  // resource (`/api/v1`) has no member form, so `coreWritePath` refuses instead of writing to the
-  // host cluster behind the reader's back.
+  // resource (`/api/v1`) takes it between the API root and the version (`/api/clusters/<c>/v1/...`).
   if (prefix === '/api/v1') return coreWritePath(cluster, `${namespaceSegment}${resource}`);
   return clusterScoped(prefix, cluster, `${namespaceSegment}${resource}`);
 }

@@ -198,13 +198,6 @@ export function NodeTaintsBulkDialog({ cluster, names, onClose, onSaved }: {
 function describeFailure(error: unknown, t: Translate): string {
   if (error instanceof ApiError && error.status === 409) return t('node.taints.conflict');
   if (error instanceof ApiError && error.status === 403) return t('node.taints.forbidden');
-  /*
-   * The core-group write path refuses member clusters before the request leaves the
-   * browser (see `coreWritePath`). Surfacing the thrown Chinese sentence would be
-   * accurate but untranslated; the reader needs to know this is a platform limitation,
-   * not a failure they can retry away.
-   */
-  if (error instanceof Error && error.message.includes('成员集群')) return t('node.taints.memberUnsupported');
   return error instanceof Error ? error.message : t('error.unknown');
 }
 

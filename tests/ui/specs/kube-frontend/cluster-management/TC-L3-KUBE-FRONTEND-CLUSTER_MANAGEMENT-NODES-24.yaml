@@ -1,0 +1,32 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 成员集群的节点污点可以从控制台写入
+entry_url: "{BASE_URL}/kube-frontend/clusters/{cluster}/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
+story:
+- US5
+- US9
+product: 在成员集群的节点上清空污点，和 host 集群一样能保存，而不是得到一条「平台不支持」的提示。
+preconditions:
+- 环境至少有一个成员集群（非 host），其上有节点；当前账号可写该节点
+- 该节点当前至少有一条污点
+steps:
+- 记录该节点当前的 spec.taints 与 resourceVersion
+- 打开该成员集群的节点详情「元数据」页签，点「编辑污点」
+- 删除全部污点行并提交
+- 读取结果提示，再直接读取该节点的 spec.taints
+- 打开 DevTools 网络面板或核对请求路径，确认写入落在成员集群
+- finally 恢复步骤 1 记录的污点
+expected:
+- 写入请求发往 /api/clusters/<cluster>/v1/nodes/<name>（host 集群为 /api/v1/nodes/<name>），带该节点自己的 resourceVersion
+- 请求返回 200，提示「已更新 1 个节点」
+- 节点的 spec.taints 变为空（或与提交内容一致）
+- 不出现「成员集群的节点无法从控制台写入」这类提示
+- 控制台把 /kube-frontend/api/clusters/... 转发给 ks-apiserver，不返回 index.html

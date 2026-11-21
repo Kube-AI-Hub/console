@@ -42,11 +42,26 @@ describe('Select popup scroll shield', () => {
     // resolves it, so the path is built from `fileURLToPath` instead.
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/primitives/Select.tsx'), 'utf8');
     expect(source).toContain('overscroll-contain');
-    expect(source).toContain(LOCK_ATTRIBUTE);
     // The height has to come from the space Radix measured, or a short viewport
     // pushes the last option below the window edge (measured at 360px height).
     expect(source).toContain('--radix-select-content-available-height');
     expect(source).toContain('--radix-popover-content-available-height');
+  });
+
+  it('keeps the lock-attribute check in the shared shield both popups use', () => {
+    // The shield moved out of `Select` so `AutoComplete` could use it too — the taint
+    // editor's key suggestions were unscrollable for exactly the same reason (measured
+    // 2026-11-22). Reading the shared module is what keeps both popups covered; a copy
+    // per component is how they drifted in the first place.
+    const root = join(dirname(fileURLToPath(import.meta.url)), '../src/primitives');
+    const shield = readFileSync(join(root, 'useScrollLockShield.ts'), 'utf8');
+    expect(shield).toContain(LOCK_ATTRIBUTE);
+    expect(shield).toContain("addEventListener('wheel'");
+    expect(shield).toContain("addEventListener('touchmove'");
+    for (const file of ['Select.tsx', 'AutoComplete.tsx']) {
+      expect(readFileSync(join(root, file), 'utf8'), `${file} must use the shared shield`)
+        .toContain('useScrollLockShield');
+    }
   });
 
   it('exposes the component without throwing on render', () => {

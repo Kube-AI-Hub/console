@@ -677,13 +677,13 @@ export interface NodeJoinCommand {
 
 export function nodesWriteApi(client: Client) {
   /*
-   * Writes go to the core group, which only the host cluster has.
+   * Writes go to the core group, addressed the way the old console addresses it.
    *
-   * The old form `/api/v1/clusters/<cluster>/nodes/<name>` looked cluster-scoped but the
-   * core group has no member-cluster route: measured against `agent`, that URL answers 404
-   * and the kapis proxy that *does* carry a cluster segment answers 405 to PATCH. So a
-   * member-cluster write has nowhere to go, and `coreWritePath` refuses it instead of
-   * silently patching the host cluster's node of the same name.
+   * The host cluster uses `/api/v1/nodes/<name>`; a member uses
+   * `/api/clusters/<cluster>/v1/nodes/<name>`. An earlier note here recorded the member
+   * form as `/api/v1/clusters/<cluster>/...`, which answers 404 — that is a different
+   * URL, and the conclusion drawn from it ("the core group has no member form") was
+   * wrong. See `coreWritePath` for the measurements that settle it.
    */
   const path = (cluster: string | undefined, name: string) =>
     coreWritePath(cluster, `nodes/${encodeURIComponent(name)}`);

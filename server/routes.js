@@ -168,6 +168,17 @@ router
 router.use(proxy('/kube-frontend/kapis{/*path}', newConsoleApiProxy))
 router.use(proxy('/kube-frontend/apis{/*path}', newConsoleApiProxy))
 router.use(proxy('/kube-frontend/api/v1{/*path}', newConsoleApiProxy))
+/*
+ * The core group's member-cluster form: `/api/clusters/<c>/v1/...`.
+ *
+ * Without this rule the request falls through to the shell and the browser gets
+ * `index.html` with a 200, which the client parses as JSON and reports as "Not
+ * Found" — measured on the taint editor (2026-11-22): clearing a taint on a node
+ * in the `agent` cluster failed even though ks-apiserver answers 200 for that
+ * exact PATCH. `clusterScoped` puts the segment in the same place for `/apis`,
+ * so this is the core-group counterpart of the rule above, not a special case.
+ */
+router.use(proxy('/kube-frontend/api/clusters{/*path}', newConsoleApiProxy))
 router.use(proxy('/kube-frontend/oauth{/*path}', newConsoleApiProxy))
 /*
  * The new console's build and client routes.

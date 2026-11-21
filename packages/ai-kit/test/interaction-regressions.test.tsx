@@ -119,6 +119,41 @@ describe('AutoComplete', () => {
 
     expect(screen.getAllByRole('option')).toHaveLength(OPTIONS.length);
   });
+
+  /*
+   * The popup must keep wheel events away from `react-remove-scroll` while a modal is
+   * open. That library listens on `document` in the capture phase and prevents the
+   * default for anything it considers outside the dialog; the popup is portalled into
+   * `body`, so it *is* outside — the list rendered with `overflow: auto` and a real
+   * scroll height, and the wheel did nothing (measured in the taint editor, 2026-11-22:
+   * `scrollTop` stayed 0, `defaultPrevented` was true).
+   *
+   * jsdom has no native scrolling, so this pins the contract the fix relies on: with the
+   * lock engaged the event stops at the popup, and without it the event still bubbles.
+   */
+  it('stops wheel events at the popup while a dialog holds the scroll lock', async () => {
+    render(<AutoComplete options={OPTIONS} placeholder="命名空间" aria-label="命名空间" />);
+    await userEvent.click(screen.getByLabelText('命名空间'));
+    const list = await screen.findByRole('listbox');
+
+    const reachedDocument = vi.fn();
+    document.addEventListener('wheel', reachedDocument);
+
+    // Outside a modal the popup is not a barrier.
+    list.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+    expect(reachedDocument).toHaveBeenCalledTimes(1);
+
+    // `react-remove-scroll` marks the body while a dialog is open.
+    document.body.setAttribute('data-scroll-locked', '');
+    try {
+      reachedDocument.mockClear();
+      list.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }));
+      expect(reachedDocument).not.toHaveBeenCalled();
+    } finally {
+      document.body.removeAttribute('data-scroll-locked');
+      document.removeEventListener('wheel', reachedDocument);
+    }
+  });
 });
 
 describe('Notify host lifecycle', () => {

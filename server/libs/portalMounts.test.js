@@ -61,6 +61,13 @@ describe('portal mounts', () => {
       '/kube-frontend/kapis/resources.kubesphere.io/v1alpha3/nodes',
       '/kube-frontend/apis/apps/v1/deployments',
       '/kube-frontend/api/v1/namespaces/demo/pods/web/exec',
+      /*
+       * The core group's member-cluster form. Missing it sent a member node PATCH to
+       * the static handler, and the client read the SPA shell as JSON — reported as
+       * "Not Found" while ks-apiserver answered 200 (taint editor, 2026-11-22).
+       */
+      '/kube-frontend/api/clusters/agent/v1/nodes/a100-04',
+      '/kube-frontend/api/clusters/agent/v1/namespaces/default/configmaps',
     ]) {
       expect(isNewConsoleApiPath(path)).toBe(true)
     }
@@ -81,6 +88,9 @@ describe('portal mounts', () => {
   it('strips the mount prefix for both API and build paths', () => {
     expect(stripNewConsolePrefix('/kube-frontend/api/v1/nodes')).toBe(
       '/api/v1/nodes'
+    )
+    expect(stripNewConsolePrefix('/kube-frontend/api/clusters/agent/v1/nodes/x')).toBe(
+      '/api/clusters/agent/v1/nodes/x'
     )
     expect(stripNewConsolePrefix('/kube-frontend/kapis/version')).toBe(
       '/kapis/version'

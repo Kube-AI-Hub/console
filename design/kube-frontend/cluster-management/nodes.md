@@ -27,7 +27,9 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-20
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-21
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
 
 ## 概述
 
@@ -1390,3 +1392,57 @@ const isHidden = (key: string): boolean => onToggleSeries
 - 只覆盖当前节点的连接类型（只有 NVLink 与 PCIe）。`NODE`/`SYS` 在别的拓扑里会出现，不留颜色会在那些节点上退化成一色矩阵。
 
 **验证**：`node-topology.test.ts` 覆盖 NVLink 各版本、PCIe 三型与寒武纪/沐曦私有 token、跨 NUMA、对角线、大小写、空值；`status-labels.test.ts` 覆盖列名键与详情页键不共用。mlu370 实测十列齐全、UUID 完整（367px 无裁切）、拓扑 81 格四色分布（42/10/20/9）、悬停时其余行透明度 0.4。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-50 — 污点的值：列表浮层分三行，编辑器按约定给一行帮助（2026-11-22）
+
+**为什么**：污点用 `key=value:effect` 一个字符串表达三件事，读者要记住哪个冒号是哪一段才能把它拆开——「`node.kubernetes.io/memory-pressure` 是内存压力」这件事，在只有原始串的浮层里要逐字比对才看得出来。编辑时则相反：值字段只是一个空输入框，而 `node.cloudprovider.kubernetes.io/uninitialized` 的值必须是 `true`，填错或留空时云控制器不会匹配，界面上没有任何地方说明这一点。
+
+**做法**：
+
+1. **浮层每条污点分三行**：可读名 + 原始键、值（空则不显示）、Effect（中文 + 原始值）。与「元数据」页签的污点行同构，同一个对象在两个屏幕上的读法一致。
+2. **原始键与原始值始终可见**，用等宽小字。它们是 `kubectl describe` 打印的内容，也是读者要粘进工单的内容；换成 tooltip 就把一次扫读变成一次悬停。
+3. **未知键不臆造可读名**，与标签、污点列表同一规则。
+4. **编辑器按「键的约定」给一行帮助**（`COMMON_TAINT_VALUES`）：空值时先说该填什么、再说缺了会怎样；填对后改成确认句，读者不会一直被要求填已经填好的值。
+5. **值本身有可读形式时也说明**（`true` → 是 / `false` → 否），但输入框里保留原始字符串——写进节点的是它，替换掉会让读者以为存的是中文。
+6. **没有约定就不显示帮助行**。`dedicated=gpu` 这类运维自定义值既无约定也无译文，多一行只是噪音。
+
+**被否方案**：
+- 浮层只显示可读名。原始串消失后，读者没法把界面上的词和 `kubectl` 输出对上。
+- 浮层保持单行 `key=value:effect`、只把键换成中文。值和 Effect 仍要靠标点分辨，而且长键会把整行折成两三行。
+- 编辑器里用下拉列出「常见键值对」。值的取值空间是自由文本，下拉会把 `dedicated=gpu-7号机` 这类真实用法挡在外面；只对值有**固定约定**的键给提示，才不限制输入。
+- 把可读值写进输入框（`true` → 是）。写进节点的是 `true`，输入框里显示别的就是撒谎。
+
+**何时重新考虑**：若 Kubernetes 给更多内置污点定义固定值，`COMMON_TAINT_VALUES` 随之扩充；若平台引入自己的污点模板（例如「维护模式」写入固定键值），值提示应改为读模板。
+
+**验证**：`taint-editor-key.test.tsx` 四条新断言覆盖「空值提示应填 true 与后果」「填对后改为确认」「`dedicated=true` 显示是并保留原文」「`dedicated=gpu` 不给提示」；节点列表浮层在注入三条污点的页面上实测输出三行结构（可读名 / 原始键 / 值 / Effect 中文 + 原始值），`uninitialized` 的值显示为「是」+ `true`。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-58 — 污点编辑三修：可清空的键、能滚动的候选、成员集群真的能写（2026-11-22）
+
+**为什么**：三个问题都表现为「控件看起来正常，做了却没反应」，而根因都在共享层，不在页面：
+
+1. 键字段只能逐字退格。`node.kubernetes.io/memory-pressure` 是 40 个字符，换一个键要先按 40 次退格。
+2. 候选列表渲染了、`overflow: auto`、`scrollHeight` 469px 而可视区 238px，滚轮却纹丝不动。实测 `defaultPrevented` 在每个 wheel 事件上都是 `true`：Radix Dialog 用 `react-remove-scroll` 在 `document` 捕获阶段锁定页面滚动，凡它判定为「对话框之外」的滚轮事件一律 `preventDefault`；弹层 portal 到 `body`，正落在「之外」。
+3. 在成员集群节点上清空污点报「成员集群的节点无法从控制台写入」。这条提示来自 `coreWritePath` 的一道**自己加的**拦截，而拦截依据是两次测错的 URL。
+
+**做法**：
+
+1. **`AutoComplete` 增加 `clearLabel` / `clearAiId` / `onClear`**，有值时在字段内右侧画一个与 `InputSearch` 完全相同的 x 按钮（同一个 svg、同一个 24px 点击区、同一个焦点环），清空后保持候选展开——清空通常就是「换一个」的前半句。按钮 `onMouseDown` 阻止默认，避免点击时输入框失焦把列表关掉。
+2. **把 `Select.tsx` 里的 `useScrollLockShield` 抽到 `primitives/useScrollLockShield.ts`，`AutoComplete` 一并使用**。它是在弹层自身上挂捕获阶段的 `wheel`/`touchmove` 监听，锁生效时（`body[data-scroll-locked]`）`stopPropagation`，事件不再到达 `document` 上的锁。抽出来而不是复制：`Select` 与 `AutoComplete` 的弹层是同一类问题，复制就是下一次漂移。
+3. **`coreWritePath` 改为真正路由到成员集群**：`/api/clusters/<c>/v1/<rest>`。实测（mlu370，集群 `agent`）：
+   - `GET/PATCH /api/clusters/agent/v1/nodes/a100-04` → 200（带 `resourceVersion` 的 merge patch）
+   - `POST /api/clusters/agent/v1/namespaces/default/configmaps` → 201
+   - `PATCH /api/v1/clusters/agent/nodes/a100-04` → 404（这是当初测的那个 URL）
+   - `PATCH /kapis/clusters/agent/resources.../nodes/a100-04` → 405
+   旧结论「core 组没有成员集群形态」是从后两个 URL 推出来的；成员段的位置和 `clusterScoped` 对 `/apis` 的处理一样——在 API 根与版本之间。
+4. **服务端把 `/kube-frontend/api/clusters` 也转发给 ks-apiserver**（`server/routes.js` 与 `portalMounts.js` 的 `NEW_CONSOLE_API_PREFIXES`）。少这一条，请求落到静态资源，浏览器拿到 `index.html` 当 JSON 解析，界面报「Not Found」而服务端其实能写入——这正是第三次实测里看到的现象。
+5. **删掉已不可能触发的错误分支与两条文案**（`node.taints.memberUnsupported`）。留着一个「平台不支持」的提示，比没有提示更糟：它教读者放弃一个本来能用的操作。
+
+**被否方案**：
+- 只给键字段加清除按钮，候选列表用 `onWheel` 手动改 `scrollTop`。手动滚动会与触控板惯性、`overscroll` 和键盘操作各打一次架；锁的机制是「事件被半路拦下」，正确的修法是在事件路径上解决。
+- 在 `TaintEditor` 里另写一个带清除的输入框。`InputSearch` 已经把这个按钮画好了，第三份实现必然在尺寸、焦点环、可访问名上分叉。
+- 成员集群保持只读、让读者去用 `kubectl`。旧 console 在同一个环境里能写；把能用的功能说成不能用，是最难被读者发现的那种错误。
+- 只改前端路径、不改服务端转发。本地 dev 直连 ks-apiserver 时看起来是好的，部署后才会 404——这正是本地验证会漏掉的那一层。
+
+**何时重新考虑**：若 ks-apiserver 给 core 组加上 `/api/v1/clusters/<c>/...` 形态，两套路径会并存，需要选一套并删掉另一套；若 Radix 换掉 `react-remove-scroll`（或它改了 `data-scroll-locked`），`useScrollLockShield` 的判据要跟着改，`select-scroll-shield.test.ts` 会先红。
+
+**验证**：`taint-editor-key.test.tsx` 覆盖「一键清空」「清空后候选仍展开」「重复行仍可改」；`interaction-regressions.test.tsx` 覆盖「锁生效时滚轮停在弹层、未锁定时照常冒泡」；`member-cluster-paths.test.ts` 与 `node-resources.test.ts` 覆盖成员写入 URL（`/api/clusters/agent/v1/nodes/a100-04`）；`portalMounts` 断言 `/kube-frontend/api/clusters/...` 属于 API 前缀。浏览器实测（预览构建）：候选列表滚轮后 `scrollTop` 从 0 变 200，清除按钮点击后值为空、按钮消失、列表仍在；部署后在 `agent` 集群节点上清空污点，节点 `spec.taints` 变为空且提示「已更新 1 个节点」。

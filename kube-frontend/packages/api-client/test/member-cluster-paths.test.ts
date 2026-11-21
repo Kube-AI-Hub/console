@@ -4,13 +4,15 @@ import { clusterScoped, corePath, coreWritePath } from '../src/paths';
 import { configMapsApi } from '../src/configmaps';
 
 /**
- * Where the member-cluster segment goes, and where a write may not go at all.
+ * Where the member-cluster segment goes.
  *
- * Both rules were measured on a two-cluster deployment (A100: `host` + `xc`) and both were broken:
+ * Both rules were measured on a two-cluster deployment and both were broken:
  *
- *  - the segment was appended after the group/version, which 404s on a member;
- *  - writes went through the core group, which has no member form, so a ConfigMap created from a
- *    member-cluster page silently landed on the host cluster.
+ *  - for a grouped API the segment was appended after the group/version, which 404s on a member;
+ *  - for the core group it was omitted entirely, so a ConfigMap created from a member-cluster page
+ *    silently landed on the host cluster. An attempt to fix that by refusing every member core
+ *    write was itself wrong: the member form exists at `/api/clusters/<c>/v1/...`, measured on
+ *    mlu370 (2026-11-22). Refusing made "clear this taint" fail on member nodes.
  *
  * These assertions are cheap and they are the only thing that will notice a regression: the pages
  * themselves look fine while writing to the wrong cluster.
@@ -39,9 +41,17 @@ describe('member-cluster paths', () => {
     expect(corePath('host', 'nodes')).toBe('/api/v1/nodes');
   });
 
-  it('refuses a core write on a member instead of writing to the host cluster', () => {
+  it('puts a core write on the member cluster instead of the host', () => {
     expect(coreWritePath('host', 'namespaces/ns/configmaps')).toBe('/api/v1/namespaces/ns/configmaps');
-    expect(() => coreWritePath('xc', 'namespaces/ns/configmaps')).toThrow(/成员集群/);
+    /*
+     * The member segment goes between the API root and the version. Measured on
+     * mlu370: `/api/clusters/agent/v1/namespaces/default/configmaps` → 201. The form
+     * this test used to assert — refusal — came from measuring
+     * `/api/v1/clusters/agent/...` (404) and `/kapis/...` (405), which are different
+     * URLs, not evidence that no member form exists.
+     */
+    expect(coreWritePath('agent', 'namespaces/ns/configmaps')).toBe('/api/clusters/agent/v1/namespaces/ns/configmaps');
+    expect(coreWritePath(undefined, 'nodes/gpu01')).toBe('/api/v1/nodes/gpu01');
   });
 
   it('keeps a grouped write on the member cluster, where it is supported', () => {
@@ -51,15 +61,15 @@ describe('member-cluster paths', () => {
     );
   });
 
-  it('never sends a create to the host cluster when the page is showing a member', async () => {
+  it('sends a create to the cluster the page is showing', async () => {
     const calls: string[] = [];
     const client = createClient({ fetchImpl: (async (input) => {
       calls.push(String(input));
       return new Response('{}', { headers: { 'content-type': 'application/json' } });
     }) as typeof fetch });
 
-    await expect(configMapsApi(client).create({ namespace: 'spaces', name: 'x', data: {} } as never, 'xc'))
-      .rejects.toThrow(/成员集群/);
-    expect(calls, '拒绝时不应发出任何请求').toEqual([]);
+    await configMapsApi(client).create({ namespace: 'spaces', name: 'x', data: {} } as never, 'agent');
+    expect(calls.map((call) => new URL(call).pathname))
+      .toEqual(['/api/clusters/agent/v1/namespaces/spaces/configmaps']);
   });
 });

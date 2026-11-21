@@ -87,10 +87,8 @@ describe('node scoped resources and writes', () => {
       return Response.json({});
     }) as typeof fetch });
     /*
-     * `host`, not `member`: core-group writes have no member-cluster form, and
-     * `coreWritePath` refuses one rather than silently writing to the host (see
-     * `paths.ts`). This case is about which fields the patch carries, so it uses the
-     * cluster where the write is supported.
+     * `host`: this case is about which fields the patch carries, so it stays on the
+     * simplest path. The member form is asserted separately below.
      */
     await nodesWriteApi(client).setUnschedulable({ cluster: 'host', name: 'gpu01', unschedulable: true });
     await nodesWriteApi(client).updateMetadata({ cluster: 'host', name: 'gpu01', resourceVersion: '42',
@@ -98,12 +96,21 @@ describe('node scoped resources and writes', () => {
     expect(calls.every((call) => call.url.endsWith('/api/v1/nodes/gpu01'))).toBe(true);
     expect(calls[1]?.body).toEqual({ metadata: { resourceVersion: '42', labels: { 'test/remove': null, 'test/keep': 'yes' } } });
   });
-  it('refuses a member-cluster write instead of writing to the host', async () => {
-    // Silently redirecting a write to another cluster is worse than saying no. The
-    // refusal surfaces as a rejected promise because the method is `async`.
-    await expect(nodesWriteApi(createClient({ fetchImpl: (async () => Response.json({})) as typeof fetch }))
-      .setUnschedulable({ cluster: 'member', name: 'gpu01', unschedulable: true }))
-      .rejects.toThrow(/成员集群/);
+  it('writes a member-cluster node through the core-group member form', async () => {
+    /*
+     * Measured on mlu370 (2026-11-22): `PATCH /api/clusters/agent/v1/nodes/a100-04` → 200,
+     * while `/api/v1/clusters/agent/...` → 404 and the kapis proxy → 405. The earlier
+     * refusal was written from the two failing forms, so clearing a taint on a member
+     * node failed even though the old console performed the same write.
+     */
+    const calls: Array<{ url: string; method?: string }> = [];
+    const client = createClient({ fetchImpl: (async (input, init) => {
+      calls.push({ url: String(input), method: init?.method });
+      return Response.json({});
+    }) as typeof fetch });
+    await nodesWriteApi(client).setUnschedulable({ cluster: 'agent', name: 'a100-04', unschedulable: false });
+    expect(calls[0]?.url).toBe('http://localhost/api/clusters/agent/v1/nodes/a100-04');
+    expect(calls[0]?.method).toBe('PATCH');
   });
   it('preserves extended capacity and accelerator system fields', () => {
     const detail = toNodeDetail({ metadata: { name: 'gpu01', labels: { xpu: 'nvidia-B200' } },
