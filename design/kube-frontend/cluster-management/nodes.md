@@ -30,8 +30,8 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-22
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-23
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-24
-- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
-- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28
 
 ## 概述
 
@@ -1470,7 +1470,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-59 — 当前值走即时读，趋势单独走范围读（2026-11-22）
 
-承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`、`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25`。
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16`、`AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27`。
 
 **为什么**：监控接口对同一个 `nodes/<node>/pods` 路径返回**两种形状**——带 `last=true` 是即时向量（`data.result[].value = [ts, "v"]`），带 `start`/`end`/`step` 是范围矩阵（`data.result[].values = [[ts, "v"], …]`，没有 `value`）。第一版实现发送范围参数却解析 `value`，于是 200 响应里 174 条序列一条也没读到，四列全渲染成 `-`。这个错误在类型上完全合法，在页面上表现为「没有采集」，是最难被发现的一种。
 
@@ -1492,7 +1492,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-60 — 指标列是「值 + 行内趋势」，不是四个额外列（2026-11-22）
 
-承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25`。
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27`。
 
 **为什么**：旧卡片每个读数下面画一条 40px 面积图（`Cards/Pods/Item.jsx` → `TinyArea`）。读者看到的是「多少 + 是不是刚涨上去」，两个信息属于同一个问题。若把趋势拆成独立列，表格宽度会翻倍，而且同一条曲线离开它的数字就失去意义。
 
@@ -1513,7 +1513,7 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-61 — 容器列表用弹窗承载，内容按旧容器行补齐（2026-11-22）
 
-承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26`。
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28`。
 
 **为什么**：旧卡片在行内展开容器列表（`Cards/Containers/Item`），每行带镜像、状态、重启次数、端口、请求/上限，以及日志、终端、探针、生命周期四个入口。新页用 schema 化表格，没有行展开槽位，于是第一版把内容压成了八列只读表格——信息少了，入口一个也没有。
 
@@ -1546,8 +1546,13 @@ const isHidden = (key: string): boolean => onToggleSeries
 
 **已知限制**：表头「全选」只选**当前页**（`Table.toggleAll` 的既有语义），不是跨页。`agent` 集群 3 台时无感；节点上百、筛出 200 台时读者会以为选中了 200 台而实际只有一页。当前用「已选 N 项」让范围可见，不掩盖。跨页全选是独立改动，需要服务端返回全部匹配的主键或在页面上显式提供「选中全部 N 台」。
 
+**筛选控件挂在「标签」列头**，与「状态」「角色」「算力卡类型」一致：字段自己的筛选就该在那个字段旁边，工具条留给不针对单一字段的控件（行搜索、项目范围）。第一版把它放在工具条，理由是「筛选同时决定批量操作的范围」——但那三个列头筛选同样决定批量操作的范围，理由不成立。
+
+连带一个约束：**该列因此不能设 `hideBelow`**。筛选控件渲染在表头内部，列在窄屏隐藏会连带隐藏筛选，读者就再也无法按标签筛选。表格本身横向滚动，列可以留在窄屏，与同样承载筛选的算力卡类型列一致。
+
 **被否方案**：
 - 展示全部标签的前 N 个。系统标签会挤掉运维标签，而前者已经有专属列。
+- 筛选留在工具条。与同页另外三个字段筛选的形态不一致，读者要在两个地方找同一类控件。
 - 客户端过滤当前页。翻页即错。
 - 重复 `key=v1,key=v2` 表达 OR。语义是 AND，查不到且无报错。
 - 用 `Tooltip trigger="click"` 代替 `Popover`。它内部确实是 Popover，但样式固定为 `max-w-xs` 与 tooltip 内边距，放不下可滚动的键值列表。

@@ -405,10 +405,15 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
      * A GPU node carries 44–47 labels and all but a handful come from Kubernetes or a
      * device plugin; those are hardware facts and already answered by the columns to
      * the left. What is left is how a person classified the machine — the pool, the
-     * purpose, whether vGPU is on — which is what this column and the filter above it
-     * are for.
+     * purpose, whether vGPU is on — which is what this column and the filter on its
+     * header are for.
+     *
+     * No `hideBelow`: the header carries the label filter, and hiding the column
+     * would take the filter with it. The table scrolls horizontally, so the column can
+     * stay at narrow widths — the same trade the vendor column (also a filter host)
+     * makes.
      */
-    { key: 'labels', title: t('node.list.labels'), hideable: true, width: 220, hideBelow: 'lg',
+    { key: 'labels', title: t('node.list.labels'), hideable: true, width: 220,
       render: (row: NodeSummary) => <NodeLabelChips labels={row.labels} name={row.name} /> },
     { key: 'mode', title: t('node.detail.gpuMode'), hideable: true, width: 130, render: (row) => {
       const definition = GPU_MODES[row.gpuVendor?.toLowerCase() ?? '']?.find((entry) => entry.value === row.gpuMode);
@@ -464,14 +469,15 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
       vendorFilter,
       { key: 'model', title: t('node.filter.model'), type: 'text', aiId: 'nodes:filter:model' },
       /*
-       * Labels in the toolbar, not on the label column's header.
+       * On the label column's header, like status, role and vendor.
        *
-       * The same selection decides which rows are listed *and* which rows the bulk
-       * action will act on, so it is a page-level narrowing rather than "filter this
-       * column". Options come from the cluster: an operator can label a machine with
-       * anything, and a fixed list would leave their own label unreachable.
+       * The filter belongs where the value is: a reader who wants "narrow this to
+       * nodes labelled X" is looking at the labels, and the header is where every
+       * other per-field narrowing on this page already sits. Options come from the
+       * cluster — an operator can label a machine with anything, and a fixed list
+       * would leave their own label unreachable.
        */
-      { key: 'labels', title: t('node.filter.labels'), allLabel: t('node.filter.all'),
+      { key: 'labels', column: 'labels', title: t('node.filter.labels'), allLabel: t('node.filter.all'),
         aiId: 'nodes:filter:labels', searchable: true, multiple: true,
         emptyText: t('node.list.noLabels'),
         options: classificationFacets(facets.data?.labels ?? []).map(({ key, value, count }) => ({

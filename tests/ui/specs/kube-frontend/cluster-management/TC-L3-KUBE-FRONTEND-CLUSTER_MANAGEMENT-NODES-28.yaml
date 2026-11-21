@@ -1,4 +1,4 @@
-id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28
 level: 3
 suite: point
 module: kube-frontend
@@ -9,19 +9,20 @@ entry_url: "{BASE_URL}/kube-frontend/clusters/agent/nodes"
 prd: prd/kube-frontend/cluster-management/nodes.md
 design: design/kube-frontend/cluster-management/nodes.md
 covers:
-- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-26
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28
 story:
 - US6
 product: 按标签收窄列表，再对选中的机器做批量操作。
 preconditions:
 - 集群 `agent` 的节点带有业务标签，且至少一个标签只出现在部分节点上
 steps:
-- 打开工具条「标签」筛选，读取选项
+- 打开「标签」列头的筛选控件，读取选项
 - 选择只属于部分节点的标签，核对请求 URL 与列表行数
 - 再选另一个键的标签，核对选择器
 - 全选表头复选框，读取已选计数与批量操作可用性
 - 清除标签筛选
 expected:
+- 控件位于「标签」列头，形态、尺寸与激活色与「算力卡类型」「状态」「角色」列头筛选一致
 - 选项来自集群实际存在的业务标签，不含系统前缀，按使用节点数排序，可输入缩小范围
 - 请求的 `labelSelector` 含 `key in (value)`；同一个键的多个值合并进同一个 `in (...)`（OR），不同键之间用逗号（AND）
 - 列表行数与统计一致，改变条件回到第一页

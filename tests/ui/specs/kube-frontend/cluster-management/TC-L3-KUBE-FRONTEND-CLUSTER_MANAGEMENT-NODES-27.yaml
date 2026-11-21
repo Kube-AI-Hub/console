@@ -1,4 +1,4 @@
-id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27
 level: 3
 suite: point
 module: kube-frontend
@@ -9,7 +9,7 @@ entry_url: "{BASE_URL}/kube-frontend/clusters/agent/nodes"
 prd: prd/kube-frontend/cluster-management/nodes.md
 design: design/kube-frontend/cluster-management/nodes.md
 covers:
-- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-25
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-27
 story:
 - US6
 product: 运维分类标签可见，平台与驱动标签不占位。
