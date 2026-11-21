@@ -177,6 +177,128 @@ describe('node pod rows carry what the container tab shows', () => {
     });
   });
 
+  /*
+   * Init containers keep their own status list.
+   *
+   * Kubernetes reports working containers under `status.containerStatuses` and init
+   * containers under `status.initContainerStatuses`. Reading only the first list left
+   * every init container `ready: false` with 0 restarts forever — including the ones
+   * that had completed successfully, which is most of them on a running pod.
+   */
+  it('reads init container statuses from initContainerStatuses and counts a completed one as ready', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({ items: [{
+      metadata: { name: 'api-0', namespace: 'llm-apps' },
+      spec: {
+        containers: [{ name: 'api', image: 'registry/api:1.4' }],
+        initContainers: [
+          { name: 'init-db', image: 'registry/wait:1' },
+          { name: 'init-fail', image: 'registry/wait:1' },
+        ],
+      },
+      status: {
+        phase: 'Running',
+        containerStatuses: [{ name: 'api', ready: true, restartCount: 0 }],
+        initContainerStatuses: [
+          { name: 'init-db', ready: false, restartCount: 3, state: { terminated: { exitCode: 0, reason: 'Completed' } } },
+          { name: 'init-fail', ready: false, restartCount: 1, state: { waiting: { reason: 'CrashLoopBackOff' } } },
+        ],
+      },
+    }], metadata: {} })) as typeof fetch });
+    const row = (await nodeResourcesApi(client).pods({ cluster: 'host', node: 'node-a' }))[0]!;
+
+    const initDone = row.containers.find((entry) => entry.name === 'init-db')!;
+    expect(initDone).toMatchObject({ init: true, ready: true, restarts: 3 });
+    expect(initDone.state).toEqual({ phase: 'terminated', reason: 'Completed', exitCode: 0 });
+
+    // A failed init container is not ready, and its reason is what the reader needs.
+    expect(row.containers.find((entry) => entry.name === 'init-fail')).toMatchObject({
+      ready: false, state: { phase: 'waiting', reason: 'CrashLoopBackOff' },
+    });
+    // One ready working container plus the completed init container.
+    expect(row.readyContainers).toBe(2);
+  });
+
+  /*
+   * The container row the old card expanded into carried ports, probes, hooks and the
+   * container's own state. All four are on the pod object; none of them reached the
+   * dialog before, so the row could not answer "what does this expose" or "why is it
+   * restarting".
+   */
+  it('flattens ports, probes, lifecycle hooks and the container state', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({ items: [{
+      metadata: { name: 'web-0', namespace: 'default' },
+      spec: {
+        containers: [{
+          name: 'web',
+          image: 'registry/web:2',
+          ports: [{ containerPort: 8080, protocol: 'TCP', name: 'http' }, { containerPort: 9090, protocol: 'UDP' }],
+          readinessProbe: { httpGet: { path: '/health', port: 8080, scheme: 'HTTP' }, initialDelaySeconds: 5, timeoutSeconds: 2 },
+          livenessProbe: { tcpSocket: { port: 8080 } },
+          startupProbe: { exec: { command: ['/bin/check', '-v'] } },
+          lifecycle: {
+            postStart: { exec: { command: ['/bin/init'] } },
+            preStop: { httpGet: { path: '/drain', port: 8080 } },
+          },
+        }],
+      },
+      status: {
+        phase: 'Running',
+        containerStatuses: [{
+          name: 'web', ready: false, restartCount: 7,
+          state: { waiting: { reason: 'CrashLoopBackOff' } },
+        }],
+      },
+    }], metadata: {} })) as typeof fetch });
+    const container = (await nodeResourcesApi(client).pods({ cluster: 'host', node: 'node-a' }))[0]!.containers[0]!;
+
+    expect(container.ports).toEqual([
+      { containerPort: 8080, protocol: 'TCP', name: 'http' },
+      { containerPort: 9090, protocol: 'UDP', name: '' },
+    ]);
+    // The three handlers, in the old row's own words, and its delay/timeout pair.
+    expect(container.probes).toEqual([
+      { kind: 'readiness', type: 'httpGet', detail: 'GET /health on port 8080 (HTTP)', initialDelaySeconds: 5, timeoutSeconds: 2 },
+      { kind: 'liveness', type: 'tcpSocket', detail: 'Open socket on port 8080 (TCP)', initialDelaySeconds: 0, timeoutSeconds: 0 },
+      { kind: 'startup', type: 'exec', detail: '/bin/check -v', initialDelaySeconds: 0, timeoutSeconds: 0 },
+    ]);
+    expect(container.lifecycle).toEqual([
+      { kind: 'postStart', type: 'exec', detail: '/bin/init' },
+      { kind: 'preStop', type: 'httpGet', detail: 'GET /drain on port 8080 (HTTP)' },
+    ]);
+    // The state block is why the row says "restarting": a badge alone cannot.
+    expect(container.state).toEqual({ phase: 'waiting', reason: 'CrashLoopBackOff' });
+  });
+
+  it('lists every address a multi-NIC pod holds, primary first and without duplicates', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({ items: [{
+      metadata: {
+        name: 'rdma-0', namespace: 'hpc',
+        annotations: {
+          'k8s.v1.cni.cncf.io/networks-status': JSON.stringify([
+            { name: 'calico', ips: ['10.233.71.9'] },
+            { name: 'sriov-net', ips: ['192.168.10.5', 'fd00::5'] },
+          ]),
+        },
+      },
+      spec: { nodeName: 'node-a', containers: [{ name: 'app', image: 'registry/app:1' }] },
+      status: { phase: 'Running', podIP: '10.233.71.9' },
+    }], metadata: {} })) as typeof fetch });
+    const row = (await nodeResourcesApi(client).pods({ cluster: 'host', node: 'node-a' }))[0]!;
+    // The primary repeats inside the first Multus entry; it must appear once.
+    expect(row.podIPs).toEqual(['10.233.71.9', '192.168.10.5', 'fd00::5']);
+  });
+
+  it('falls back to the primary address when the Multus annotation cannot be parsed', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({ items: [{
+      metadata: { name: 'p', namespace: 'default', annotations: { 'k8s.v1.cni.cncf.io/networks-status': '{not json' } },
+      spec: { nodeName: 'node-a', containers: [{ name: 'app', image: 'registry/app:1' }] },
+      status: { phase: 'Running', podIP: '10.0.0.7' },
+    }], metadata: {} })) as typeof fetch });
+    const row = (await nodeResourcesApi(client).pods({ cluster: 'host', node: 'node-a' }))[0]!;
+    // A guessed second address would be worse than none; the primary is still true.
+    expect(row.podIPs).toEqual(['10.0.0.7']);
+  });
+
   it('reads the node’s pod metrics from nodes/<node>/pods with the cluster in the path', async () => {
     let url: URL | undefined;
     const client = createClient({ fetchImpl: (async (input) => {
@@ -192,7 +314,20 @@ describe('node pod rows carry what the container tab shows', () => {
      * read for the same card.
      */
     expect(url?.pathname).toBe('/kapis/clusters/agent/monitoring.kubesphere.io/v1alpha3/nodes/node-a/pods');
-    expect(url?.searchParams.get('metrics_filter')).toBe('pod_cpu_usage$|pod_memory_usage_wo_cache$');
+    /*
+     * Four metrics, and an **instant** read.
+     *
+     * `last=true` is not a detail: with `start`/`end`/`step` the API answers a matrix
+     * (`data.result[].values[]`) and this read used to parse `value`, so every row on the
+     * 容器组 tab showed `-` while the API had 174 series (measured on mlu370, 2026-11-22).
+     * The range parameters are asserted absent so a future "tidy-up" cannot reintroduce
+     * the mismatch.
+     */
+    expect(url?.searchParams.get('metrics_filter'))
+      .toBe('pod_cpu_usage$|pod_memory_usage_wo_cache$|pod_gpu_usage$|pod_gpu_memory_usage$');
+    expect(url?.searchParams.get('last')).toBe('true');
+    expect(url?.searchParams.get('start')).toBeNull();
+    expect(url?.searchParams.get('step')).toBeNull();
     expect(url?.searchParams.get('cluster')).toBeNull();
   });
 
@@ -211,5 +346,110 @@ describe('node pod rows carry what the container tab shows', () => {
     expect(usage['llm-apps/api-0']!.memory).toBeUndefined();
     // A sample with no pod identity must not become a row.
     expect(Object.keys(usage)).toHaveLength(1);
+  });
+
+  /*
+   * The regression that made this tab look broken: a **matrix** answer.
+   *
+   * The monitoring API returns `values: [[ts, "v"], …]` for a range query and `value` for
+   * an instant one. The first implementation of this read asked for a range and parsed
+   * `value`, so every cell rendered `-` against a 200 response with data in it. Both
+   * shapes are accepted now, and the last sample of a matrix is the current value.
+   */
+  it('reads a range matrix answer as well as an instant vector, taking the newest sample', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({
+      results: [
+        {
+          metric_name: 'pod_cpu_usage',
+          data: {
+            resultType: 'matrix',
+            result: [{
+              metric: { namespace: 'llm-apps', pod: 'api-0' },
+              values: [[100, '0.10'], [160, '0.25'], [220, '0.42']],
+            }],
+          },
+        },
+        {
+          metric_name: 'pod_gpu_memory_usage',
+          data: {
+            resultType: 'matrix',
+            // A non-finite sample must not become 0 — it is "not reported".
+            result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, values: [[220, 'NaN']] }],
+          },
+        },
+      ],
+    })) as typeof fetch });
+    const usage = await nodeResourcesApi(client).podMetrics({ cluster: 'host', node: 'node-a' });
+    expect(usage['llm-apps/api-0']).toEqual({ cpu: 0.42 });
+    expect(usage['llm-apps/api-0']!.gpuMemory).toBeUndefined();
+  });
+
+  it('reads GPU cards and GPU memory beside CPU and memory', async () => {
+    const client = createClient({ fetchImpl: (async () => Response.json({
+      results: [
+        { metric_name: 'pod_cpu_usage', data: { result: [{ metric: { namespace: 'spaces', pod: 'qwen' }, value: [1, '0.046'] }] } },
+        { metric_name: 'pod_memory_usage_wo_cache', data: { result: [{ metric: { namespace: 'spaces', pod: 'qwen' }, value: [1, '3900469248'] }] } },
+        { metric_name: 'pod_gpu_usage', data: { result: [{ metric: { namespace: 'spaces', pod: 'qwen' }, value: [1, '0'] }] } },
+        { metric_name: 'pod_gpu_memory_usage', data: { result: [{ metric: { namespace: 'spaces', pod: 'qwen' }, value: [1, '12152995840'] }] } },
+      ],
+    })) as typeof fetch });
+    const usage = await nodeResourcesApi(client).podMetrics({ cluster: 'host', node: 'node-a' });
+    // A real 0 stays 0: idle is a measurement, not a missing one.
+    expect(usage['spaces/qwen']).toEqual({ cpu: 0.046, memory: 3900469248, gpu: 0, gpuMemory: 12152995840 });
+  });
+
+  /*
+   * Trends are a range read, scoped to the rows on screen.
+   *
+   * Four metrics for 185 pods over 30 minutes measured 758 KB on mlu370, so the request
+   * carries `resources_filter` for the visible page rather than the whole node. Grouping
+   * is by `namespace/pod` because a pod name is not unique across projects.
+   */
+  it('reads per-pod trends for the visible rows and groups them by namespace/pod', async () => {
+    let url: URL | undefined;
+    const client = createClient({ fetchImpl: (async (input) => {
+      url = new URL(String(input));
+      return Response.json({
+        results: [
+          { metric_name: 'pod_cpu_usage', data: { result: [
+            { metric: { namespace: 'llm-apps', pod: 'api-0' }, values: [[100, '0.1'], [160, '0.2']] },
+            { metric: { namespace: 'argo', pod: 'api-0' }, values: [[160, '0.3']] },
+          ] } },
+          // A series with no finite sample is absent, never a row of zeros.
+          { metric_name: 'pod_gpu_usage', data: { result: [
+            { metric: { namespace: 'llm-apps', pod: 'api-0' }, values: [[160, 'NaN']] },
+          ] } },
+        ],
+      });
+    }) as typeof fetch });
+    const trends = await nodeResourcesApi(client).podTrends({
+      cluster: 'agent', node: 'node-a',
+      pods: ['llm-apps/api-0', 'argo/api-0'],
+      metrics: ['pod_cpu_usage', 'pod_gpu_usage'],
+      start: 100_000, end: 220_000, step: '60s',
+    });
+
+    expect(url?.pathname).toBe('/kapis/clusters/agent/monitoring.kubesphere.io/v1alpha3/nodes/node-a/pods');
+    expect(url?.searchParams.get('metrics_filter')).toBe('pod_cpu_usage$|pod_gpu_usage$');
+    expect(url?.searchParams.get('resources_filter')).toBe('api-0$');
+    // Epoch milliseconds in, epoch seconds on the wire — the API speaks seconds.
+    expect(url?.searchParams.get('start')).toBe('100');
+    expect(url?.searchParams.get('end')).toBe('220');
+    expect(url?.searchParams.get('step')).toBe('60s');
+
+    expect(trends.map((entry) => `${entry.key}:${entry.metric}`).sort())
+      .toEqual(['argo/api-0:pod_cpu_usage', 'llm-apps/api-0:pod_cpu_usage']);
+    expect(trends.find((entry) => entry.key === 'llm-apps/api-0')?.points).toEqual([
+      { at: 100_000, value: 0.1 }, { at: 160_000, value: 0.2 },
+    ]);
+  });
+
+  it('skips the trend request when the page has no rows', async () => {
+    let called = false;
+    const client = createClient({ fetchImpl: (async () => { called = true; return Response.json({ results: [] }); }) as typeof fetch });
+    expect(await nodeResourcesApi(client).podTrends({
+      cluster: 'host', node: 'node-a', pods: [], metrics: ['pod_cpu_usage'], start: 0, end: 1000, step: '60s',
+    })).toEqual([]);
+    expect(called).toBe(false);
   });
 });

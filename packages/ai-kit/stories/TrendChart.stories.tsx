@@ -23,6 +23,19 @@ export const Interactive: Story = {
 export const InteractiveGaps: Story = { args: { ...Interactive.args, ...MissingSamples.args } };
 
 /**
+ * A row-internal sparkline: 40px tall, no axes, no grid.
+ *
+ * The node detail's 容器组 tab draws four of these inside one table cell, so the
+ * height has to come from the host rather than the component's own `h-24`.
+ */
+export const Compact: Story = {
+  args: {
+    ...Samples.args, height: 40, area: true,
+    formatValue: (value) => `${Math.round(value)}%`,
+  },
+};
+
+/**
  * Several identities on one scale — the component panels' case (one line per verb /
  * result / quantile). A series with no finite sample stays in the legend but draws no
  * line, which is how "not reported" stays distinct from a value of zero.

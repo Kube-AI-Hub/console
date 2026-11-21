@@ -1,7 +1,13 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { nodeResourcesApi, type NodePodContainer, type NodePodRow, type NodePodUsage } from '@kube-ai-hub/api-client';
-import { ResourceList, Badge, Button, type ListSchema } from '@kube-ai-hub/ui';
+import {
+  nodeResourcesApi,
+  type NodePodRow,
+  type NodePodTrend,
+  type NodePodUsage,
+} from '@kube-ai-hub/api-client';
+import { ResourceList, Badge, Tooltip, type ListSchema } from '@kube-ai-hub/ui';
+import { resolveRange, type TimeRange } from '@kube-ai-hub/ui/charts';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
@@ -12,31 +18,80 @@ import { formatCpuCores, formatMetricBytes } from '@/lib/metrics';
 import { useClusterProjectIndex } from './useClusterProjectIndex';
 import { useClusterReady } from './useClusterReady';
 import { NotReadyBody } from './ClusterNotReadyPanel';
-import { NodePodContainersDialog } from './NodePodContainersDialog';
+import { NodePodContainersList } from './NodePodContainersDialog';
+import { PodSparkline } from './PodSparkline';
 
 type NodeEvent = Awaited<ReturnType<ReturnType<typeof nodeResourcesApi>['events']>>[number];
 type Row = NodePodRow | NodeEvent;
 
 /**
+ * The four per-pod metrics the tab shows, in the order the old card read them.
+ *
+ * GPU first: this is an AI-compute console, and on a GPU node the card a pod is holding
+ * and its memory are the numbers the reader came for. CPU and memory are the context.
+ * The order is fixed here rather than left to the response, so two nodes never list the
+ * same four readings differently.
+ */
+const POD_METRICS = [
+  { key: 'gpu', metric: 'pod_gpu_usage', columnKey: 'gpu', titleKey: 'node.list.gpu' },
+  { key: 'gpuMemory', metric: 'pod_gpu_memory_usage', columnKey: 'gpuMemory', titleKey: 'node.list.gpuMemory' },
+  { key: 'cpu', metric: 'pod_cpu_usage', columnKey: 'cpu', titleKey: 'cluster.column.cpu' },
+  { key: 'memory', metric: 'pod_memory_usage_wo_cache', columnKey: 'memory', titleKey: 'cluster.column.memory' },
+] as const;
+
+type PodMetricKey = (typeof POD_METRICS)[number]['key'];
+
+/**
+ * The window every row's curve covers.
+ *
+ * One fixed hour, with no control to change it. The tab is a list: its question is
+ * "how busy is this pod right now, and is that new", and an hour answers it. A picker
+ * above a table reads as a *filter on the rows* — the reader expects the list to narrow,
+ * not four sparklines to re-sample — and it was the only control in the tab that did
+ * not act on the list. The old card had no picker either: it drew one fixed recent
+ * window. Trends over another period belong on the 监控 tab, which owns a window control
+ * for the whole page.
+ */
+const TREND_WINDOW_MS = 60 * 60 * 1000;
+
+/** The one relative range this tab's curves use. */
+function trendRange(): TimeRange {
+  return { kind: 'relative', key: '1h', ms: TREND_WINDOW_MS };
+}
+
+/**
  * The node detail's 容器组 and 事件 tabs.
  *
- * 容器组 is the one list the old console rendered as **cards** rather than a table
- * (`components/Cards/Pods`), and the card carried four things a plain name/status table
- * loses: the pod IP, a container counter, a per-pod CPU/memory reading, and an expandable
- * container list. 2026-11-21 the tab was found rendering only 名称 / 项目 / 状态 — the
- * data was already in the response (`WorkloadSummary.podIP`, and the pod object behind
- * it), so this is a rendering gap rather than a missing read.
+ * 容器组 follows the old console's card (`components/Cards/Pods/Item.jsx`) in a denser
+ * shape than a column per fact:
  *
- * Column order follows the card's reading order: 名称 → 项目 → 状态 → IP → CPU → 内存 →
- * 容器. 项目 stays because a node runs pods from several projects, and it is what the tab
- * had before the fix.
+ * - **Seven columns, not eleven.** 容器, 创建时间 and 状态 each cost a column for a fact
+ *   that qualifies the pod's name. The counter is a badge beside the name, and the
+ *   status badge, its kubectl reason and the creation time share the name cell's second
+ *   line — the card's own reading order, name first and its state and age below.
+ * - **The container list opens from the row.** A click anywhere in the row expands the
+ *   pod's containers in a full-width row beneath it, and a second click closes it. The
+ *   old card expanded in place, and a dialog per pod was one extra action for something
+ *   the card showed inline. Hover was tried and removed: an expanding row moves the rows
+ *   below the pointer, so the preview jumped down the table.
+ *
+ * Two rounds of fixes live in this file's history, and both are instructive:
+ *
+ * 1. 2026-11-21 the tab rendered only 名称 / 项目 / 状态. The data was in the response all
+ *    along (`WorkloadSummary.podIP`, and the pod object behind it), so it was a
+ *    rendering gap, not a missing read.
+ * 2. 2026-11-22 every CPU/内存 cell read `-` while the API answered 174 series: the read
+ *    asked for a **range matrix** and parsed the **instant vector** field. That is fixed
+ *    in `podMetrics`, and the value cells now share one formatter with the trend.
+ *
+ * Column order follows the card's reading order: 名称 → 项目 → 容器组 IP → GPU →
+ * GPU 显存 → CPU → 内存. 项目 stays because a node runs pods from several projects.
  */
 export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; node: string; kind: 'pods' | 'events' }): React.ReactElement {
   const t = useT();
   const workspaceOf = useClusterProjectIndex(cluster);
   const readiness = useClusterReady(cluster);
   const list = useResourceListState<'name'>({ defaultSortBy: 'name', resetOn: [cluster, node, kind] });
-  const [containersFor, setContainersFor] = React.useState<NodePodRow | null>(null);
 
   const query = useQuery<Row[]>({
     queryKey: ['node-resources', cluster, node, kind],
@@ -52,8 +107,8 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
   });
 
   /*
-   * CPU/内存 are a **second** read, and its failure must not take the list down: a
-   * cluster without a monitoring backend still has pods, and hiding them because a
+   * Current values are a **second** read, and its failure must not take the list down:
+   * a cluster without a monitoring backend still has pods, and hiding them because a
    * metric is missing would be the "read failed looks like nothing" mistake in reverse.
    * `undefined` therefore means "unreported" and renders `-`; only a real 0 is printed
    * as 0. Nothing is polled: this is a current-value read on a list that refreshes on
@@ -70,82 +125,175 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
   const filtered = (query.data ?? []).filter((row) =>
     JSON.stringify(row).toLowerCase().includes(list.search.toLowerCase()));
 
+  /*
+   * Trends are read for the **visible page only**.
+   *
+   * Four metrics for every pod on a 185-pod node over an hour is ~760 KB; the rows on
+   * screen are the only ones whose curves anybody can see. The slice below is the same
+   * one the table renders, so the request and the drawing cannot disagree about which
+   * pods are being asked about.
+   */
+  const pageRows = filtered.slice((list.page - 1) * list.pageSize, list.page * list.pageSize);
+  const visiblePods = React.useMemo(
+    () => (kind === 'pods' ? (pageRows as NodePodRow[]).map((row) => `${row.namespace}/${row.name}`) : []),
+    [kind, pageRows],
+  );
+  /*
+   * The window is resolved **once per node**, not per render.
+   *
+   * `resolveRange` reads `Date.now()`, so calling it during render produced a new `end`
+   * every second and therefore a new query key — the trend read refetched forever and the
+   * curves never settled. There is no control to change the window now, so the only event
+   * that re-resolves it is moving to another node.
+   */
+  const [resolved, setResolved] = React.useState(() => resolveRange(trendRange()));
+  React.useEffect(() => { setResolved(resolveRange(trendRange())); }, [cluster, node]);
+  const trends = useQuery<NodePodTrend[]>({
+    queryKey: ['node-pod-trends', cluster, node, resolved.start, resolved.end, resolved.step, visiblePods.join(',')],
+    queryFn: ({ signal }) => nodeResourcesApi(api).podTrends({
+      cluster, node,
+      pods: visiblePods,
+      metrics: POD_METRICS.map((entry) => entry.metric),
+      start: resolved.start,
+      end: resolved.end,
+      step: resolved.step,
+      signal,
+    }),
+    enabled: kind === 'pods' && visiblePods.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  /** `namespace/pod` + metric → the curve to draw in that cell. */
+  const trendOf = React.useCallback(
+    (row: NodePodRow, metric: string) =>
+      trends.data?.find((entry) => entry.key === `${row.namespace}/${row.name}` && entry.metric === metric)?.points ?? [],
+    [trends.data],
+  );
+
   const usageOf = (row: NodePodRow): NodePodUsage | undefined =>
     metrics.data?.[`${row.namespace}/${row.name}`];
 
-  const podColumns: ListSchema<Row>['columns'] = [
-    { key: 'name', title: t('cluster.column.name'), render: (row) => {
+  /** One reading, formatted the way the old card printed it. */
+  const formatMetric = (key: PodMetricKey, value: number | undefined): string => {
+    if (value === undefined) return '-';
+    if (key === 'cpu') return formatCpuCores(value, t('cluster.resourceMonitor.cores'));
+    if (key === 'gpu') return `${Number(value.toFixed(2))} ${t('node.list.cards')}`;
+    return formatMetricBytes(value);
+  };
+
+  /**
+   * One metric column: the current value, with that pod's curve underneath.
+   *
+   * The curve is part of the cell rather than a separate column because the two answer
+   * one question ("how much, and is that new"); four extra columns would double the
+   * table's width for something that reads as a single fact.
+   */
+  const metricColumn = (entry: (typeof POD_METRICS)[number]) => ({
+    key: entry.columnKey,
+    title: t(entry.titleKey),
+    hideable: true,
+    render: (row: Row) => {
       const pod = row as NodePodRow;
-      const workspace = workspaceOf.get(pod.namespace) ?? 'public';
-      return <a className="text-ai-link hover:underline"
-        href={`/kube-frontend/${encodeURIComponent(workspace)}/clusters/${encodeURIComponent(cluster)}/projects/${encodeURIComponent(pod.namespace)}/pods/${encodeURIComponent(pod.name)}`}>{pod.name}</a>;
-    } },
-    { key: 'namespace', title: t('cluster.workloads.column.project') },
+      const usage = usageOf(pod);
+      const value = entry.key === 'cpu' ? usage?.cpu
+        : entry.key === 'memory' ? usage?.memory
+          : entry.key === 'gpu' ? usage?.gpu : usage?.gpuMemory;
+      const points = trendOf(pod, entry.metric);
+      return <span className="flex min-w-0 flex-col" data-ai-id={`node-pods:${entry.key}:${pod.name}`}>
+        <span className="tabular-nums text-ai-fg-secondary" data-ai-id={`node-pods:${entry.key}`}>
+          {formatMetric(entry.key, value)}
+        </span>
+        <PodSparkline
+          start={resolved.start}
+          end={resolved.end}
+          points={points}
+          label={`${t(entry.titleKey)} · ${pod.name}`}
+          aiId={`node-pods:trend:${entry.key}:${pod.name}`}
+        />
+      </span>;
+    },
+  });
+
+  const podColumns: ListSchema<Row>['columns'] = [
     {
-      key: 'status',
-      title: t('cluster.column.status'),
+      key: 'name',
+      title: t('cluster.column.name'),
+      /*
+       * Two lines, the way the old card read: the name and, under it, what qualifies it.
+       *
+       * The second line carries three facts the table used to spend columns on: the
+       * status badge, the kubectl reason when it says more than the phase, and the
+       * creation time (or, for a pod that is not running, the reason). The card read
+       * them in that order too — name, then its state, then its age — and a table read
+       * 20 rows at a time is narrower for it.
+       */
       render: (row) => {
         const pod = row as NodePodRow;
-        return (
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <Badge>{statusLabel(t, pod.status)}</Badge>
+        const workspace = workspaceOf.get(pod.namespace) ?? 'public';
+        const running = pod.status === 'running' || pod.status === 'completed';
+        return <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <a className="truncate text-ai-link hover:underline"
+              href={`/kube-frontend/${encodeURIComponent(workspace)}/clusters/${encodeURIComponent(cluster)}/projects/${encodeURIComponent(pod.namespace)}/pods/${encodeURIComponent(pod.name)}`}>{pod.name}</a>
+            {/* The counter is also the affordance: a pod with containers opens its list,
+                and the number says how many there are before the reader commits. */}
+            {pod.totalContainers > 0 ? (
+              <span className="shrink-0 rounded-ai-sm bg-ai-surface-3 px-1 text-[11px] tabular-nums text-ai-fg-secondary"
+                data-ai-id={`node-pods:containers:${pod.name}`}
+                title={t('node.pods.containers.hint')}>
+                {pod.readyContainers}/{pod.totalContainers}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <Badge data-ai-id={`node-pods:status:${pod.name}`}>{statusLabel(t, pod.status)}</Badge>
             {/* The old card printed the kubectl reason under the name; without it a
                 waiting pod and a waiting-because-the-image-is-wrong pod look the same. */}
             {pod.statusReason ? (
               <span className="text-[11px] text-ai-fg-muted" data-ai-id="node-pods:status-reason">{pod.statusReason}</span>
             ) : null}
+            <span className="text-[11px] tabular-nums text-ai-fg-muted" data-ai-id="node-pods:created-at">
+              {running ? formatTimestamp(pod.createdAt) : (pod.statusReason ? '' : '-')}
+            </span>
           </span>
-        );
+        </span>;
       },
     },
+    { key: 'namespace', title: t('cluster.workloads.column.project') },
     {
       key: 'podIP',
       title: t('workloads.field.podIP'),
-      render: (row) => (
-        <span className="font-mono text-[11px] tabular-nums text-ai-fg-secondary" data-ai-id="node-pods:pod-ip">
-          {(row as NodePodRow).podIP || '-'}
-        </span>
-      ),
-    },
-    {
-      key: 'cpu',
-      title: t('cluster.column.cpu'),
-      render: (row) => {
-        const usage = usageOf(row as NodePodRow);
-        // `-` for unreported, never 0: "idle" and "not collected" are different facts.
-        const text = usage?.cpu === undefined ? '-' : formatCpuCores(usage.cpu, t('cluster.resourceMonitor.cores'));
-        return <span className="tabular-nums text-ai-fg-secondary" data-ai-id="node-pods:cpu">{text}</span>;
-      },
-    },
-    {
-      key: 'memory',
-      title: t('cluster.column.memory'),
-      render: (row) => {
-        const usage = usageOf(row as NodePodRow);
-        const text = usage?.memory === undefined ? '-' : formatMetricBytes(usage.memory);
-        return <span className="tabular-nums text-ai-fg-secondary" data-ai-id="node-pods:memory">{text}</span>;
-      },
-    },
-    {
-      key: 'containers',
-      title: t('workloads.editSettings.container'),
       render: (row) => {
         const pod = row as NodePodRow;
-        // A pod whose status has not been reported yet has no container statuses; the
-        // counter would read 0/0, so say so instead of rendering a meaningless ratio.
-        if (pod.totalContainers === 0) return <span className="text-ai-fg-muted">-</span>;
-        return (
-          <Button
-            variant="ghost"
-            size="sm"
-            {...actionPropsFor(pod.name)}
-            onClick={() => setContainersFor(pod)}
-          >
-            <span className="tabular-nums">{pod.readyContainers}/{pod.totalContainers}</span>
-          </Button>
-        );
+        const [primary, ...rest] = pod.podIPs;
+        return <span className="flex items-center gap-1">
+          {/*
+            * The handle sits on the primary address, not on the wrapper: a reader (or an
+            * automation) asking for the pod IP must get `10.233.71.9`, not
+            * `10.233.71.9+1` — the badge is a separate fact about how many more exist.
+            */}
+          <span className="font-mono text-[11px] tabular-nums text-ai-fg-secondary" data-ai-id="node-pods:pod-ip">{primary || '-'}</span>
+          {/*
+            * Every address, not just the primary. A pod on a multi-NIC network has one
+            * IP per attachment, and the old card showed the count as a badge whose
+            * tooltip listed them; a reader debugging SR-IOV needs the second one and
+            * cannot get it from `status.podIP`.
+            */}
+          {rest.length > 0 ? (
+            <Tooltip content={<ul className="flex flex-col gap-0.5">
+              {rest.map((ip) => <li key={ip} className="font-mono">{ip}</li>)}
+            </ul>}>
+              <span className="rounded-ai-sm bg-ai-surface-3 px-1 text-[11px] tabular-nums text-ai-fg-secondary"
+                data-ai-id="node-pods:pod-ip-more" aria-label={t('node.pods.containers.moreIps', { count: rest.length })}>
+                +{rest.length}
+              </span>
+            </Tooltip>
+          ) : null}
+        </span>;
       },
     },
+    ...POD_METRICS.map(metricColumn),
   ];
 
   const schema: ListSchema<Row> = {
@@ -154,6 +302,9 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     rowAttributes: (row) => ({ 'data-ai-row': row.name }),
     search: { placeholder: t('cluster.searchPlaceholder'), aiId: `node-${kind}:search` },
     refresh: { label: t('common.refresh'), aiId: `node-${kind}:refresh`, busy: query.isFetching },
+    // Only the identity column is permanent; the four readings can be hidden, which is
+    // how a narrow screen keeps name / project / status.
+    columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: `node-${kind}:columns` },
     columns: kind === 'pods' ? podColumns : [
       /*
        * The old console's event card, column for column: 类型 / 原因 / 来源 / 消息,
@@ -224,7 +375,35 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
       } },
       { key: 'message', title: t('node.event.message') },
     ],
-    empty: { title: t('common.empty'), description: t('node.resources.empty') },
+    /*
+     * The container list, in place under the pod it belongs to.
+     *
+     * This is the old card's expansion, not a dialog: the row grows and the containers
+     * appear beneath it, so comparing two pods' containers does not mean opening and
+     * closing an overlay. A pod with no containers has nothing to show and returns
+     * `null`, which also removes its disclosure control.
+     */
+    ...(kind === 'pods' ? {
+      expandedRow: (row: Row) => {
+        const pod = row as NodePodRow;
+        if (pod.totalContainers === 0) return null;
+        return <NodePodContainersList
+          cluster={cluster}
+          namespace={pod.namespace}
+          podName={pod.name}
+          containers={pod.containers}
+          workspace={workspaceOf.get(pod.namespace) ?? 'public'}
+        />;
+      },
+    } : {}),
+    empty: {
+      title: t('common.empty'),
+      description: t('node.resources.empty'),
+      // "Nothing here yet" and "nothing matches what you typed" are different answers,
+      // and the second one is the only one that tells the reader to clear the box.
+      noMatchTitle: t('node.list.noMatch'),
+      noMatchDescription: t('node.resources.empty'),
+    },
     labels: { selectAll: t('table.selectAll'), selectRow: (index) => t('table.selectRow', { index }),
       moreActions: t('table.moreActions'), previous: t('table.previous'), next: t('table.next'),
       selected: (count) => t('table.selectedCount', { count }), pageSize: t('table.pageSize'), pageSizeSuffix: t('table.pageSizeSuffix'),
@@ -235,7 +414,14 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     pagination: { page: list.page, pageSize: list.pageSize, total: filtered.length, pageSizeOptions: [20, 50, 100] },
   };
 
-  const containers: NodePodContainer[] = containersFor?.containers ?? [];
+  /*
+   * One notice for both monitoring failures.
+   *
+   * The current-value read and the trend read are separate requests, but a reader who
+   * sees `-` in four columns and no curves does not need two sentences saying the same
+   * thing; what matters is that the reason is stated and the rows are still true.
+   */
+  const metricsUnavailable = metrics.isError || trends.isError;
 
   return <div data-ai-id={`node-detail:${kind}`}>
     {readiness.notReady ? (
@@ -248,28 +434,18 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
       <NotReadyBody cluster={cluster} notReady message={readiness.message} showOverviewLink={false} />
     ) : query.isError ? <ResourceErrorPanel error={query.error} onRetry={() => void query.refetch()} retryAiId={`node-${kind}:retry`} /> :
       <>
-        {/* The metrics read is its own failure: the rows are still true, so the table
-            stays and only the two derived columns say why they are empty. */}
-        {kind === 'pods' && metrics.isError ? (
+        {/* The metrics reads are their own failure: the rows are still true, so the
+            table stays and the derived columns say why they are empty. */}
+        {kind === 'pods' && metricsUnavailable ? (
           <p className="mb-2 text-xs text-ai-fg-muted" data-ai-id="node-pods:metrics-unavailable">
             {t('node.pods.metricsUnavailable')}
           </p>
         ) : null}
-        <ResourceList schema={schema} rows={filtered.slice((list.page - 1) * list.pageSize, list.page * list.pageSize)}
+        <ResourceList schema={schema} rows={pageRows}
           loading={query.isPending} searchValue={list.keyword} onSearchChange={list.setKeyword}
           refreshing={query.isFetching && !query.isPending}
-          onPageChange={list.setPage} onPageSizeChange={list.setPageSize} onRefresh={() => void query.refetch()} />
+          onPageChange={list.setPage} onPageSizeChange={list.setPageSize} onRefresh={() => void query.refetch()}
+          {...(kind === 'pods' ? { rowClickable: true, expandAiPrefix: 'node-pods:expand' } : {})} />
       </>}
-    <NodePodContainersDialog
-      open={containersFor !== null}
-      onOpenChange={(open) => { if (!open) setContainersFor(null); }}
-      podName={containersFor?.name ?? ''}
-      containers={containers}
-    />
   </div>;
-}
-
-/** Stable agent/test handle for the container counter, one per row. */
-function actionPropsFor(podName: string): { 'data-ai-id': string } {
-  return { 'data-ai-id': `node-pods:containers:${podName}` };
 }

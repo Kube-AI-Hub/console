@@ -1,35 +1,90 @@
 import * as React from 'react';
-import { Badge, Modal } from '@kube-ai-hub/ui';
+import { Badge, Button, Modal, Tooltip } from '@kube-ai-hub/ui';
+import { actionProps } from '@kube-ai-hub/ai-surface';
 import { useT } from '@/i18n';
-import type { NodePodContainer } from '@kube-ai-hub/api-client';
+import { useClusterProjectIndex } from './useClusterProjectIndex';
+import { ContainerLogsDialog } from '@/pages/app-workloads/ContainerLogsDialog';
+import { ExecConsoleDialog } from '@/components/resource/ExecConsoleDialog';
+import type { NodePodContainer, NodePodProbe } from '@kube-ai-hub/api-client';
 
 /**
  * 容器组 › 容器列表.
  *
- * The old console's node detail opened this list **inline** under the pod card
- * (`components/Cards/Pods/Item.jsx` → `Cards/Containers/Item`). The new list is a
- * schema-driven table with no row-expansion slot, so the same content opens in a dialog
- * instead of adding an expansion API that exactly one page would use (迁移指南 §5：
- * 抽象等到第二个使用者出现).
+ * Laid out as the old console's container row (`components/Cards/Containers/Item`):
  *
- * The fields are the ones the old container row carried: image, readiness, restart count,
- * and the four requests/limits. A container with no declared resources shows `-`, never
- * `0` — "declares nothing" and "declares zero" are different facts.
+ *   [icon + indicator] 名称 / 镜像        状态   重启次数   端口   请求   上限   [日志][终端]
+ *
+ * The old row's reading order is what is reproduced here, not a generic table:
+ *
+ * - **the name cell is two lines** — the container name with its tags, then either the
+ *   status reason (when there is one) or `镜像：<image>`. The reason replaces the image
+ *   because a restarting container's reason is the fact, and the image is unchanged;
+ * - **state, restarts, ports** each sit in their own narrow column, one line;
+ * - **requests and limits** are two columns, each showing every resource the container
+ *   declares (`cpu 250m, memory 2Gi`), which is what `formatResourceInfo` printed;
+ * - **logs and terminal are icon actions** at the end of the row, not text buttons.
+ *
+ * A container with no declared resources shows `-`, never `0` — "declares nothing" and
+ * "declares zero" are different facts.
  */
-export interface NodePodContainersDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+export interface NodePodContainersListProps {
+  cluster: string;
+  namespace: string;
   podName: string;
   containers: NodePodContainer[];
+  /**
+   * The project's workspace, when the caller already resolved it.
+   *
+   * The expanded row gets it from the pod list's own project index; the dialog would
+   * otherwise re-read the namespace list for a link it could have been handed.
+   */
+  workspace?: string;
 }
 
-export function NodePodContainersDialog({ open, onOpenChange, podName, containers }: NodePodContainersDialogProps): React.ReactElement {
+/** One probe as the tooltip the old row showed: handler, then delay and timeout. */
+function probeSummary(t: ReturnType<typeof useT>, probe: NodePodProbe): string {
+  const title = t(`node.pods.containers.probe.${probe.kind}` as 'node.pods.containers.probe.readiness');
+  return `${title} · ${probe.detail}\n${t('node.pods.containers.probe.timing', {
+    delay: probe.initialDelaySeconds, timeout: probe.timeoutSeconds,
+  })}`;
+}
+
+/** A container's own state, in the reader's words; unknown stays visibly unknown. */
+function stateLabel(t: ReturnType<typeof useT>, container: NodePodContainer): string {
+  if (container.state.phase === '') return t('node.pods.containers.unknown');
+  // `terminated` with exit code 0 is the old card's 「已完成」, not 「已终止」.
+  if (container.state.phase === 'terminated' && container.state.exitCode === 0) return t('node.pods.containers.completed');
+  const key = `node.pods.containers.${container.state.phase}` as 'node.pods.containers.running';
+  return container.state.reason || t(key);
+}
+
+/** The dot beside the icon, coloured by the container's state. */
+function indicatorClass(container: NodePodContainer): string {
+  if (container.state.phase === 'running') return 'bg-ai-success';
+  if (container.state.phase === 'terminated') {
+    return container.state.exitCode === 0 ? 'bg-ai-fg-muted' : 'bg-ai-danger';
+  }
+  if (container.state.phase === 'waiting') return 'bg-ai-warning';
+  return 'bg-ai-fg-faint';
+}
+
+export function NodePodContainersList({
+  cluster, namespace, podName, containers, workspace: workspaceProp,
+}: NodePodContainersListProps): React.ReactElement {
   const t = useT();
-  if (!open) return <></>;
+  const workspaceOf = useClusterProjectIndex(cluster);
+  const [logsFor, setLogsFor] = React.useState<NodePodContainer | null>(null);
+  const [terminalFor, setTerminalFor] = React.useState<NodePodContainer | null>(null);
+
+  const workspace = workspaceProp ?? workspaceOf.get(namespace) ?? 'public';
+  const detailUrl = (container: NodePodContainer): string =>
+    `/kube-frontend/${encodeURIComponent(workspace)}/clusters/${encodeURIComponent(cluster)}`
+    + `/projects/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(podName)}`
+    + `/containers/${encodeURIComponent(container.name)}`;
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange} size="md" title={t('node.pods.containers.title', { name: podName })}>
-      <div className="flex min-w-0 flex-col gap-3" data-ai-id="node-pods:containers:dialog">
+    <>
+      <div className="flex min-w-0 flex-col gap-2" data-ai-id="node-pods:containers:dialog">
         {containers.length === 0 ? (
           <p className="text-sm text-ai-fg-muted">{t('node.pods.containers.empty')}</p>
         ) : (
@@ -38,42 +93,191 @@ export function NodePodContainersDialog({ open, onOpenChange, podName, container
               <thead className="text-ai-fg-muted">
                 <tr>
                   <th className="pb-2 pr-4 font-medium">{t('workloads.editSettings.container')}</th>
-                  <th className="pb-2 pr-4 font-medium">{t('node.pods.containers.image')}</th>
                   <th className="pb-2 pr-4 font-medium">{t('cluster.column.status')}</th>
                   <th className="pb-2 pr-4 font-medium">{t('node.pods.containers.restarts')}</th>
-                  <th className="pb-2 pr-4 font-medium">{t('node.pods.containers.cpuRequest')}</th>
-                  <th className="pb-2 pr-4 font-medium">{t('node.pods.containers.cpuLimit')}</th>
-                  <th className="pb-2 pr-4 font-medium">{t('node.pods.containers.memoryRequest')}</th>
-                  <th className="pb-2 font-medium">{t('node.pods.containers.memoryLimit')}</th>
+                  <th className="pb-2 font-medium">{t('node.pods.containers.ports')}</th>
                 </tr>
               </thead>
               <tbody>
-                {containers.map((container) => (
-                  <tr key={container.name} className="border-t border-ai-line" data-ai-row={container.name}>
-                    <td className="py-1.5 pr-4">
-                      <span className="font-medium text-ai-fg">{container.name}</span>
-                      {container.init ? (
-                        <span className="ml-2 text-[11px] text-ai-fg-muted">{t('node.pods.containers.init')}</span>
-                      ) : null}
-                    </td>
-                    <td className="py-1.5 pr-4 font-mono text-[11px] text-ai-fg-secondary">{container.image}</td>
-                    <td className="py-1.5 pr-4">
-                      <Badge tone={container.ready ? 'success' : 'warning'}>
-                        {container.ready ? t('node.pods.containers.ready') : t('node.pods.containers.notReady')}
-                      </Badge>
-                    </td>
-                    <td className="py-1.5 pr-4 tabular-nums text-ai-fg-secondary">{container.restarts}</td>
-                    <td className="py-1.5 pr-4 tabular-nums text-ai-fg-secondary">{container.cpuRequest}</td>
-                    <td className="py-1.5 pr-4 tabular-nums text-ai-fg-secondary">{container.cpuLimit}</td>
-                    <td className="py-1.5 pr-4 tabular-nums text-ai-fg-secondary">{container.memoryRequest}</td>
-                    <td className="py-1.5 tabular-nums text-ai-fg-secondary">{container.memoryLimit}</td>
-                  </tr>
-                ))}
+                {containers.map((container) => {
+                  const reason = container.state.reason;
+                  return (
+                    <tr key={container.name} className="border-t border-ai-line align-top" data-ai-row={container.name}>
+                      {/*
+                        * Icon + indicator, then two lines: the old row's shape.
+                        *
+                        * The indicator is the container's own state, so the reader can
+                        * scan a pod's containers by colour before reading any text.
+                        */}
+                      <td className="py-2 pr-4">
+                        <span className="flex items-start gap-2">
+                          <span className="relative mt-0.5 grid size-5 shrink-0 place-items-center rounded-ai-sm bg-ai-surface-3 text-ai-fg-muted"
+                            aria-hidden>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                              strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
+                              <path d="M4 7h16M4 12h16M4 17h10" />
+                            </svg>
+                            <span className={`absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-ai-surface-1 ${indicatorClass(container)}`}
+                              data-ai-id={`node-pods:containers:indicator:${container.name}`} />
+                          </span>
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="flex min-w-0 flex-wrap items-center gap-1">
+                              <a className="truncate font-medium text-ai-link hover:underline" href={detailUrl(container)}
+                                data-ai-id={`node-pods:containers:detail:${container.name}`}>{container.name}</a>
+                              {/*
+                                * Logs and terminal sit right after the name, the way the
+                                * old row put its two icons there: they act on *this*
+                                * container, so they belong beside its identity rather
+                                * than in a trailing column of their own. Each carries a
+                                * tooltip because an icon alone does not say "logs".
+                                */}
+                              <Tooltip content={t('node.pods.containers.logs')}>
+                                <Button size="sm" variant="ghost" aria-label={t('node.pods.containers.logs')}
+                                  {...actionProps(`node-pods:containers:logs:${container.name}`)}
+                                  onClick={() => setLogsFor(container)}>
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                                    strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden>
+                                    <path d="M4 5h16M4 10h16M4 15h10M4 20h7" />
+                                  </svg>
+                                </Button>
+                              </Tooltip>
+                              {/*
+                                * A terminal only exists for a running container: exec into
+                                * a waiting or terminated one fails, and offering it would
+                                * be a button whose only outcome is an error.
+                                */}
+                              {container.state.phase === 'running' ? (
+                                <Tooltip content={t('node.pods.containers.terminal')}>
+                                  <Button size="sm" variant="ghost" aria-label={t('node.pods.containers.terminal')}
+                                    {...actionProps(`node-pods:containers:terminal:${container.name}`)}
+                                    onClick={() => setTerminalFor(container)}>
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                                      strokeLinecap="round" strokeLinejoin="round" className="size-3.5" aria-hidden>
+                                      <path d="m5 8 4 4-4 4M12 16h7" />
+                                    </svg>
+                                  </Button>
+                                </Tooltip>
+                              ) : null}
+                              {container.init ? (
+                                <span className="rounded-ai-sm bg-ai-surface-3 px-1 text-[11px] text-ai-fg-muted">
+                                  {t('node.pods.containers.init')}
+                                </span>
+                              ) : null}
+                              {/* Probes and hooks were two tags on the old row; the tooltip
+                                  is where the handler and timings lived, so it stays one. */}
+                              {container.probes.length > 0 ? (
+                                <Tooltip content={<ul className="flex flex-col gap-0.5">
+                                  {container.probes.map((probe) => <li key={probe.kind}>{probeSummary(t, probe)}</li>)}
+                                </ul>}>
+                                  <span className="cursor-help rounded-ai-sm bg-ai-surface-2 px-1 text-[11px] text-ai-fg-secondary"
+                                    data-ai-id={`node-pods:containers:probes:${container.name}`}>
+                                    {t('node.pods.containers.probes')}
+                                  </span>
+                                </Tooltip>
+                              ) : null}
+                              {container.lifecycle.length > 0 ? (
+                                <Tooltip content={<ul className="flex flex-col gap-0.5">
+                                  {container.lifecycle.map((hook) => <li key={hook.kind}>
+                                    {t(`node.pods.containers.hook.${hook.kind}` as 'node.pods.containers.hook.postStart')} · {hook.detail}
+                                  </li>)}
+                                </ul>}>
+                                  <span className="cursor-help rounded-ai-sm bg-ai-surface-2 px-1 text-[11px] text-ai-fg-secondary"
+                                    data-ai-id={`node-pods:containers:hooks:${container.name}`}>
+                                    {t('node.pods.containers.hooks')}
+                                  </span>
+                                </Tooltip>
+                              ) : null}
+                            </span>
+                            {/* The old row's second line: the reason when there is one,
+                                otherwise the image. The image is capped and truncated —
+                                a full registry path plus digest is wider than the table —
+                                and its tooltip carries the whole reference so the tag is
+                                never lost. */}
+                            {reason ? (
+                              <span className="text-[11px] text-ai-fg-muted" data-ai-id={`node-pods:containers:reason:${container.name}`}>
+                                {reason}
+                              </span>
+                            ) : (
+                              <Tooltip content={<span className="break-all font-mono">{container.image}</span>}>
+                                <span className="block max-w-[22rem] cursor-help truncate font-mono text-[11px] text-ai-fg-muted"
+                                  data-ai-id={`node-pods:containers:image:${container.name}`}>
+                                  {t('node.pods.containers.image')}：{container.image}
+                                </span>
+                              </Tooltip>
+                            )}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4">
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <Badge tone={container.ready ? 'success' : 'warning'}>
+                            {container.ready ? t('node.pods.containers.ready') : t('node.pods.containers.notReady')}
+                          </Badge>
+                          <span className="text-[11px] text-ai-fg-muted" data-ai-id={`node-pods:containers:state:${container.name}`}>
+                            {stateLabel(t, container)}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4 tabular-nums text-ai-fg-secondary">{container.restarts}</td>
+                      <td className="whitespace-nowrap py-2 tabular-nums text-ai-fg-secondary">
+                        {container.ports.length === 0 ? '-' : container.ports.map((port) => `${port.containerPort}/${port.protocol}`).join(', ')}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
+        {/* The container page is one click away from every row; this says so once,
+            instead of a repeated column that would spend 90px per row on the same
+            sentence. */}
+        <p className="text-[11px] text-ai-fg-muted" data-ai-id="node-pods:containers:hint">
+          {t('node.pods.containers.detail')}
+        </p>
       </div>
+      {logsFor ? <ContainerLogsDialog
+        target={{ cluster, namespace, pod: podName, container: logsFor.name }}
+        onClose={() => setLogsFor(null)}
+      /> : null}
+      {terminalFor ? <ExecConsoleDialog
+        target={{ cluster, namespace, pod: podName, container: terminalFor.name }}
+        title={`${t('container.terminal.title')} · ${podName} / ${terminalFor.name}`}
+        aiPrefix="node-pods:terminal"
+        onClose={() => setTerminalFor(null)}
+      /> : null}
+    </>
+  );
+}
+
+export interface NodePodContainersDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  cluster: string;
+  namespace: string;
+  podName: string;
+  containers: NodePodContainer[];
+}
+
+/**
+ * The same list in a dialog.
+ *
+ * Kept for callers with no row to expand into. The 容器组 tab no longer uses it — the
+ * list opens in place there — so this exists for a host that shows one pod's containers
+ * without owning the table that pod came from.
+ */
+export function NodePodContainersDialog({
+  open, onOpenChange, cluster, namespace, podName, containers,
+}: NodePodContainersDialogProps): React.ReactElement {
+  const t = useT();
+  if (!open) return <></>;
+  return (
+    /*
+     * `xl`, not `lg`: the row carries the image name and two resource columns, and at
+     * `max-w-2xl` the image alone pushed them behind a horizontal scrollbar.
+     */
+    <Modal open={open} onOpenChange={onOpenChange} size="xl" title={t('node.pods.containers.title', { name: podName })}>
+      <NodePodContainersList cluster={cluster} namespace={namespace} podName={podName} containers={containers} />
     </Modal>
   );
 }

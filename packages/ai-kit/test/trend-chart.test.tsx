@@ -91,4 +91,28 @@ describe('TrendChart', () => {
     expect(view.container.querySelector('[data-ai-trend-area]')).toBeNull();
     expect(view.container.querySelector('[data-ai-trend-readout]')).toBeNull();
   });
+
+  /*
+   * The drawing height is a prop because one page needs two sizes: a panel plot (96,
+   * the original `h-24`) and a row-internal sparkline (~40) that four times over has
+   * to fit inside a single table cell without stretching the row. Both are asserted —
+   * a default that silently changed would resize every existing panel.
+   */
+  it('draws at the default height, and at the height the host asks for', () => {
+    const view = render(<TrendChart label="Default" emptyText="Empty" start={0} end={100}
+      points={[{ at: 0, value: 1 }, { at: 100, value: 2 }]} />);
+    const svg = view.container.querySelector('svg')!;
+    const defaultPath = svg.querySelector('path')!.getAttribute('d');
+    expect(svg).toHaveAttribute('data-ai-trend-height', '96');
+    expect(svg.style.height).toBe('96px');
+
+    view.rerender(<TrendChart label="Compact" emptyText="Empty" start={0} end={100} height={40}
+      points={[{ at: 0, value: 1 }, { at: 100, value: 2 }]} />);
+    const compact = view.container.querySelector('svg')!;
+    expect(compact).toHaveAttribute('data-ai-trend-height', '40');
+    expect(compact.style.height).toBe('40px');
+    // The drawing itself is unchanged: the viewBox scales, the path is not re-derived.
+    expect(compact).toHaveAttribute('viewBox', '0 0 100 30');
+    expect(compact.querySelector('path')).toHaveAttribute('d', defaultPath!);
+  });
 });

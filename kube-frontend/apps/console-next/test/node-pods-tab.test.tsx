@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n';
@@ -7,22 +7,42 @@ import { NodeResourcesPanel } from '@/pages/cluster/NodeResourcesPanel';
 /**
  * The 容器组 tab of the node detail.
  *
- * It used to render three columns (名称 / 项目 / 状态) while the old console's card carried
- * the pod IP, a per-pod CPU/memory reading and an expandable container list — the data was
- * in the response all along, the tab just never mapped it. These assertions are the ones a
- * reader would make: the IP matches the object, an unreported metric is "-" and not 0, and
- * the container counter opens a list of that pod's containers.
+ * Two rounds of failures live behind these assertions, and both looked finished:
  *
- * They are also the guard against the failure mode that produced the bug: a list that
- * looks finished with the three generic columns and passes every gate.
+ * 1. The tab rendered three columns (名称 / 项目 / 状态) while the old console's card
+ *    carried the pod IP, a container counter, four per-pod readings and an expandable
+ *    container list. Every gate passed; the data had been in the response all along.
+ * 2. Every CPU/内存 cell read `-` against a 200 response with 174 series, because the
+ *    metrics read asked for a range and parsed the instant field.
+ *
+ * So the assertions here are the ones a reader would make — the value matches the
+ * series, an unreported metric is `-` and not 0, the curve exists, the container dialog
+ * carries what the old row carried — rather than "a cell exists".
  */
 
 const POD = {
-  metadata: { name: 'api-0', namespace: 'llm-apps', creationTimestamp: '2026-11-21T10:00:00Z' },
+  metadata: {
+    name: 'api-0',
+    namespace: 'llm-apps',
+    creationTimestamp: '2026-11-21T10:00:00Z',
+    annotations: {
+      'k8s.v1.cni.cncf.io/networks-status': JSON.stringify([
+        { name: 'calico', ips: ['10.233.71.9'] },
+        { name: 'sriov', ips: ['192.168.10.5'] },
+      ]),
+    },
+  },
   spec: {
     nodeName: 'node-a',
     containers: [
-      { name: 'api', image: 'registry/api:1.4', resources: { requests: { cpu: '250m' }, limits: { memory: '2Gi' } } },
+      {
+        name: 'api',
+        image: 'registry/api:1.4',
+        ports: [{ containerPort: 8080, protocol: 'TCP' }],
+        readinessProbe: { httpGet: { path: '/health', port: 8080, scheme: 'HTTP' }, initialDelaySeconds: 5, timeoutSeconds: 2 },
+        lifecycle: { preStop: { exec: { command: ['/bin/drain'] } } },
+        resources: { requests: { cpu: '250m' }, limits: { memory: '2Gi' } },
+      },
       { name: 'sidecar', image: 'registry/envoy:1.30', resources: {} },
     ],
     initContainers: [{ name: 'init-db', image: 'registry/wait:1' }],
@@ -31,31 +51,81 @@ const POD = {
     phase: 'Running',
     podIP: '10.233.71.9',
     containerStatuses: [
-      { name: 'api', ready: true, restartCount: 2 },
-      { name: 'sidecar', ready: false, restartCount: 0 },
+      { name: 'api', ready: true, restartCount: 2, state: { running: {} } },
+      { name: 'sidecar', ready: false, restartCount: 0, state: { waiting: { reason: 'CrashLoopBackOff' } } },
+    ],
+    initContainerStatuses: [
+      { name: 'init-db', ready: false, restartCount: 1, state: { terminated: { exitCode: 0, reason: 'Completed' } } },
     ],
   },
 };
 
-interface Reads { pods: number; metrics: number }
+interface Reads { pods: number; metrics: number; trends: number }
 
-function stub(options: { metricsFail?: boolean; memoryMissing?: boolean } = {}): Reads {
-  const reads: Reads = { pods: 0, metrics: 0 };
+function stub(options: {
+  metricsFail?: boolean;
+  trendsFail?: boolean;
+  memoryMissing?: boolean;
+  noTrends?: boolean;
+  /** Every working container reports ready, so the pod's own status is `running`. */
+  allReady?: boolean;
+} = {}): Reads {
+  const reads: Reads = { pods: 0, metrics: 0, trends: 0 };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     if (url.pathname.endsWith('/pods') && url.searchParams.has('nodeName')) {
       reads.pods += 1;
-      return Response.json({ items: [POD], metadata: {} });
+      const pod = options.allReady
+        ? {
+            ...POD,
+            status: {
+              ...POD.status,
+              containerStatuses: POD.status.containerStatuses.map((status) => ({ ...status, ready: true })),
+            },
+          }
+        : POD;
+      return Response.json({ items: [pod], metadata: {} });
     }
     if (url.pathname.includes('/monitoring.kubesphere.io/v1alpha3/nodes/')) {
+      const metricsFilter = url.searchParams.get('metrics_filter') ?? '';
+      // A trend read is the one that carries a window; the current-value read asks for
+      // `last=true` and has neither `start` nor `step`.
+      if (url.searchParams.has('start') || url.searchParams.has('step')) {
+        reads.trends += 1;
+        if (options.trendsFail) return new Response('no monitoring backend', { status: 503 });
+        if (options.noTrends) return Response.json({ results: [] });
+        /*
+         * Samples inside the requested window. A fixed timestamp would fall outside the
+         * rolling `now - 1h` window and the chart would (correctly) draw nothing, which
+         * is a property of the window rather than of the panel.
+         */
+        const end = Number(url.searchParams.get('end') ?? Math.floor(Date.now() / 1000));
+        return Response.json({
+          results: [
+            { metric_name: 'pod_cpu_usage', data: { resultType: 'matrix', result: [
+              { metric: { namespace: 'llm-apps', pod: 'api-0' }, values: [[end - 120, '0.30'], [end - 60, '0.42']] },
+            ] } },
+            { metric_name: 'pod_gpu_usage', data: { resultType: 'matrix', result: [
+              { metric: { namespace: 'llm-apps', pod: 'api-0' }, values: [[end - 120, '1'], [end - 60, '1']] },
+            ] } },
+          ],
+        });
+      }
       reads.metrics += 1;
       if (options.metricsFail) return new Response('no monitoring backend', { status: 503 });
+      // The instant shape: `value`, not `values`. A matrix here is covered by the
+      // api-client test; the panel only needs to render what the reader is given.
+      expect(metricsFilter).toContain('pod_gpu_usage$');
       return Response.json({
         results: [
           { metric_name: 'pod_cpu_usage', data: { result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, value: [1, '0.42'] }] } },
+          { metric_name: 'pod_gpu_usage', data: { result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, value: [1, '1'] }] } },
           ...(options.memoryMissing
             ? []
-            : [{ metric_name: 'pod_memory_usage_wo_cache', data: { result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, value: [1, '268435456'] }] } }]),
+            : [
+                { metric_name: 'pod_memory_usage_wo_cache', data: { result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, value: [1, '268435456'] }] } },
+                { metric_name: 'pod_gpu_memory_usage', data: { result: [{ metric: { namespace: 'llm-apps', pod: 'api-0' }, value: [1, '12152995840'] }] } },
+              ]),
         ],
       });
     }
@@ -75,39 +145,71 @@ function renderPanel(kind: 'pods' | 'events' = 'pods') {
   );
 }
 
+const cell = (handle: string): HTMLElement | null =>
+  document.querySelector(`[data-ai-id="${handle}"]`) as HTMLElement | null;
+
+/**
+ * The cell, or throw.
+ *
+ * Inside `waitFor` a throw is a retry, which is exactly the semantics wanted: the
+ * element may not exist yet. Outside it, a missing cell fails the test with the handle
+ * in the message instead of a `null` dereference.
+ */
+function mustCell(handle: string): HTMLElement {
+  const node = cell(handle);
+  if (!node) throw new Error(`missing [data-ai-id="${handle}"]`);
+  return node;
+}
+
+/**
+ * The trend read only starts once the pod list has resolved (it needs the visible keys),
+ * so the sparkline assertions wait for two chained queries. The default one-second
+ * `waitFor` is shorter than that chain on a loaded machine.
+ */
+const SETTLED = { timeout: 5000 };
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('node detail 容器组 tab', () => {
-  it('renders the seven columns the old card carried, keeping 项目 and 状态', async () => {
+  it('renders the columns the old card carried, GPU first among the readings', async () => {
     stub();
     renderPanel();
     const header = await waitFor(() => {
       const row = document.querySelector('[data-ai-id="node-detail:pods"] thead');
-      expect(row).toBeTruthy();
+      if (!row) throw new Error('the pods table has no header yet');
       return row as HTMLElement;
     });
-    const labels = [...header.querySelectorAll('th')].map((cell) => cell.textContent?.trim() ?? '');
-    for (const expected of ['名称', '项目', '状态', '容器组 IP', 'CPU', '内存', '容器']) {
+    const labels = [...header.querySelectorAll('th')].map((th) => th.textContent?.trim() ?? '');
+    for (const expected of ['名称', '项目', '容器组 IP', 'GPU 用量', 'GPU 显存用量', 'CPU', '内存']) {
       expect(labels).toContain(expected);
     }
-    // 项目 stays before the new IP column: the tab's own columns keep their order.
+    // 容器, 创建时间 and 状态 are gone: the counter is a badge beside the name, and the
+    // status, its reason and the timestamp share the name cell's second line — the old
+    // card's reading order, and three fewer columns on a 20-row table.
+    expect(labels).not.toContain('容器');
+    expect(labels).not.toContain('创建时间');
+    expect(labels).not.toContain('状态');
+    // 项目 stays before the IP column: the tab's own columns keep their order.
     expect(labels.indexOf('项目')).toBeLessThan(labels.indexOf('容器组 IP'));
+    // GPU before CPU — an AI-compute console reads the accelerator first.
+    expect(labels.indexOf('GPU 用量')).toBeLessThan(labels.indexOf('CPU'));
   });
 
-  it('shows the object’s pod IP and the monitoring values', async () => {
+  it('shows the object’s pod IP and every reading the monitoring API reports', async () => {
     stub();
     renderPanel();
-    const ip = await waitFor(() => {
-      const cell = document.querySelector('[data-ai-id="node-pods:pod-ip"]');
-      expect(cell).toBeTruthy();
-      return cell as HTMLElement;
-    });
+    const ip = await waitFor(() => mustCell('node-pods:pod-ip'));
     expect(ip.textContent?.trim()).toBe('10.233.71.9');
+    // The second address is a badge, not a second column: the old card's `+N` tooltip.
+    expect(cell('node-pods:pod-ip-more')?.textContent?.trim()).toBe('+1');
+
     await waitFor(() => {
-      expect(document.querySelector('[data-ai-id="node-pods:cpu"]')?.textContent?.trim()).toBe('420 m');
-      expect(document.querySelector('[data-ai-id="node-pods:memory"]')?.textContent?.trim()).toBe('256.00 MiB');
+      expect(cell('node-pods:cpu')?.textContent?.trim()).toBe('420 m');
+      expect(cell('node-pods:memory')?.textContent?.trim()).toBe('256.00 MiB');
+      expect(cell('node-pods:gpu')?.textContent?.trim()).toBe('1 卡');
+      expect(cell('node-pods:gpuMemory')?.textContent?.trim()).toBe('11.32 GiB');
     });
   });
 
@@ -115,45 +217,161 @@ describe('node detail 容器组 tab', () => {
     stub({ memoryMissing: true });
     renderPanel();
     await waitFor(() => {
-      expect(document.querySelector('[data-ai-id="node-pods:cpu"]')?.textContent?.trim()).toBe('420 m');
+      expect(cell('node-pods:cpu')?.textContent?.trim()).toBe('420 m');
     });
     // The absent series must not become "0 B": unreported and idle are different facts.
-    expect(document.querySelector('[data-ai-id="node-pods:memory"]')?.textContent?.trim()).toBe('-');
+    expect(cell('node-pods:memory')?.textContent?.trim()).toBe('-');
+    expect(cell('node-pods:gpuMemory')?.textContent?.trim()).toBe('-');
   });
 
-  it('keeps the rows when monitoring fails, and says why the two columns are empty', async () => {
-    stub({ metricsFail: true });
+  it('draws a sparkline under each reading, and none when the metric has no series', async () => {
+    stub({ memoryMissing: true });
     renderPanel();
-    const notice = await waitFor(() => {
-      const node = document.querySelector('[data-ai-id="node-pods:metrics-unavailable"]');
-      expect(node).toBeTruthy();
-      return node as HTMLElement;
-    });
-    expect(notice.textContent).toContain('监控不可用');
-    // The pod row itself is still true: a monitoring outage must not hide the list.
-    expect(document.querySelector('[data-ai-id="node-pods:pod-ip"]')?.textContent?.trim()).toBe('10.233.71.9');
-    expect(document.querySelector('[data-ai-id="node-pods:cpu"]')?.textContent?.trim()).toBe('-');
+    // CPU and GPU have trend series; memory does not, so its cell has no plot.
+    await waitFor(() => {
+      expect(cell('node-pods:trend:cpu:api-0')).toBeTruthy();
+      expect(cell('node-pods:trend:gpu:api-0')).toBeTruthy();
+    }, SETTLED);
+    expect(cell('node-pods:trend:memory:api-0')).toBeNull();
+    // The plot is a drawing, not a placeholder: it carries a path with two points.
+    const svg = mustCell('node-pods:trend:cpu:api-0').querySelector('svg');
+    expect(svg).toBeTruthy();
+    expect(mustCell('node-pods:trend:cpu:api-0').getAttribute('data-ai-points')).toBe('2');
+    // 40px: four of these share a row with the value, inside one table cell.
+    expect(svg!.getAttribute('data-ai-trend-height')).toBe('40');
   });
 
-  it('opens the container list from the counter, init containers first', async () => {
+  /*
+   * No time-range control on this tab.
+   *
+   * The curves cover one fixed hour. A picker above a list reads as a filter on the rows
+   * — the reader expects the table to narrow, not four sparklines to re-sample — and it
+   * was the only control here that did not act on the list. Trends over another period
+   * belong on the 监控 tab, which owns a window for the whole page. The assertion is that
+   * no such control exists, so adding one back is a deliberate change, not a drift.
+   */
+  it('draws the curves over one fixed window, with no time-range control', async () => {
+    const reads = stub();
+    renderPanel();
+    // The trend read starts after the pod list resolves, so the curve arrives a beat later.
+    await waitFor(() => expect(cell('node-pods:trend:cpu:api-0')).toBeTruthy(), SETTLED);
+    expect(reads.trends).toBe(1);
+    expect(cell('node-pods:trend-window')).toBeNull();
+  });
+
+  it('keeps the status, its reason and the age in the name cell', async () => {
     stub();
     renderPanel();
-    const counter = await waitFor(() => {
-      const node = document.querySelector('[data-ai-id="node-pods:containers:api-0"]');
-      expect(node).toBeTruthy();
-      return node as HTMLElement;
-    });
-    // One of three containers is ready (init containers report no status).
-    expect(counter.textContent?.trim()).toBe('1/3');
-    fireEvent.click(counter);
-    const dialog = await waitFor(() => {
-      const node = document.querySelector('[data-ai-id="node-pods:containers:dialog"]');
-      expect(node).toBeTruthy();
-      return node as HTMLElement;
-    });
-    const rows = [...dialog.querySelectorAll('[data-ai-row]')].map((row) => row.getAttribute('data-ai-row'));
+    await waitFor(() => {
+      // The fixture's init container completed, but its sidecar is in CrashLoopBackOff,
+      // so the pod is `waiting`: the name cell's second line carries the badge, the
+      // kubectl reason and no timestamp (a pod that is not running shows why, not when).
+      expect(cell('node-pods:status:api-0')?.textContent?.trim()).toBe('等待中');
+      expect(cell('node-pods:status-reason')?.textContent?.trim()).toBe('CrashLoopBackOff');
+    }, SETTLED);
+    expect(cell('node-pods:created-at')?.textContent?.trim()).toBe('');
+  });
+
+  it('shows the creation time for a pod whose containers are all ready', async () => {
+    stub({ allReady: true });
+    renderPanel();
+    await waitFor(() => {
+      expect(cell('node-pods:created-at')?.textContent?.trim()).toBe('2026-11-21 18:00:00');
+    }, SETTLED);
+  });
+
+  it('keeps the rows when monitoring fails, and says why the readings are empty', async () => {
+    stub({ metricsFail: true });
+    renderPanel();
+    const notice = await waitFor(() => mustCell('node-pods:metrics-unavailable'));
+    expect(notice.textContent).toContain('监控不可用');
+    // The pod row itself is still true: a monitoring outage must not hide the list.
+    expect(cell('node-pods:pod-ip')?.textContent?.trim()).toBe('10.233.71.9');
+    expect(cell('node-pods:cpu')?.textContent?.trim()).toBe('-');
+    // With no metrics there is nothing to plot; and there is never a window control to
+    // choose (the curves cover one fixed hour).
+    expect(cell('node-pods:trend-window')).toBeNull();
+  });
+
+  /*
+   * The container list opens **in the row**, the way the old card expanded under the pod.
+   *
+   * A dialog per pod was one extra action for something the card showed in place, and
+   * comparing two pods' containers meant opening and closing an overlay. The row itself
+   * is the click target; the disclosure control stays for keyboard and screen readers.
+   */
+  it('expands the container list in the row, init containers first and completed ones ready', async () => {
+    stub();
+    renderPanel();
+    const counter = await waitFor(() => mustCell('node-pods:containers:api-0'));
+    // api is ready, sidecar is not, and the completed init container counts as ready.
+    expect(counter.textContent?.trim()).toBe('2/3');
+    expect(cell('node-pods:containers:dialog')).toBeNull();
+
+    // Clicking the row (not the counter) opens it.
+    const row = mustCell('node-pods:containers:api-0').closest('tr')!;
+    fireEvent.click(row);
+    const list = await waitFor(() => mustCell('node-pods:containers:dialog'));
+    const rows = [...list.querySelectorAll('[data-ai-row]')].map((entry) => entry.getAttribute('data-ai-row'));
     expect(rows).toEqual(['init-db', 'api', 'sidecar']);
-    expect(within(dialog).getByText('registry/api:1.4')).toBeTruthy();
+    // The image is the name cell's second line when the container has no reason, as on
+    // the old row; assert on the rendered row rather than on a standalone text node.
+    expect(list.textContent).toContain('registry/api:1.4');
+    // The completed init container is not labelled "not ready" any more.
+    const initRow = list.querySelector('[data-ai-row="init-db"]') as HTMLElement;
+    expect(initRow.textContent).toContain('已完成');
+
+    // The disclosure control says it is open, and a second click on the row closes it.
+    expect(mustCell('node-pods:expand:llm-apps/api-0').getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(row);
+    await waitFor(() => expect(cell('node-pods:containers:dialog')).toBeNull());
+  });
+
+  /*
+   * The container row keeps the old console's shape: an icon with a state dot, a name
+   * cell whose second line is the reason or the image, then state / restarts / ports /
+   * requests / limits, with logs and terminal as icon actions.
+   */
+  it('lays the container row out as icon, name+actions+image, state, restarts, ports', async () => {
+    stub();
+    renderPanel();
+    fireEvent.click((await waitFor(() => mustCell('node-pods:containers:api-0'))).closest('tr')!);
+    const dialog = await waitFor(() => mustCell('node-pods:containers:dialog'));
+    const apiRow = dialog.querySelector('[data-ai-row="api"]') as HTMLElement;
+    // Ports, in the old row's `containerPort/protocol` shape.
+    expect(apiRow.textContent).toContain('8080/TCP');
+    // The state dot beside the icon is the container's own state, not its readiness.
+    expect(cell('node-pods:containers:indicator:api')).toBeTruthy();
+    /*
+     * Requests and limits are not columns any more: they are one click away on the
+     * container's own page, and two columns of them pushed the row into a horizontal
+     * scrollbar. The absence is asserted so they are not silently added back.
+     */
+    expect(cell('node-pods:containers:requests:api')).toBeNull();
+    expect(cell('node-pods:containers:limits:api')).toBeNull();
+    // The image is the name cell's second line when there is no reason, capped so a
+    // long registry path cannot widen the table, with the full reference in a tooltip.
+    const image = mustCell('node-pods:containers:image:api');
+    expect(image.textContent).toContain('registry/api:1.4');
+    expect(image.className).toContain('truncate');
+    expect(image.className).toContain('max-w-');
+    // Probes and hooks are chips whose tooltip names the handler.
+    expect(cell('node-pods:containers:probes:api')).toBeTruthy();
+    expect(cell('node-pods:containers:hooks:api')).toBeTruthy();
+    // The container's own state, which is why a badge alone is not enough.
+    expect(cell('node-pods:containers:state:api')?.textContent?.trim()).toBe('运行中');
+    expect(cell('node-pods:containers:state:sidecar')?.textContent?.trim()).toBe('CrashLoopBackOff');
+    // Logs for every container; a terminal only for a running one. Both live in the
+    // name cell, beside the container they act on, and carry a tooltip because an icon
+    // alone does not say "logs".
+    expect(cell('node-pods:containers:logs:api')).toBeTruthy();
+    expect(cell('node-pods:containers:terminal:api')).toBeTruthy();
+    expect(cell('node-pods:containers:terminal:sidecar')).toBeNull();
+    expect(apiRow.contains(cell('node-pods:containers:logs:api'))).toBe(true);
+    expect(cell('node-pods:containers:logs:api')!.getAttribute('aria-label')).toBe('日志');
+    // The container's own page is one click away from its name.
+    expect(cell('node-pods:containers:detail:api')?.getAttribute('href'))
+      .toContain('/projects/llm-apps/pods/api-0/containers/api');
   });
 
   /*
@@ -166,21 +384,13 @@ describe('node detail 容器组 tab', () => {
   it('offers a labelled clear button in the search box', async () => {
     stub();
     renderPanel();
-    const search = await waitFor(() => {
-      const node = document.querySelector('[data-ai-id="node-pods:search"]');
-      expect(node).toBeTruthy();
-      return node as HTMLInputElement;
-    });
+    const search = await waitFor(() => mustCell('node-pods:search') as HTMLInputElement);
     fireEvent.change(search, { target: { value: 'api' } });
-    const clear = await waitFor(() => {
-      const node = document.querySelector('[data-ai-id="node-pods:search:clear"]');
-      expect(node).toBeTruthy();
-      return node as HTMLElement;
-    });
+    const clear = await waitFor(() => mustCell('node-pods:search:clear'));
     // The accessible name is the translated sentence, not ai-kit's built-in wording.
     expect(clear.getAttribute('aria-label')).toBe('清除按名称搜索');
     fireEvent.click(clear);
-    expect((document.querySelector('[data-ai-id="node-pods:search"]') as HTMLInputElement).value).toBe('');
-    expect(document.querySelector('[data-ai-id="node-pods:search:clear"]')).toBeNull();
+    expect((cell('node-pods:search') as HTMLInputElement).value).toBe('');
+    expect(cell('node-pods:search:clear')).toBeNull();
   });
 });

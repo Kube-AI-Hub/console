@@ -28,6 +28,16 @@ export interface TrendChartProps extends React.HTMLAttributes<HTMLDivElement> {
   emptyText: string;
   /** A missing scrape beyond this interval starts a separate line, never a fake zero. */
   maxGap?: number;
+  /**
+   * Drawing height in CSS pixels.
+   *
+   * The 24-unit viewBox is scaled to this box, so only the aspect ratio changes; the
+   * stroke keeps its width through `vectorEffect="non-scaling-stroke"`. Defaults to 96
+   * (the original `h-24`), which is the right size for a panel. A row-internal
+   * sparkline — the node detail's per-pod curves — asks for ~40 so four of them fit
+   * inside one table cell without stretching the row.
+   */
+  height?: number;
   interactive?: boolean;
   showAxes?: boolean;
   showGrid?: boolean;
@@ -101,6 +111,7 @@ export function TrendChart({
   label,
   emptyText,
   maxGap,
+  height = 96,
   interactive = false,
   showAxes = false,
   showGrid = false,
@@ -167,10 +178,12 @@ export function TrendChart({
       data-ai-cursor-at={selectedAt ?? undefined}
     >
       <div className={showAxes ? 'relative pl-9' : undefined}>
-      {showAxes ? <div className="absolute inset-y-0 left-0 flex h-24 flex-col justify-between text-[10px] tabular-nums text-ai-fg-muted">
+      {showAxes ? <div className="absolute inset-y-0 left-0 flex flex-col justify-between text-[10px] tabular-nums text-ai-fg-muted"
+        style={{ height }}>
         <span>{formatValue(high)}</span><span>{formatValue((low + high) / 2)}</span><span>{formatValue(low)}</span>
       </div> : null}
-      <svg viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label} className={cn('h-24 w-full', interactive && 'cursor-crosshair')}>
+      <svg viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label}
+        className={cn('w-full', interactive && 'cursor-crosshair')} style={{ height }} data-ai-trend-height={height}>
         {showGrid ? [0, 10, 20, 30].map((at) => <line key={at} x1="0" y1={at} x2="100" y2={at}
           stroke="currentColor" opacity=".12" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />) : null}
         {area ? lines.flatMap((line) => {
