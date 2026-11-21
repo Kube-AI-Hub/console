@@ -54,9 +54,9 @@ export function NodeHardwarePanel({ cluster, node }: { cluster: string; node: No
           { key: 'numa', title: t('node.hardware.numa'), render: (row) => row.numa ?? '-' },
           { key: 'vendor', title: t('cluster.gpu.column.vendor'), render: (row) => row.vendor ? vendorName(row.vendor) : '-' },
           { key: 'mode', title: t('cluster.gpu.column.mode'), render: (row) => row.mode || '-' },
-          { key: 'vgpu', title: t('cluster.gpu.column.vgpu'), className: 'whitespace-nowrap', render: (row) => `${row.vgpuUsed}/${row.vgpuTotal}` },
-          { key: 'core', title: t('cluster.gpu.column.core'), className: 'whitespace-nowrap', render: (row) => `${row.coreUsed}/${row.coreTotal}` },
-          { key: 'memory', title: t('cluster.gpu.column.memory'), className: 'whitespace-nowrap', render: (row) => row.memoryTotalMiB > 0 ? `${formatGpuMemory(row.memoryUsedMiB)} / ${formatGpuMemory(row.memoryTotalMiB)}` : '-' },
+          { key: 'vgpu', title: t('node.hardware.column.vgpu'), className: 'whitespace-nowrap', render: (row) => `${row.vgpuUsed}/${row.vgpuTotal}` },
+          { key: 'core', title: t('node.hardware.column.core'), className: 'whitespace-nowrap', render: (row) => `${row.coreUsed}/${row.coreTotal}` },
+          { key: 'memory', title: t('node.hardware.column.memory'), className: 'whitespace-nowrap', render: (row) => row.memoryTotalMiB > 0 ? `${formatGpuMemory(row.memoryUsedMiB)} / ${formatGpuMemory(row.memoryTotalMiB)}` : '-' },
         ]} />}
     </section>
     <section className="rounded-ai-lg border border-ai-line bg-ai-surface-1 p-4" data-ai-id="node-detail:rdma">

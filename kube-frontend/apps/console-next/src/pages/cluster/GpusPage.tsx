@@ -170,7 +170,7 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
         {
           key: 'memory',
           hideable: true,
-          title: t('cluster.gpu.column.memory'),
+          title: t('cluster.gpu.list.column.memory'),
           width: 210,
           render: (row) => <MetricCell className="whitespace-nowrap" value={row.memoryTotalMiB > 0 ? `${formatGpuMemory(row.memoryUsedMiB)} / ${formatGpuMemory(row.memoryTotalMiB)}` : '-'} />,
         },
@@ -181,10 +181,10 @@ export function GpusPage({ cluster }: GpusPageProps): React.ReactElement {
           width: 120,
           render: (row) => <span className="whitespace-nowrap text-ai-fg-secondary" title={row.vendor}>{vendorLabel(row.vendor)}</span>,
         },
-        { key: 'numa', title: t('cluster.gpu.detail.numa'), hideable: true, render: (row) => row.numa ?? '-' },
+        { key: 'numa', title: t('cluster.gpu.list.column.numa'), hideable: true, render: (row) => row.numa ?? '-' },
         { key: 'mode', title: t('cluster.gpu.detail.mode'), hideable: true, render: (row) => <span className="whitespace-nowrap">{modeLabel(row)}</span> },
         { key: 'vgpu', title: t('cluster.gpu.detail.vgpu'), hideable: true, render: (row) => <span className="whitespace-nowrap">{formatGpuUsage(row.vgpuUsed, row.vgpuTotal, '')}</span> },
-        { key: 'core', title: t('cluster.gpu.detail.core'), hideable: true, render: (row) => <span className="whitespace-nowrap">{formatGpuUsage(row.coreUsed, row.coreTotal, '')}</span> },
+        { key: 'core', title: t('cluster.gpu.list.column.core'), hideable: true, render: (row) => <span className="whitespace-nowrap">{formatGpuUsage(row.coreUsed, row.coreTotal, '')}</span> },
       ],
       empty: { title: list.search || Object.values(applied).some(Boolean) ? t('gpu.list.noMatch') : t('cluster.gpu.emptyTitle'), description: t('cluster.gpu.emptyDescription') },
       labels: {
