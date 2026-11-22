@@ -1,0 +1,42 @@
+id: TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-01
+level: 3
+suite: point
+module: kube-frontend
+submodule: access-control
+feature: workspace-projects
+title: 企业空间项目列表 · 九列、服务端分页/排序/搜索
+entry_url: '{BASE_URL}/kube-frontend/workspaces/llm-apps/projects'
+prd: prd/kube-frontend/access-control/workspace-projects.md
+design: design/kube-frontend/access-control/workspace-projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-01
+
+story:
+- US1
+
+product: 企业空间下的项目列表，与集群项目页同一张表：九列、服务端分页/排序/名称搜索，作用域由 labelSelector 表达。
+preconditions:
+- 已登录，且有该企业空间的权限
+- 该企业空间下至少有两个项目
+steps:
+- 打开企业空间项目列表，读取表头与请求的查询串
+- 读取一个带别名的项目的名称列
+- 点名称列链接，观察是否整页刷新
+- 切到第 2 页，再改每页条数为 20
+- 点「创建时间」表头两次，再点第三次
+- 在搜索框输入一个项目名片段
+expected:
+- 表头九列：名称/状态/租户/GPU 用量/GPU 显存用量/CPU 使用率/内存使用率/容器组数/创建时间，没有独立别名列
+- 请求带 labelSelector=kubesphere.io/workspace=<ws>、page、limit、sortBy、ascending
+- 名称列显示「别名(名称)」；无别名时只显示名称
+- 名称链接用前端路由（地址变化但无整页刷新），目标为 <ws>/clusters/<cluster>/projects/<ns>/overview
+- 翻页与改每页条数都改变请求参数并回到第 1 页；排序第三次点击回到默认升序
+- 搜索发出 name=<keyword>（服务端），不是浏览器过滤
+- 指标口径与集群项目页一致：CPU 低于 1 核按毫核，未上报显示 "-"
+troubleshoot:
+- 请求带 limit=-1：仍在用 workspaceDetailApi.projects，该方法不分页
+- 行数包含其它企业空间的项目：labelSelector 拼错或未发送
+- 名称链接整页刷新：用了 <a href> 而不是前端路由 Link
+update_automation:
+- 句柄 workspace-projects:search / workspace-projects:columns / workspace-projects:link:<name>

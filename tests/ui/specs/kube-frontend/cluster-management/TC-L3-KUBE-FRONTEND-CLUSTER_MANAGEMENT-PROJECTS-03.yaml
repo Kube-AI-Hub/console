@@ -1,0 +1,36 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-03
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: projects
+title: 项目列表 · GPU 用量与显存（集合路径）
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
+prd: prd/kube-frontend/cluster-management/projects.md
+design: design/kube-frontend/cluster-management/projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-03
+
+story:
+- US1
+
+product: 项目列表显示 GPU 用量与 GPU 显存两列，位于 CPU 之前。取值来自 monitoring 的 namespaces 集合路径。
+preconditions:
+- 已登录，且有集群权限
+- 集群可访问 monitoring.kubesphere.io
+steps:
+- 用 API 读 /kapis/monitoring.kubesphere.io/v1alpha3/namespaces?metrics_filter=namespace_gpu_usage$|namespace_gpu_memory_usage$&last=true
+- 打开项目列表，读取表头顺序
+- 对比有序列的项目行与 API 返回
+- 找一个没有 GPU 序列的项目，读取它的两列
+expected:
+- 表头有 GPU 用量与 GPU 显存用量，且都在 CPU 使用率之前
+- 有序列的项目显示卡数与显存（如 12.1Gi）
+- 没有序列的项目显示 "-"，不是 "0 卡"
+- 有序列且值为 0 的项目显示 "0 卡"（真实零值与未上报可区分）
+troubleshoot:
+- 全为 "-"：读了 /cluster 作用域，该作用域对这些指标返回 results:null
+- 显存单位不对：按二进制单位换算
+update_automation:
+- 句柄 projects:gpu:<name> / projects:gpuMemory:<name>

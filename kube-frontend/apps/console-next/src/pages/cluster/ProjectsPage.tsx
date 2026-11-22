@@ -344,9 +344,10 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
         noMatchTitle: t('project.empty.noMatchTitle'),
         noMatchDescription: t('project.empty.noMatchDescription'),
       },
-      // A real narrowing: the tenant and alias filters can empty the page while the
-      // collection has rows.
-      narrowed: Boolean(tenantFilter.selector || aliasQuery),
+      // A real narrowing: any of the three filters can empty the page while the
+      // collection has rows. `status` has to be counted too — it was left out, so a
+      // status filter that matched nothing rendered the "no projects yet" copy.
+      narrowed: Boolean(tenantFilter.selector || aliasQuery || filters.status),
       pagination: { page: list.page, pageSize: list.pageSize, total, pageSizeOptions: [10, 20, 50, 100] },
       labels: {
         ...refresh.emptyLabels,
@@ -364,7 +365,7 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
     }),
     // `columns` and the filters are rebuilt from the queries above; every one of them
     // has to be a dependency or the schema would keep a stale option list.
-    [aliasFilter, aliasQuery, canCreate.data, columns, list, projectType, refresh, statusFilter, t, tenantFilter.selector, total, workspaceFilter],
+    [aliasFilter, aliasQuery, canCreate.data, columns, filters.status, list, projectType, refresh, statusFilter, t, tenantFilter.selector, total, workspaceFilter],
   );
 
   const columnKeys = React.useMemo(() => schema.columns.map((column) => column.key), [schema]);

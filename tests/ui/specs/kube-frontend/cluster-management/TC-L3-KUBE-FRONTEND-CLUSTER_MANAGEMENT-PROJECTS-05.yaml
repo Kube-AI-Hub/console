@@ -1,0 +1,40 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-05
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: projects
+title: 项目列表 · 名称与别名合并为「别名(名称)」
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
+prd: prd/kube-frontend/cluster-management/projects.md
+design: design/kube-frontend/cluster-management/projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-05
+
+story:
+- US1
+
+product: 名称列显示「别名(名称)」，别名缺失时只显示名称；列表没有独立的别名列。这是旧 console 的 getDisplayNameNew。
+preconditions:
+- 已登录，且有集群权限
+- 至少有一个项目设置了 kubesphere.io/alias-name 注解
+steps:
+- 用 API 找一个带别名注解的项目，记下注解值与名称
+- 打开项目列表，读取该项目的名称列
+- 找一个没有别名注解的项目，读取它的名称列
+- 读取表头，确认没有「别名」列
+- 在搜索框输入别名的一部分
+- 打开「显示列」，确认名称列不可隐藏
+expected:
+- 有注解的项目名称列显示「别名(名称)」，两者在同一格
+- 无注解的项目只显示名称
+- 表头没有「别名」列
+- 搜索别名片段能匹配到当前页的该项目（客户端包含匹配）
+- 名称列在列选择器里不可隐藏
+troubleshoot:
+- 只显示别名：丢了括号里的命名空间名，读者无法对应 kubectl get ns
+- 仍有别名列：读的是旧实现
+- 别名搜索无结果：搜索走了服务端 name 参数，而别名在注解里
+update_automation:
+- 名称链接句柄 projects:link:<name>

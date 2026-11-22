@@ -222,7 +222,7 @@ export function WorkspaceProjectsPage({ workspace }: WorkspaceProjectsPageProps)
         noMatchTitle: t('project.empty.noMatchTitle'),
         noMatchDescription: t('project.empty.noMatchDescription'),
       },
-      narrowed: Boolean(aliasQuery),
+      narrowed: Boolean(aliasQuery || filters.status),
       pagination: { page: list.page, pageSize: list.pageSize, total, pageSizeOptions: [10, 20, 50, 100] },
       labels: {
         ...refresh.emptyLabels,
@@ -238,7 +238,7 @@ export function WorkspaceProjectsPage({ workspace }: WorkspaceProjectsPageProps)
         clearSearch: t('common.clearSearch'),
       },
     }),
-    [aliasFilter, aliasQuery, canCreate.data, columns, list, refresh, statusFilter, t, total],
+    [aliasFilter, aliasQuery, canCreate.data, columns, filters.status, list, refresh, statusFilter, t, total],
   );
 
   const columnKeys = React.useMemo(() => schema.columns.map((column) => column.key), [schema]);

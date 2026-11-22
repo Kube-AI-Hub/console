@@ -1,0 +1,40 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-07
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: projects
+title: 项目列表 · 状态/租户/别名列头筛选与类型页签合取
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
+prd: prd/kube-frontend/cluster-management/projects.md
+design: design/kube-frontend/cluster-management/projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-07
+
+story:
+- US1
+
+product: 项目列表的三个列头筛选——状态（服务端 status 参数）、租户（下拉多选，服务端 labelSelector in (...)）、别名（客户端包含匹配）。租户条件与类型页签的选择器同时发送。
+preconditions:
+- 已登录，且有集群权限
+- 集群里至少有一个企业空间下有两个以上项目
+steps:
+- 打开项目列表，展开「状态」列头筛选，选择「删除中」
+- 观察请求的查询串与列表结果
+- 清除状态筛选；展开「租户(企业空间)」列头筛选，勾选一个企业空间
+- 观察请求的 labelSelector
+- 清除筛选；在「别名」筛选里输入一个别名片段
+- 点「清除全部条件」
+expected:
+- 状态筛选发出 status=Terminating（不是 fieldSelector），列表按该状态过滤
+- 租户筛选发出 kubesphere.io/workspace in (<ws>)，且仍带类型页签的条件 kubesphere.io/workspace!=system-workspace
+- 租户筛选的选项里有「未分配」，选择它时发出 !kubesphere.io/workspace，且与具名租户互斥
+- 别名筛选只对当前页做包含匹配，清除后恢复
+- 「清除全部条件」同时清空搜索与三个筛选，并回到第 1 页
+troubleshoot:
+- 状态筛选无效：用了 fieldSelector，未知键会被静默忽略并返回全量
+- 选中租户后系统项目仍出现：租户条件覆盖了类型页签的条件
+- 租户筛选为空：workspace in (...) 拼写错误
+update_automation:
+- 句柄 projects:filter:status / projects:filter:workspace / projects:filter:alias

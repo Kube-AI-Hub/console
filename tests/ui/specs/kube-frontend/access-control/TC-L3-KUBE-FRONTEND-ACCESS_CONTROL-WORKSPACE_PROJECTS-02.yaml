@@ -1,0 +1,44 @@
+id: TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-02
+level: 3
+suite: point
+module: kube-frontend
+submodule: access-control
+feature: workspace-projects
+title: 企业空间项目列表 · 行操作与创建（预置企业空间）
+entry_url: '{BASE_URL}/kube-frontend/workspaces/llm-apps/projects'
+prd: prd/kube-frontend/access-control/workspace-projects.md
+design: design/kube-frontend/access-control/workspace-projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-02
+
+story:
+- US2
+
+product: 企业空间项目页提供编辑信息、编辑配额、删除与创建；不提供「分配企业空间」，也没有「多集群项目」页签。
+preconditions:
+- 已登录，且有该企业空间的权限
+- 准备一个带时间戳的测试项目名
+steps:
+- 打开企业空间项目列表，读取行操作菜单
+- 读取页面上是否有「多集群项目」页签
+- 点「创建项目」，填写名称后提交，等待成功
+- 按名称搜索新项目，读取它的租户列
+- 在新项目上点「编辑信息」改别名，刷新后读取名称列
+- 在新项目上点「编辑配额」，保存后重开确认配额已写入
+- 在新项目上点「删除」，输入项目名确认
+- 清理：确认项目已消失
+expected:
+- 行操作只有「编辑信息 / 编辑配额 / 删除」，没有「分配企业空间」
+- 没有「多集群项目」页签（联邦项目是独立入口）
+- 创建请求的 body 带 metadata.labels['kubesphere.io/workspace']=<ws>
+- 新项目出现在本列表中，租户列为该企业空间
+- 编辑信息后名称列显示「别名(名称)」
+- 编辑配额保存后再打开，字段以新值为 placeholder
+- 删除需输入项目名，删除后行消失
+troubleshoot:
+- 创建后不在列表里：body 没带企业空间标签，项目落到了用户项目
+- 出现「分配企业空间」：行操作集合与集群页混用了
+- 配额保存后为空：写入的是第二个 ResourceQuota，或 apply 的 name 与现有对象不一致
+update_automation:
+- 句柄 workspace-projects:create / workspace-projects:edit-info / workspace-projects:quota / workspace-projects:delete

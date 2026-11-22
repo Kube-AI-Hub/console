@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-06
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: projects
+title: 项目列表 · 创建项目（三字段、/api/v1、系统页签无入口）
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
+prd: prd/kube-frontend/cluster-management/projects.md
+design: design/kube-frontend/cluster-management/projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-06
+
+story:
+- US2
+
+product: 在「用户项目」页签可以创建项目。弹窗只有名称、别名、描述三个字段，提交走 POST /api/v1/namespaces。
+preconditions:
+- 已登录，且有创建 namespaces 的权限
+- 准备一个带时间戳的测试项目名（如 zz-e2e-<ts>），并确保它不存在
+steps:
+- 打开项目列表，确认当前在「用户项目」页签
+- 点「创建项目」，读取弹窗里的字段
+- 输入大写开头或带下划线的名称并提交
+- 输入以 kube- 开头的名称并提交
+- 输入合法名称、别名（中文）、描述并提交
+- 等待创建成功后刷新列表，按名称搜索该项目
+- 切到「系统项目」页签，检查是否还有创建入口
+- 清理：删除测试项目
+expected:
+- 弹窗只有名称、别名、描述三个字段，没有集群与企业空间选择器
+- 非法名称在本地被拒绝且不发出请求，提示指出规则（kube- 前缀有单独提示）
+- 创建成功后弹窗关闭，列表出现该项目，名称为「别名(名称)」
+- 该项目的 metadata.labels 不含 kubesphere.io/workspace（集群页创建的是未分配项目）
+- 「系统项目」页签没有创建入口
+troubleshoot:
+- 提交返回 405：走的是 kapis resources 的 POST，该集合只注册 GET
+- 创建后不在列表里：项目带了 system-workspace 标签
+update_automation:
+- 创建句柄 projects:create，弹窗字段 ai-field-name / ai-field-alias / ai-field-description
