@@ -26,7 +26,7 @@ steps:
 - 读该行两列的每个资源单元格文本
 expected:
 - 资源列逐资源一行；CPU 带「核」，内存为能整除的最大单位（1Gi 而不是 1024Mi）
-- 加速卡显示为「型号（厂商）」并带「卡」，不显示原始键（cambricon.com/mlu370）也不显示截断后的尾段
+- 加速卡只显示型号（MLU370）并带「卡」，不显示原始键（cambricon.com/mlu370）也不显示截断后的尾段；厂商与完整 displayName 在单元格的 title 里
 - 加速卡的显存子资源归属到该卡并按其 memoryUnit 显示（% 就带 %，Mi/Gi 就是容量）
 - 集群表里没有的厂商键保留完整键名
 - 未声明资源的容器组两列显示 -
@@ -34,7 +34,9 @@ expected:
 troubleshoot:
 - 内存显示 1024Mi：formatQuantity 固定用 Mi 而不是提升到 Gi
 - 加速卡显示 mlu370：用了 displayResourceName 截断而不是查 gpu.kinds
-- 加速卡显示整段 displayName 被截成 "MLU370 - Camb…"：列宽放不下，应改用短名
+- 加速卡显示整段 displayName 被截成 "MLU370 - Camb…"：列宽放不下，应只显示型号
+- 加速卡单元格里出现厂商或括号：资源列要窄，厂商应只放在 title
+- 悬停没有完整卡名：ResourceCell 的 title 没走 resourceLineTitle
 - 显存 50 被当成 50 MiB：没读 memoryUnit，把占比当成了容量
 - 加载中先闪原始键：ResourceCell 没在 gpu.kinds 加载期渲染骨架
 update_automation:

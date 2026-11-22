@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/cluster-pods.md`](../../../../prd/kube-frontend/cluster-management/cluster-pods.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-06** — 资源限制与资源请求两列按容器组内全部容器（含初始化容器）求和后逐资源显示；CPU 带「核」、加速卡带「卡」、内存用能整除的最大单位（`1Gi` 而不是 `1024Mi`）；加速卡按集群 `gpu.kinds` 解析成「型号（厂商）」而不是原始键或截断后的尾段，卡的显存/算力子资源归属到该卡并按其声明的单位显示（`Mi` 为容量、`%` 为占比）；集群表里没有的厂商键保留完整键名；没有任何容器声明该类型资源时显示 `-`，不显示 0。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-06** — 资源限制与资源请求两列按容器组内全部容器（含初始化容器）求和后逐资源显示；CPU 带「核」、加速卡带「卡」、内存用能整除的最大单位（`1Gi` 而不是 `1024Mi`）；加速卡按集群 `gpu.kinds` 解析成型号（`MLU370`）而不是原始键或截断后的尾段，厂商与完整显示名放在单元格的 `title` 里，卡的显存/算力子资源归属到该卡并按其声明的单位显示（`Mi` 为容量、`%` 为占比）；集群表里没有的厂商键保留完整键名；没有任何容器声明该类型资源时显示 `-`，不显示 0。
 
 ### 关联设计
 
@@ -49,7 +49,7 @@
 ## 期望结果
 
 - 资源列逐资源一行；CPU 带「核」，内存为能整除的最大单位（1Gi 而不是 1024Mi）
-- 加速卡显示为「型号（厂商）」并带「卡」，不显示原始键（cambricon.com/mlu370）也不显示截断后的尾段
+- 加速卡只显示型号（MLU370）并带「卡」，不显示原始键（cambricon.com/mlu370）也不显示截断后的尾段；厂商与完整 displayName 在单元格的 title 里
 - 加速卡的显存子资源归属到该卡并按其 memoryUnit 显示（% 就带 %，Mi/Gi 就是容量）
 - 集群表里没有的厂商键保留完整键名
 - 未声明资源的容器组两列显示 -
@@ -59,7 +59,9 @@
 
 - 内存显示 1024Mi：formatQuantity 固定用 Mi 而不是提升到 Gi
 - 加速卡显示 mlu370：用了 displayResourceName 截断而不是查 gpu.kinds
-- 加速卡显示整段 displayName 被截成 "MLU370 - Camb…"：列宽放不下，应改用短名
+- 加速卡显示整段 displayName 被截成 "MLU370 - Camb…"：列宽放不下，应只显示型号
+- 加速卡单元格里出现厂商或括号：资源列要窄，厂商应只放在 title
+- 悬停没有完整卡名：ResourceCell 的 title 没走 resourceLineTitle
 - 显存 50 被当成 50 MiB：没读 memoryUnit，把占比当成了容量
 - 加载中先闪原始键：ResourceCell 没在 gpu.kinds 加载期渲染骨架
 
