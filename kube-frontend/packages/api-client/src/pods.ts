@@ -54,8 +54,16 @@ export interface PodScheduling {
 
 /** 聚合后的一行资源，例如 `{ resource: 'cpu', value: '1.5' }`。 */
 export interface ResourceLine {
+  /** 资源名（已去掉厂商前缀，如 `mlu370`）。 */
   resource: string;
   value: string;
+  /**
+   * 原始资源键，例如 `cambricon.com/mlu370`。
+   *
+   * 页面要用它去集群的 `gpu.kinds` 里查显示名与单位：去掉前缀后的 `mlu370` 既不足以
+   * 判断是哪家厂商，也无法区分同一厂商的多个加速卡型号。缺省时页面按 `resource` 显示。
+   */
+  key?: string;
 }
 
 /** 一条环境变量：值可能来自字面量、ConfigMap、Secret 或字段引用。 */
@@ -188,11 +196,105 @@ export function isInformativeReason(reason: string, phase: string): boolean {
   return !PLAIN_PHASES.has(reason);
 }
 
+/**
+ * 容器组的四态分类，与服务端 getter 的 `status` 取值同一套。
+ *
+ * `kube-server` 的 pods getter（`pkg/models/resources/v1alpha3/pod/pods.go`）把
+ * `getPodStatus` 的原因映射成 `Waiting / Running / Completed / Error` 四类，列表的
+ * `status=` 筛选就是拿这四个字符串比较。旧 console 的集群级容器组页也用同一套：
+ * 状态列显示这四个词，筛选也发这四个值。
+ *
+ * 所以状态列不能自己另算一套（此前算的是 running / waiting / terminated 三态）：
+ * 那样筛「已完成」会列出标着「已终止」的行，筛选值与列值对不上。
+ */
+export const POD_STATUS_TYPES = ['running', 'waiting', 'completed', 'error'] as const;
+export type PodStatusType = (typeof POD_STATUS_TYPES)[number];
+
+/**
+ * 四态排序：等待中 → 运行中 → 已完成 → 错误。
+ *
+ * 旧 console 的 `PODS_STATUS` 就是这个顺序，页面的统计带与筛选下拉共用一份，
+ * 两处顺序不一致会让读者以为选项换了位置。
+ */
+export const POD_STATUS_ORDER: readonly PodStatusType[] = ['waiting', 'running', 'completed', 'error'];
+
+/** `status.conditions` 里的一条，按类型取；没有则 `undefined`。 */
+function conditionOf(item: PodLike, type: string): { status: string; reason: string } | undefined {
+  const conditions = (item.status ?? {})['conditions'];
+  if (!Array.isArray(conditions)) return undefined;
+  for (const entry of conditions) {
+    const condition = asObject(entry);
+    if (!condition || String(condition['type'] ?? '') !== type) continue;
+    return { status: String(condition['status'] ?? ''), reason: String(condition['reason'] ?? '') };
+  }
+  return undefined;
+}
+
+/**
+ * 容器组的四态分类 —— 服务端 `statusType` 的同一套规则。
+ *
+ * 逐条对齐服务端，而不是复用 `podStatusReason` 的输出字符串：
+ *
+ * - `Completed` → 已完成；
+ * - `Succeeded` 在 `Ready` 条件的原因不是 `PodCompleted` 时算等待（服务端同样判 Waiting）。
+ *   条件类型是 `Ready`（`corev1.PodReady` 的字符串值），不是 `PodReady` —— 按 `PodReady`
+ *   匹配永远拿不到条件，Succeeded 的容器组会被错判成「等待中」；
+ * - `Running` 且 `Ready` 条件非 True → 等待中；
+ * - `Failed` / `Error` / `OutOf*` → 错误；
+ * - 其余（`CrashLoopBackOff`、`Init:0/1`、`Terminating` …）→ 等待中。
+ */
+export function podStatusType(item: PodLike): PodStatusType {
+  const reason = podStatusReason(item);
+  if (reason === 'Completed') return 'completed';
+  if (reason === 'Succeeded') {
+    const ready = conditionOf(item, 'Ready');
+    return ready && ready.reason !== 'PodCompleted' ? 'waiting' : 'completed';
+  }
+  if (reason === 'Failed' || reason === 'Error' || reason.startsWith('OutOf')) return 'error';
+  if (reason === 'Running') {
+    const ready = conditionOf(item, 'Ready');
+    return ready && ready.status !== 'True' ? 'waiting' : 'running';
+  }
+  return 'waiting';
+}
+
+/** 四态 → 服务端 `status=` 筛选值（`Waiting` / `Running` / `Completed` / `Error`）。 */
+export const POD_STATUS_FILTER_VALUES: Record<PodStatusType, string> = {
+  running: 'Running',
+  waiting: 'Waiting',
+  completed: 'Completed',
+  error: 'Error',
+};
+
 /* ------------------------------------------------------------------ *
  * 资源聚合（requests / limits）
  * ------------------------------------------------------------------ */
 
-/** 解析 Kubernetes quantity 为「基准单位」数值：cpu 为毫核，内存为字节，其他为个数。 */
+/**
+ * 资源名是否表示「显存」而不是「卡数」。
+ *
+ * 同一张卡，不同厂商的资源键写法不同：NVIDIA 的 `nvidia.com/gpumem`、寒武纪的
+ * `cambricon.com/mlu.smlu.vmemory`、昆仑芯的 `*.vmemory`……它们装的是容量（Mi/Gi），
+ * 而 `nvidia.com/gpu`、`cambricon.com/mlu370` 装的是卡数。两者必须分开：
+ * 卡数不能按字节换算，容量不能当个数累加。
+ *
+ * 判据只看键名里的 `mem` / `memory` / `vmemory`，不看厂商：厂商表来自集群配置，
+ * 而这一个判断是通用语义。
+ */
+export function isAcceleratorMemoryResource(resource: string): boolean {
+  const name = resource.toLowerCase();
+  return name.includes('memory') || name.includes('vmemory') || name.includes('gpumem') || /(^|[./-])mem([./-]|$)/.test(name);
+}
+
+/** 资源名是否表示「算力核心占比」而不是容量或卡数（如 `nvidia.com/gpucores`）。 */
+export function isAcceleratorCoreResource(resource: string): boolean {
+  const name = resource.toLowerCase();
+  return name.includes('gpucores') || name.includes('vcore') || name.includes('vcores');
+}
+
+/**
+ * 解析 Kubernetes quantity 为「基准单位」数值：cpu 为毫核，内存为字节，其他为个数。
+ */
 export function parseQuantity(resource: string, raw: unknown): number | undefined {
   if (raw === undefined || raw === null) return undefined;
   const text = String(raw).trim();
@@ -208,7 +310,7 @@ export function parseQuantity(resource: string, raw: unknown): number | undefine
     if (suffix === '') return value * 1000;
     return undefined;
   }
-  if (resource === 'memory' || resource.endsWith('memory') || resource.endsWith('mem')) {
+  if (resource === 'memory' || resource.endsWith('memory') || resource.endsWith('mem') || isAcceleratorMemoryResource(resource)) {
     const binary: Record<string, number> = { Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4 };
     const decimal: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18 };
     if (suffix in binary) return value * (binary[suffix] ?? 1);
@@ -228,7 +330,19 @@ export function formatQuantity(resource: string, value: number): string {
     const cores = value / 1000;
     return Number.isInteger(cores) ? String(cores) : String(Number(cores.toFixed(3)));
   }
-  if (resource === 'memory' || resource.endsWith('memory') || resource.endsWith('mem')) {
+  if (resource === 'memory' || resource.endsWith('memory') || resource.endsWith('mem') || isAcceleratorMemoryResource(resource)) {
+    /*
+     * The largest binary unit that divides evenly, so `1024Mi` reads `1Gi`.
+     *
+     * The old console prints the quantity exactly as the manifest wrote it (`1Gi`,
+     * `100Mi`), and the aggregate here has already been summed into bytes — so a fixed
+     * MiB unit turned `1Gi` into `1024Mi` and made the column disagree with `kubectl`.
+     * Only exact multiples are promoted: `1500Mi` stays `1500Mi` rather than becoming
+     * `1.46Gi`, which would be a precision the reader never wrote.
+     */
+    for (const [unit, scale] of [['Ti', 1024 ** 4], ['Gi', 1024 ** 3], ['Mi', 1024 ** 2]] as const) {
+      if (value >= scale && value % scale === 0) return `${value / scale}${unit}`;
+    }
     return `${Math.round(value / 1024 ** 2)}Mi`;
   }
   return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(3)));
@@ -273,11 +387,11 @@ export function podResourceLines(item: PodLike, kind: 'requests' | 'limits'): Re
 
   const lines: ResourceLine[] = [];
   for (const [resource, total] of totals) {
-    lines.push({ resource: displayResourceName(resource), value: formatQuantity(resource, total) });
+    lines.push({ resource: displayResourceName(resource), value: formatQuantity(resource, total), key: resource });
   }
   for (const [resource, raw] of rawFallback) {
     if (totals.has(resource)) continue;
-    lines.push({ resource: displayResourceName(resource), value: raw });
+    lines.push({ resource: displayResourceName(resource), value: raw, key: resource });
   }
   return lines;
 }
