@@ -71,7 +71,7 @@
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-04** — 已知节点列表中有可调度节点，当对它执行「停止调度」，则该节点 `spec.unschedulable` 变为 `true`，状态列出现「已停止调度」，行操作变为「启动调度」；再执行「启动调度」，`spec.unschedulable` 不再为 `true`，徽标消失。详情提供相同操作，失败可见，写入针对当前集群。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-05** — Ready 节点在列表行操作和详情提供「打开终端」，点击立即显示近全屏弹窗；真正收到远端输出后才启用输入。支持原始 ANSI、光标、Tab、历史和控制键，Esc 不关闭弹窗；1024/1280/1600 视口同步远端 PTY 行列，关闭或离开页面释放连接；无权限、启动失败、等待超时明确报错且可重连。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-06** — 节点详情补充系统架构、操作系统类型、kube-proxy 与已上报的 GPU 信息，并展示全部扩展容量（GPU/RDMA 为数量，不换算为字节）。标签与污点编辑使用局部带版本写入；无效污点保留输入，取消不写入，NoExecute 风险明确。容器组按 spec.nodeName 过滤，事件按 Node 名称与类型过滤，监控展示该节点 CPU/内存/容器组趋势。列表支持刷新与每页条数。
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-07** — 顶部显示非 edge 节点总数、控制面数量、健康率及厂商数量，统计始终为整个集群，不随列表条件变化；健康口径取 stats.healthy，不冒充 Ready 数量。失败有重试，未知不显示零。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-07** — 顶部显示非 edge 节点总数、控制面数量、健康比例及厂商数量，统计始终为整个集群，不随列表条件变化；健康口径取 stats.healthy，不冒充 Ready 数量。失败有重试，未知不显示零。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-08** — 名称/IP 搜索、状态、角色、厂商多选 OR、型号包含筛选由服务端执行。条件变化回第一页，可单独清除和清除全部；工作节点包括无 worker 标签节点。复用 ai-kit ResourceList 与 Pagination，每页 10/20/50/100、翻页和跳页对齐其他列表。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-09** — 列表批量读取 GPU/显存、CPU/内存和容器组的比率及绝对量，GPU/CPU/内存分配量独立显示；显存 bytes 换算 GiB。显示厂商、型号、当前模式及相对整个基础范围时间中位数的 NTP 偏移；30 秒警告、120 秒危险。缺失或零分母显示 `-`，指标失败不阻断操作。名称和行操作不可隐藏，其余列可隐藏并恢复；1024/1280/1600 下横向滚动限于表格。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-12** — 已知节点列表，当点击「添加节点」，则调用 `POST /kapis/resources.kubesphere.io/v1alpha3/nodes/join-command`（默认 24h，可选 ttlHours）并在弹窗展示 `kubeadm join <server> --token <token> --discovery-token-ca-cert-hash sha256:<hash>`、到期时间与复制按钮；后端 404/405 显示「当前 ks-apiserver 版本不支持节点加入，需升级后端」，403 显示无权限，其他错误保留可重试；权限检查明确拒绝 create nodes 时隐藏「添加节点」入口（检查失败 fail-open）；命令不在 URL/日志中出现，弹窗关闭即丢弃。
@@ -97,6 +97,7 @@
 
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-28** — 已知节点列表的「标签」列头有筛选控件（与「算力卡类型」「状态」「角色」列头同一形态、同一尺寸、同一激活色），当打开它，则选项来自该集群实际存在的分类标签键值对（与角色筛选一样按集群发现，不是固定清单），按有多少节点使用排序，可输入键名或值缩小范围，可多选。选择后的查询参数为 Kubernetes 标签选择器：**同一个键的多个值为 OR、不同键之间为 AND**，同一个键写成 `key in (v1,v2)` 而不是重复 `key=v1,key=v2`（后者是 AND，永远查不到）。例如同时选 `vgpu=off` 与 `vxpu=off` 得到 `…,vgpu in (off),vxpu in (off)`。筛选条件变化时回到第一页，并与「集群节点 / 控制平面节点 / 厂商」统计项互不覆盖：统计项点击按既有规则改写 role 与 vendor，标签条件保留。筛选后「全选」勾选的是**当前页**的行，选中的行数显示在批量操作旁；批量编辑污点等既有操作只作用于被选中的节点。清空标签筛选后列表恢复未过滤状态。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-29** — 已知集群可能有上万个节点，当打开节点列表，则角色与标签的筛选项**不通过拉取全量节点在浏览器里聚合**：服务端的 `GET /nodes/stats` 在同一响应里返回 `roles` 与 `labels` 聚合（含每个取值的节点数），前端只读这一个请求。响应中的扁平数值（`total`/`healthy`/各厂商计数）形状不变，既有调用方读到的数字不受影响。聚合结果排序稳定，同一集群连续两次加载的顺序一致。facets 计算失败时降级为空选项，统计数字仍然正确显示。显卡列表页的「节点」筛选是服务端分页搜索：**打开面板即请求第一页**（50 条，按名称升序），读者立刻看到有哪些节点可选；输入关键词后按 `name` 重新查询同一页大小，不出现 `limit=-1` 的全量请求。请求只在面板打开时发出，面板关闭时不预取。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-33** — 已知节点列表与边缘节点列表的统计带各有一个健康指标，当浏览该格，则名称显示「健康比例」，名称下方的值显示比值 `healthy / total`（如 `1 / 1`），环图中心显示百分比（如 `100%`）。环内文字不超过四个字符，节点规模从个位数到上万个时都不溢出、不需要缩小字号。指标保持只读，悬停时浮层用一句话说明「N / M 健康」与百分比。两个页面的该格形态一致，也与显卡列表的健康比例格一致。集群没有该口径的节点（`total` 为 0）时显示图标而不是画一个空环，值为 `-`。
 
 
 

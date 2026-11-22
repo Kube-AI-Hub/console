@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accessReviewApi, nodesWriteApi, type NodeSummary, type NodeMetricValues } from '@kube-ai-hub/api-client';
-import { AiSurface, Badge, Button, Icon, MetricCell, MetricRing, ResourceList, StatisticsGroup, Tooltip, cn, type ListColumn, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Button, Icon, MetricCell, MetricRing, ResourceList, StatisticsGroup, Tooltip, type ListColumn, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
@@ -22,20 +22,6 @@ import { NodeJoinDialog } from './NodeJoinDialog';
 import { NodeTaintsBulkDialog } from './NodeTaintsBulkDialog';
 import { hasPendingMode, timeOffsets, useNodesList, useNodesMetrics, useNodesStats, useNodesTime } from './nodeListQueries';
 import { VendorIcon } from './VendorIcon';
-
-/**
- * Text size for the ring's centre label.
- *
- * `1/1` and `12/16` fit a 40px ring at 11px; `100/128` measures 41px and would
- * spill outside it. Stepping the size down keeps the counts inside the arc at any
- * fleet size instead of letting a large cluster look like a broken glyph.
- */
-function healthRatioLabelSize(healthy: number | undefined, total: number | undefined): string {
-  const label = `${healthy ?? 0}/${total ?? 0}`;
-  if (label.length >= 7) return 'text-[9px]';
-  if (label.length >= 5) return 'text-[10px]';
-  return 'text-[11px]';
-}
 
 export function NodesPage({ cluster }: { cluster: string }): React.ReactElement {
   const t = useT();
@@ -208,41 +194,27 @@ export function NodesPage({ cluster }: { cluster: string }): React.ReactElement 
       onSelect: () => toggleStat({ role: 'master' }), selected: filters.role === 'master',
       selectHint: t('node.stats.filterHint') },
     /*
-     * Health: the chart *is* the leading visual, and the text keeps the name and the
-     * percentage.
+     * Health ratio: the ring carries the percentage, the value column the counts.
      *
-     * The old console put a `SimpleCircle` in this slot — a two-segment ring whose
-     * arc is "healthy / total" — and left the number in the text column. Doing the
-     * same here keeps the band legible in one pass: every tile is "mark or chart,
-     * then label, then value", so the eye compares like with like instead of reading
-     * a percentage that happens to sit beside a circle.
+     * This is the GPU band's shape, and it is the shape that survives a large fleet.
+     * The counts used to sit **inside** the ring — `9999/10000` is ten characters in a
+     * 40px circle, which the old code handled by stepping the font down to 9px and
+     * still overflowed once the numbers grew. A percentage is at most four characters
+     * (`100%`), so it fits at any fleet size, and the counts read better in the value
+     * column where there is room for them.
      *
-     * `MetricRing` is this design system's equivalent: one arc, tone by ratio. The
-     * counts go **inside** the ring — `healthy / total`, the pair the old chart
-     * prints in its centre — and the tooltip restates them in words.
-     *
-     * The percentage therefore appears **once**, in the value column, which is what
-     * the old console does: its `SimpleCircle` draws `1/1` in the middle and the
-     * adjacent `Text` carries `100.0%`. Putting the percentage in both places is the
-     * duplication to avoid.
+     * The percentage therefore appears **once**, at the ring's centre; the tooltip
+     * restates both numbers in words.
      */
     { key: 'health', label: t('node.stats.health'),
-      value: healthPercent === undefined ? '-' : `${healthPercent}%`,
+      value: stats.data ? `${stats.data.healthy} / ${stats.data.total}` : '-',
       state: statState, tone: healthRatio === 1 ? 'success' : healthRatio === undefined ? 'neutral' : 'warning',
-      icon: healthPercent === undefined ? <Icon name="nodes" size={40} /> :
-        <Tooltip content={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent })}>
+      icon: healthRatio === undefined ? <Icon name="nodes" size={40} /> :
+        <Tooltip content={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent ?? 0 })}>
           <MetricRing value={healthPercent} tone={healthRatio === 1 ? 'success' : 'warning'} className="size-10"
-            aria-label={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent })}>
-            {/*
-              * `healthy/total`, the pair the old chart prints in its centre.
-              *
-              * The size steps down for longer text: `100/128` measures 41px at 11px
-              * and would spill outside a 40px ring, which reads as a rendering fault
-              * rather than as a number.
-              */}
-            <span className={cn('font-semibold tabular-nums', healthRatioLabelSize(stats.data?.healthy, stats.data?.total))}
-              data-ai-id="nodes:health-ratio">
-              {stats.data ? `${stats.data.healthy}/${stats.data.total}` : '-'}
+            aria-label={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent ?? 0 })}>
+            <span className="text-[11px] font-semibold tabular-nums" data-ai-id="nodes:health-percent">
+              {healthPercent === undefined ? '-' : `${healthPercent}%`}
             </span>
           </MetricRing>
         </Tooltip> },

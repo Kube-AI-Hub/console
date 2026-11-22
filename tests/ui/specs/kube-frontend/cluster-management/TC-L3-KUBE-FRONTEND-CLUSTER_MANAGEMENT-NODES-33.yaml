@@ -1,0 +1,28 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-33
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: nodes
+title: 节点列表 · 健康比例格把比值放在值列、百分比放在环内
+entry_url: "{BASE_URL}/kube-frontend/clusters/host/nodes"
+prd: prd/kube-frontend/cluster-management/nodes.md
+design: design/kube-frontend/cluster-management/nodes.md
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-33
+story:
+- US6
+product: 节点上万时健康格仍然可读。
+preconditions:
+- 集群至少有一个节点
+steps:
+- 打开节点列表，读取健康格的标签、值列与环内文字
+- 打开边缘节点列表，读取同一格
+- 用模拟的大数量（如 healthy=9999, total=10000）核对环内文字长度
+expected:
+- 标签为「健康比例」，与显卡列表同名
+- 值列是比值 `healthy / total`，不是百分比
+- 环内是百分比，不超过四个字符
+- 环内文字不溢出 40px 环，也不需要缩小字号
+- 两个页面形态一致
+- total 为 0 时显示图标而不是空环

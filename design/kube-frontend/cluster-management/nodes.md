@@ -19,6 +19,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-16
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-12
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-29
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-33
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-13
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-14
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-15
@@ -1758,3 +1759,26 @@ const isHidden = (key: string): boolean => onToggleSeries
 **何时重新考虑**：若单节点容器组数量增长到需要服务端分页（而不是一次扫完），筛选必须随分页下推到服务端，否则只能筛当前页；若状态词表扩充（例如区分 `CrashLoopBackOff`），选项需要跟着改并同步 `statusLabel`。
 
 **验证**：`node-pods-tab.test.tsx` 三条——项目选项来自本节点的行且选中后只剩该项目的行、状态选项为三个且选中后只剩已终止的行、无匹配时显示「没有匹配」并可清空；`status-labels.test.ts` 覆盖 `terminated` 的翻译。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-61 — 健康指标改称「健康比例」，环内放百分比（2026-11-22）
+
+**为什么**：节点列表与边缘节点列表的健康格把**比值**画在环里（`1/1`、`12/16`），把百分比放在值列。这套形状在节点多的时候会坏：`9999/10000` 是 10 个字符，塞进 40px 的环里必须把字号降到 9px，再大就溢出，读起来像渲染故障。
+
+**做法**：与显卡列表的健康格统一——
+
+1. **标签改为「健康比例」**（`node.stats.health` 中英同步改；英文 `Healthy ratio`），与 `cluster.gpu.health` 同名。
+2. **值列放比值** `healthy / total`（`1 / 1`），读者一眼看到具体数量。
+3. **环内放百分比** `100%`。百分比最多四个字符，任何规模都放得下。
+4. **删掉 `healthRatioLabelSize`**。它存在的唯一理由是让比值挤进环里，比值搬走后没有调用点。两个页面各有一份，一起删。
+
+**为什么不让环自适应字号**：字号降到 9px 后仍然会溢出（`99999/100000` 12 个字符），而且同一排格子里出现 9px 与 11px 两种字号，基线对不齐。换指标而不是换字号，问题从根上消失。
+
+**为什么标签叫「比例」而不是「健康率」**：值列现在显示的是比值（`1 / 1`），不是比率（`100%`）。叫「健康率」而显示 `1 / 1` 是名实不符；「健康比例」同时容纳比值与百分比两种读法，也与显卡页一致。
+
+**被否方案**：
+- 环内放比值、值列放百分比，只把字号调小。见上：调小也放不下，且破坏基线。
+- 只改节点列表、不改边缘节点列表。两页同一格形态不一致，读者会以为含义不同。
+
+**何时重新考虑**：若将来要在环里显示更多信息（如「3 类异常」），应改为环外标签而不是挤进环内。
+
+**验证**：本地 `pnpm dev` 实测节点页：标签「健康比例」、值列 `1 / 1`、环内 `100%`；边缘节点页标签与值列同形态（host 集群无边缘节点时 `0 / 0` 走图标分支，不画环）。console-next 586 passed。

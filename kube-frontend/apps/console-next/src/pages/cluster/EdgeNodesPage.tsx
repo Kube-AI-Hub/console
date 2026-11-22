@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accessReviewApi, nodesWriteApi, type NodeSummary } from '@kube-ai-hub/api-client';
-import { AiSurface, Badge, Button, Icon, MetricRing, ResourceList, StatisticsGroup, Tooltip, cn, type ListColumn, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
+import { AiSurface, Badge, Button, Icon, MetricRing, ResourceList, StatisticsGroup, Tooltip, type ListColumn, type ListSchema, type StatisticItem } from '@kube-ai-hub/ui';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
@@ -30,20 +30,6 @@ import { useNodesList, useNodesMetrics, useNodesStats } from './nodeListQueries'
  * missing feature rather than as a scoped difference. What differs is only what "edge" implies:
  * the empty state offers the join dialog, and the join command is edge-specific.
  */
-
-/**
- * Text size for the ring's centre label, matching the node list.
- *
- * `1/1` and `12/16` fit a 40px ring at 11px; `100/128` measures 41px and would
- * spill outside it. Stepping the size down keeps the counts inside the arc at any
- * fleet size instead of letting a large cluster look like a broken glyph.
- */
-function healthRatioLabelSize(healthy: number | undefined, total: number | undefined): string {
-  const label = `${healthy ?? 0}/${total ?? 0}`;
-  if (label.length >= 7) return 'text-[9px]';
-  if (label.length >= 5) return 'text-[10px]';
-  return 'text-[11px]';
-}
 
 export interface EdgeNodesPageProps {
   cluster: string;
@@ -154,19 +140,21 @@ export function EdgeNodesPage({ cluster }: EdgeNodesPageProps): React.ReactEleme
       onSelect: () => { setFilters({}); list.setKeyword(''); list.setPage(1); }, selected: noFilters,
       selectHint: t('node.stats.filterHint') },
     /*
-     * Health: the ring *is* the leading visual, and the counts sit inside it — the pair
-     * the node list prints there. The percentage appears once, in the value column.
+     * Health ratio: the ring carries the percentage, the value column the counts.
+     *
+     * Same shape as the node and GPU bands, and the one that survives a large fleet:
+     * `9999/10000` inside a 40px ring needed the font stepped down and still spilled
+     * out, while `100%` fits at any size.
      */
     { key: 'health', label: t('node.stats.health'),
-      value: healthPercent === undefined ? '-' : `${healthPercent}%`,
+      value: stats.data ? `${stats.data.healthy} / ${stats.data.total}` : '-',
       state: statState, tone: healthRatio === 1 ? 'success' : healthRatio === undefined ? 'neutral' : 'warning',
-      icon: healthPercent === undefined ? <Icon name="nodes" size={40} /> :
-        <Tooltip content={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent })}>
+      icon: healthRatio === undefined ? <Icon name="nodes" size={40} /> :
+        <Tooltip content={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent ?? 0 })}>
           <MetricRing value={healthPercent} tone={healthRatio === 1 ? 'success' : 'warning'} className="size-10"
-            aria-label={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent })}>
-            <span className={cn('font-semibold tabular-nums', healthRatioLabelSize(stats.data?.healthy, stats.data?.total))}
-              data-ai-id="edgenodes:health-ratio">
-              {stats.data ? `${stats.data.healthy}/${stats.data.total}` : '-'}
+            aria-label={t('node.stats.healthTooltip', { healthy: stats.data?.healthy ?? 0, total: stats.data?.total ?? 0, percent: healthPercent ?? 0 })}>
+            <span className="text-[11px] font-semibold tabular-nums" data-ai-id="edgenodes:health-percent">
+              {healthPercent === undefined ? '-' : `${healthPercent}%`}
             </span>
           </MetricRing>
         </Tooltip> },
