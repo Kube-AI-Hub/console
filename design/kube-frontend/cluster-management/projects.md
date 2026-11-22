@@ -216,7 +216,20 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 **做法**：
 1. 顺序：先 patch，再 bind。反过来会先给一个「还不属于该租户(企业空间)」的项目授权。
 2. patch 的 `metadata.labels` 必须**合并已有标签**：merge patch 会整体替换它命名的 map。为此 `toNamespaceSummary` 增加了 `labels` 字段。
-3. 成员端点**不带** `klusters/<cluster>`：旧页写该前缀，当前后端返回 **404**，不带前缀返回 **200**（mlu370 实测）。
+3. 成员端点**带**集群段，形式为 `/kapis/clusters/<c>/iam.kubesphere.io/v1alpha2/namespaces/<ns>/members`。
+
+   旧页代码里写的是 `/klusters/<cluster>/namespaces/<ns>/members`，但它在请求发出前被 `src/utils/index.js` 的 `getClusterUrl()` **重排**成上面的形式（正则 `/\/(api|apis|kapis)\/(.*)\/?(klusters\/[^/]*)\/(.*)/` 把 `clusters/<c>` 提到组名之前）。
+
+   所以旧页**实际发出**的就是带集群段的路径 —— 这正是它在子集群上不报错的原因。新 UI 早期版本没有这层重写、直接用无前缀路径，于是子集群上的绑定返回 `404 role.rbac.authorization.k8s.io "admin" not found`：项目已挂到企业空间，管理员却绑不上，界面显示「Resource not found」。实测（mlu370，2026-11-22，命名空间 `weave` 只存在于 `agent`）：
+
+   | 路径 | 结果 |
+   | --- | --- |
+   | `/kapis/iam.kubesphere.io/v1alpha2/namespaces/weave/members` | **404** |
+   | `/kapis/clusters/agent/iam.kubesphere.io/v1alpha2/namespaces/weave/members` | **200** |
+
+   根因是 host 侧无法解析子集群命名空间里的 `admin` Role。`namespaceMembersApi` 因此要求 `cluster` 参数并统一走 `kapisIamFor(cluster)`；账号存在性检查仍留在平台路径（用户是平台对象，加集群段会 404）。
+
+   另有一条**独立的环境问题**：子集群上**新建**的命名空间可能长时间没有默认 Role（实测 `weave` 有 26 个含 `admin`，新建 60 秒后仍是 0 个）。这不是前端能修的，但 `invite` 会在绑定前先探一次角色，缺失时给出「Role "admin" does not exist in project … yet」而不是裸 404。
 4. 失败处理：第二步失败时重新读一次项目，若标签已写入则提示「租户(企业空间)已分配，管理员绑定失败，可重试」；**不回滚标签**。重试是幂等的（`namespaceMembersApi.invite` 把 409 当作已绑定）。
 5. 绑定前先确认账号存在：绑定接口只校验角色，不校验用户名。
 

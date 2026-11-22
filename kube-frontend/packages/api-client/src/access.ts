@@ -160,10 +160,22 @@ export interface ClusterRoleScopedUser {
  * cluster too; IAM is reached through the kapis cluster prefix there
  * (`/kapis/clusters/<c>/iam…`), the same pattern as the other member-cluster reads.
  */
+/**
+ * The IAM kapis prefix for a cluster.
+ *
+ * The host cluster is served at the root; a member cluster is reached through the kapis
+ * cluster prefix. This matters for **writes**, not just reads: a namespace that lives on
+ * a member cluster cannot be resolved from the host — binding `admin` there answers
+ * `404 role.rbac.authorization.k8s.io "admin" not found`, because the host has no such
+ * namespace to look the role up in (measured on mlu370, 2026-11-22: host path 404,
+ * `/kapis/clusters/agent/...` 200).
+ */
+export function kapisIamFor(cluster: string): string {
+  return cluster === 'host' ? KAPIS_IAM : '/kapis/clusters/' + encodeURIComponent(cluster) + '/iam.kubesphere.io/v1alpha2';
+}
+
 export function clusterRolesForClusterApi(client: Client) {
-  const base = (cluster: string): string =>
-    cluster === 'host' ? KAPIS_IAM : '/kapis/clusters/' + encodeURIComponent(cluster) + '/iam.kubesphere.io/v1alpha2';
-  return {
+  const base = kapisIamFor;  return {
     async list(params: { cluster: string; signal?: AbortSignal }): Promise<ClusterRoleSummary[]> {
       const body = await client.request<{ items?: KubeAccess[] }>(base(params.cluster) + '/clusterroles', {
         query: { limit: -1 },
@@ -655,14 +667,27 @@ function toNamespaceMember(item: KubeAccess): NamespaceMemberSummary {
  * the workspace while the named administrator holds no role in it — a silent loss of
  * access, not a cosmetic difference.
  *
- * The route carries **no** cluster segment. The old console wrote
- * `/kapis/iam.kubesphere.io/v1alpha2/klusters/<cluster>/namespaces/<ns>/members`; the
- * backend we run answers that with 404 and the unprefixed route with 200 (measured on
- * mlu370, 2026-11-22), which is why this mirrors `workspaceMembersApi` instead.
+ * ## The cluster segment is required for a member cluster
+ *
+ * A namespace on a member cluster does not exist as far as the host is concerned, so the
+ * host's IAM route cannot resolve the `admin` Role inside it. Measured on mlu370
+ * (2026-11-22) against `weave`, which lives only on `agent`:
+ *
+ * | route | result |
+ * | --- | --- |
+ * | `POST /kapis/iam.kubesphere.io/v1alpha2/namespaces/weave/members` | **404** `role.rbac.authorization.k8s.io "admin" not found` |
+ * | `POST /kapis/clusters/agent/iam.kubesphere.io/v1alpha2/namespaces/weave/members` | **200** |
+ *
+ * That 404 is what the UI showed as "Resource not found" on the assign dialog. The
+ * cluster is therefore a required parameter and goes through `kapisIamFor`, the same
+ * prefix the cluster-scoped IAM reads already use.
+ *
+ * The old console's `klusters/<cluster>` spelling stays wrong here — it answers 404 on
+ * this backend for both clusters.
  */
 export function namespaceMembersApi(client: Client) {
-  const path = (namespace: string, username?: string) =>
-    `${KAPIS_IAM}/namespaces/${encodeURIComponent(namespace)}/members${username ? `/${encodeURIComponent(username)}` : ''}`;
+  const path = (cluster: string, namespace: string, username?: string) =>
+    `${kapisIamFor(cluster)}/namespaces/${encodeURIComponent(namespace)}/members${username ? `/${encodeURIComponent(username)}` : ''}`;
 
   return {
     /**
@@ -671,14 +696,43 @@ export function namespaceMembersApi(client: Client) {
      * The binding endpoint validates the role but not whether the account exists, so the
      * account is checked first — a binding for a typo'd username is accepted by the
      * apiserver and then simply never matches anyone. Same rule as the workspace invite.
+     *
+     * The account check itself stays on the **platform** route: users are platform
+     * objects, not per-cluster ones, and a member-cluster prefix there would answer 404
+     * for every real account.
      */
-    async invite(params: { namespace: string; username: string; roleRef?: string }): Promise<void> {
+    async invite(params: { cluster: string; namespace: string; username: string; roleRef?: string }): Promise<void> {
       const user = await client.request<KubeAccess>(`${KAPIS_IAM}/users/${encodeURIComponent(params.username)}`);
       if (user?.metadata?.name !== params.username) throw new Error('User account does not exist');
+      /*
+       * Check the role exists before binding.
+       *
+       * The binding endpoint resolves the role inside the project, and on a member cluster
+       * a freshly created namespace can have none of the workspace role templates
+       * instantiated yet (measured on mlu370: `weave` has 26 roles including `admin`, a
+       * namespace created minutes earlier has 0). The server then answers
+       * `404 role.rbac.authorization.k8s.io "admin" not found`, which reaches the reader as
+       * a bare "Resource not found" — indistinguishable from a wrong path or a missing
+       * namespace. Failing here with a named reason tells them what to fix.
+       */
+      const roleRef = params.roleRef ?? 'admin';
       try {
-        await client.request(path(params.namespace), {
+        await client.request<KubeAccess>(
+          `${kapisIamFor(params.cluster)}/namespaces/${encodeURIComponent(params.namespace)}/roles/${encodeURIComponent(roleRef)}`,
+        );
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.isNotFound) {
+          throw new Error(
+            `Role "${roleRef}" does not exist in project "${params.namespace}" yet. `
+            + 'The cluster has not finished creating its default project roles; try again shortly.',
+          );
+        }
+        throw cause;
+      }
+      try {
+        await client.request(path(params.cluster, params.namespace), {
           method: 'POST',
-          body: [{ username: params.username, roleRef: params.roleRef ?? 'admin' }],
+          body: [{ username: params.username, roleRef }],
         });
       } catch (cause) {
         /*
@@ -691,8 +745,8 @@ export function namespaceMembersApi(client: Client) {
         throw cause;
       }
     },
-    async list(params: { namespace: string; signal?: AbortSignal }): Promise<NamespaceMemberSummary[]> {
-      const body = await client.request<{ items?: KubeAccess[] }>(path(params.namespace), {
+    async list(params: { cluster: string; namespace: string; signal?: AbortSignal }): Promise<NamespaceMemberSummary[]> {
+      const body = await client.request<{ items?: KubeAccess[] }>(path(params.cluster, params.namespace), {
         query: { limit: -1 },
         ...(params.signal ? { signal: params.signal } : {}),
       });

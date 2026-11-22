@@ -196,6 +196,13 @@ export interface TableProps<T> {
    * whether the data changed. The rows stay, dimmed, with a spinner in the corner.
    */
   refreshing?: boolean;
+  /**
+   * Text in the refresh veil's pill.
+   *
+   * ai-kit has no locales, so the default below is Chinese and would stay Chinese on an
+   * English page. The host supplies its own word through `ResourceList`'s `labels`.
+   */
+  refreshingLabel?: string;
   /** Shown when `rows` is empty and not loading. */
   empty?: React.ReactNode;
   onRowClick?: (row: T) => void;
@@ -281,6 +288,7 @@ export function Table<T>({
   selection,
   loading = false,
   refreshing = false,
+  refreshingLabel,
   empty,
   onRowClick,
   rowAttributes,
@@ -721,7 +729,9 @@ export function Table<T>({
         * table look identical while refreshing — one implementation rather than two
         * copies that drift on tint, radius and z-index.
         */}
-      {refreshing ? <RefreshVeil aiId="table:refreshing" /> : null}
+      {refreshing ? (
+        <RefreshVeil aiId="table:refreshing" {...(refreshingLabel ? { label: refreshingLabel } : {})} />
+      ) : null}
     </div>
   );
 }

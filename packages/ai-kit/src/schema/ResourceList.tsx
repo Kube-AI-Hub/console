@@ -355,6 +355,13 @@ export interface ListSchema<TRow> {
     emptyClear?: string;
     /** Label for the empty state's refresh action; defaults to the refresh label. */
     emptyRefresh?: string;
+    /**
+     * Text in the refresh veil while a refetch is in flight.
+     *
+     * ai-kit has no locales: the primitive's own default is Chinese, so a host with an
+     * English page has to pass its word here or the veil stays Chinese.
+     */
+    refreshing?: string;
     clearFilter?: (title: string) => string;
   };
   /**
@@ -1243,6 +1250,7 @@ export function ResourceList<TRow>({
         rowKey={keyOf}
         loading={loading}
         refreshing={refreshing}
+        {...(schema.labels?.refreshing ? { refreshingLabel: schema.labels.refreshing } : {})}
         {...(schema.rowAttributes ? { rowAttributes: schema.rowAttributes } : {})}
         {...(schema.sort ? { sorter: { key: schema.sort.key, order: schema.sort.order } satisfies TableSortState } : {})}
         {...(schema.sortFallback ? { sortFallback: schema.sortFallback } : {})}

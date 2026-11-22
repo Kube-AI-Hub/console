@@ -47,7 +47,15 @@ export interface ListRefresh {
    * spreading `filterLabels`, instead of every host remembering one more prop whose
    * absence is invisible in a screenshot.
    */
-  filterLabels: { clearFilters: string; clearFilter: (title: string) => string; clearSearch: string };
+  filterLabels: { clearFilters: string; clearFilter: (title: string) => string; clearSearch: string;
+    /**
+     * Text in the refresh veil while a refetch is in flight.
+     *
+     * ai-kit's primitive default is Chinese, and every list spreads these labels into its
+     * schema — so putting the word here localises every list at once instead of asking
+     * each page to remember one more prop.
+     */
+    refreshing: string };
 }
 
 /**
@@ -76,6 +84,6 @@ export function useListRefresh(aiPrefix: string, query: ListRefreshSource): List
     refreshing: Boolean(query.isFetching) && query.isPending !== true,
     emptyLabels: { emptyClear: t('table.clearSearchAndFilters'), emptyRefresh: t('common.refresh') },
     filterLabels: { clearFilters: t('node.filter.clearAll'), clearFilter: (title) => t('node.filter.clear', { title }),
-      clearSearch: t('common.clearSearch') },
+      clearSearch: t('common.clearSearch'), refreshing: t('common.refreshing') },
   };
 }

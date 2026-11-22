@@ -328,15 +328,21 @@ describe('namespace members', () => {
       }) as typeof fetch,
     });
 
-    await namespaceMembersApi(client).invite({ namespace: 'demo', username: 'alice' });
+    await namespaceMembersApi(client).invite({ cluster: 'host', namespace: 'demo', username: 'alice' });
 
     /*
      * No `klusters/<cluster>` segment: the old console wrote one and the backend we run
      * answers that path with 404 while the unprefixed route answers 200 (mlu370,
      * 2026-11-22). A cluster segment here would make the bind silently fail.
      */
+    /*
+     * Three calls: the account check, the role probe, then the bind. The probe exists
+     * because a member cluster can answer 404 for the role itself, and the reader needs a
+     * sentence that says so instead of a bare "Resource not found".
+     */
     expect(calls).toEqual([
       'GET /kapis/iam.kubesphere.io/v1alpha2/users/alice',
+      'GET /kapis/iam.kubesphere.io/v1alpha2/namespaces/demo/roles/admin',
       'POST /kapis/iam.kubesphere.io/v1alpha2/namespaces/demo/members',
     ]);
     // The project administrator is the `admin` role, as in the old action.
@@ -352,7 +358,7 @@ describe('namespace members', () => {
         headers: { 'content-type': 'application/json' },
       })) as typeof fetch,
     });
-    await expect(namespaceMembersApi(client).invite({ namespace: 'demo', username: 'nobody' }))
+    await expect(namespaceMembersApi(client).invite({ cluster: 'host', namespace: 'demo', username: 'nobody' }))
       .rejects.toThrow();
   });
 
@@ -374,7 +380,7 @@ describe('namespace members', () => {
         return new Response('{}', { headers: { 'content-type': 'application/json' } });
       }) as typeof fetch,
     });
-    await expect(namespaceMembersApi(client).invite({ namespace: 'demo', username: 'alice' })).resolves.toBeUndefined();
+    await expect(namespaceMembersApi(client).invite({ cluster: 'host', namespace: 'demo', username: 'alice' })).resolves.toBeUndefined();
   });
 
   it('lists the project’s members with their roles', async () => {
@@ -383,9 +389,112 @@ describe('namespace members', () => {
         items: [{ username: 'alice', roleRef: 'admin' }, { metadata: { name: 'bob' }, roleRef: 'viewer' }],
       }), { headers: { 'content-type': 'application/json' } })) as typeof fetch,
     });
-    await expect(namespaceMembersApi(client).list({ namespace: 'demo' })).resolves.toEqual([
+    await expect(namespaceMembersApi(client).list({ cluster: 'host', namespace: 'demo' })).resolves.toEqual([
       { username: 'alice', roleRef: 'admin' },
       { username: 'bob', roleRef: 'viewer' },
     ]);
   });
 });
+
+
+describe('namespace members on a member cluster', () => {
+  /*
+   * The regression this pins: a namespace that lives only on a member cluster cannot be
+   * resolved from the host, so binding `admin` there answered
+   * `404 role.rbac.authorization.k8s.io "admin" not found` — which the dialog showed as
+   * "Resource not found" after the workspace label had already been written.
+   *
+   * Measured on mlu370 (2026-11-22) against `weave`, which exists only on `agent`:
+   * the host route answers 404, `/kapis/clusters/agent/...` answers 200.
+   *
+   * The old console did not hit this because it wrote `/klusters/<c>/...` and then
+   * rewrote the path in `src/utils/index.js` `getClusterUrl()` into exactly the shape
+   * asserted below — the segment moved in front of the API group, not dropped.
+   */
+  it('binds through the kapis cluster prefix, not the host route', async () => {
+    const calls: string[] = [];
+    const client = createClient({
+      fetchImpl: (async (input, init) => {
+        const url = String(input);
+        calls.push(`${init?.method ?? 'GET'} ${url.replace('http://localhost', '')}`);
+        if (url.includes('/users/')) {
+          return new Response(JSON.stringify({ metadata: { name: 'alice' } }), { headers: { 'content-type': 'application/json' } });
+        }
+        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      }) as typeof fetch,
+    });
+
+    await namespaceMembersApi(client).invite({ cluster: 'agent', namespace: 'weave', username: 'alice' });
+
+    // The account check stays on the platform route: users are platform objects, and a
+    // member prefix there would answer 404 for every real account.
+    expect(calls[0]).toBe('GET /kapis/iam.kubesphere.io/v1alpha2/users/alice');
+    // The role probe and the binding both carry the cluster: without it the host cannot
+    // find the namespace's `admin` Role and answers 404.
+    expect(calls[1]).toBe('GET /kapis/clusters/agent/iam.kubesphere.io/v1alpha2/namespaces/weave/roles/admin');
+    expect(calls[2]).toBe('POST /kapis/clusters/agent/iam.kubesphere.io/v1alpha2/namespaces/weave/members');
+    // The old console's spelling stays wrong on this backend.
+    expect(calls[2]).not.toContain('klusters');
+  });
+
+  it('reads the member list through the same prefix', async () => {
+    const calls: string[] = [];
+    const client = createClient({
+      fetchImpl: (async (input, init) => {
+        calls.push(`${init?.method ?? 'GET'} ${String(input).replace('http://localhost', '')}`);
+        return new Response(JSON.stringify({ items: [{ username: 'alice', roleRef: 'admin' }] }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }) as typeof fetch,
+    });
+
+    await namespaceMembersApi(client).list({ cluster: 'agent', namespace: 'weave' });
+    expect(calls[0]).toBe('GET /kapis/clusters/agent/iam.kubesphere.io/v1alpha2/namespaces/weave/members?limit=-1');
+  });
+
+  it('keeps the host route for the host cluster', async () => {
+    const calls: string[] = [];
+    const client = createClient({
+      fetchImpl: (async (input, init) => {
+        calls.push(`${init?.method ?? 'GET'} ${String(input).replace('http://localhost', '')}`);
+        if (String(input).includes('/users/')) {
+          return new Response(JSON.stringify({ metadata: { name: 'alice' } }), { headers: { 'content-type': 'application/json' } });
+        }
+        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      }) as typeof fetch,
+    });
+
+    await namespaceMembersApi(client).invite({ cluster: 'host', namespace: 'argo', username: 'alice' });
+    // A host namespace must not gain a `/kapis/clusters/host/` segment: that spelling is
+    // for member clusters only and would be a second code path to keep correct.
+    expect(calls[2]).toBe('POST /kapis/iam.kubesphere.io/v1alpha2/namespaces/argo/members');
+  });
+});
+
+  it('names the missing role instead of surfacing a bare 404', async () => {
+    /*
+     * The reported failure: a project on a member cluster had no default roles yet, so the
+     * bind answered `404 role.rbac.authorization.k8s.io "admin" not found` and the dialog
+     * showed only "Resource not found" — after the workspace label had already been
+     * written, which makes it look like the assignment itself failed.
+     */
+    const client = createClient({
+      fetchImpl: (async (input, init) => {
+        const url = String(input);
+        if (url.includes('/users/')) {
+          return new Response(JSON.stringify({ metadata: { name: 'alice' } }), { headers: { 'content-type': 'application/json' } });
+        }
+        if (url.includes('/roles/') && (init?.method ?? 'GET') === 'GET') {
+          return new Response(JSON.stringify({ kind: 'Status', reason: 'NotFound' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      }) as typeof fetch,
+    });
+
+    await expect(
+      namespaceMembersApi(client).invite({ cluster: 'agent', namespace: 'weave', username: 'alice' }),
+    ).rejects.toThrow(/Role "admin" does not exist in project "weave"/);
+  });

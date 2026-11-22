@@ -113,7 +113,12 @@ export function AssignWorkspaceDialog({
           },
         },
       });
-      await namespaceMembersApi(apiClient).invite({ namespace: project.name, username: input.username, roleRef: 'admin' });
+      await namespaceMembersApi(apiClient).invite({
+        cluster,
+        namespace: project.name,
+        username: input.username,
+        roleRef: 'admin',
+      });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['cluster', 'namespaces'] });
@@ -158,9 +163,10 @@ export function AssignWorkspaceDialog({
           type: 'select',
           required: true,
           hint: t('project.assign.workspaceHint'),
-          // Only set a placeholder when there is nothing to pick: an empty string would
-          // render an empty hint line under a control that has options.
-          ...(workspaces.data?.length ? {} : { placeholder: t('project.assign.noWorkspace') }),
+          // ai-kit's own default is Chinese; the page's word comes from the catalogue so
+          // an English page says "Select…". When there is nothing to pick, the hint takes
+          // over and says so.
+          placeholder: workspaces.data?.length ? t('common.selectPlaceholder') : t('project.assign.noWorkspace'),
           options: (workspaces.data ?? []).map((entry) => ({
             value: entry.name,
             label: entry.alias ? `${entry.alias}(${entry.name})` : entry.name,
@@ -173,7 +179,7 @@ export function AssignWorkspaceDialog({
           required: true,
           hint: t('project.assign.administratorHint'),
           disabled: !workspace,
-          placeholder: workspace ? t('project.assign.noUser') : t('project.assign.workspaceHint'),
+          placeholder: workspace ? t('common.selectPlaceholder') : t('project.assign.workspaceHint'),
           options: (members.data ?? []).map((entry) => ({ value: entry.username, label: entry.username })),
         },
       ],
