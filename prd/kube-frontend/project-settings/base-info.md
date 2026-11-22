@@ -4,19 +4,19 @@
 
 ## 概述
 
-项目的属性块与资源配额块：名称、别名、企业空间、描述、创建者、创建时间；配额按资源列出上限与已用量。
+项目的属性块与资源配额块：名称、别名、租户(企业空间)、描述、创建者、创建时间；配额按资源列出上限与已用量。
 
 ## 用户故事
 
 ### US1 - 确认项目的归属与配额 (Priority: P1)
 
-作为 **项目管理员**，我希望 **看到项目属于哪个企业空间、有没有配额**，以便 **判断资源上限从哪来**。
+作为 **项目管理员**，我希望 **看到项目属于哪个租户(企业空间)、有没有配额**，以便 **判断资源上限从哪来**。
 
-**Independent Test**：打开 `…/projects/spaces/baseinfo`，核对企业空间与项目列表页一致。
+**Independent Test**：打开 `…/projects/spaces/baseinfo`，核对租户(企业空间)与项目列表页一致。
 
 ## 验收场景
 
-- **AC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-01** — 已知项目存在，当打开基本信息页，则显示名称、别名、企业空间、描述、创建者、创建时间六项属性，且企业空间与企业空间标签一致。
+- **AC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-01** — 已知项目存在，当打开基本信息页，则显示名称、别名、租户(企业空间)、描述、创建者、创建时间六项属性，且租户(企业空间)与租户(企业空间)标签一致。
 - **AC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-03** — 已知项目配额可编辑，当点「编辑配额」填写 requests.cpu=2 与 requests.memory=4Gi 后确认，则存在一个 ResourceQuota，其 `spec.hard` 含这两项，且未填写的项不出现在 `spec.hard` 中。
 
 - **AC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-02** — 已知项目没有 ResourceQuota，当打开基本信息页，则配额区显示「该项目没有设置资源配额」，而不是空白或错误。
@@ -30,7 +30,7 @@
 
 - 项目即命名空间：读 `resources.kubesphere.io/v1alpha3/namespaces/<ns>`。
 - 配额读核心组 `resourcequotas`；不存在时配额区显示空态。
-- 企业空间取 `kubesphere.io/workspace` 标签。
+- 租户(企业空间)取 `kubesphere.io/workspace` 标签。
 
 ## UI 交互设计
 
@@ -38,7 +38,7 @@
 
 ## 文案与校验
 
-- 属性名：名称、别名、企业空间、描述、创建者、创建时间。
+- 属性名：名称、别名、租户(企业空间)、描述、创建者、创建时间。
 - 配额表头：资源、上限、已使用。
 - 空配额：该项目没有设置资源配额。
 
@@ -66,9 +66,9 @@
 
 - **FR-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-03** — 配额区提供「编辑配额」，写入 ResourceQuota 的 `spec.hard`；留空表示不限制。
 
-- **FR-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-01** — 显示六项属性，企业空间来自标签。
+- **FR-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-01** — 显示六项属性，租户(企业空间)来自标签。
 - **FR-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-02** — 没有配额时显示明确的空态文案。
 
 ## 成功标准
 
-- **SC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-01** — 企业空间与项目列表页同一项目的企业空间一致。
+- **SC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-BASE_INFO-01** — 租户(企业空间)与项目列表页同一项目的租户(企业空间)一致。

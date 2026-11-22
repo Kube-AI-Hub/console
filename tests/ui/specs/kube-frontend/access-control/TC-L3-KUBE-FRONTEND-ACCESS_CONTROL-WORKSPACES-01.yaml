@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: access-control
 feature: workspaces
-title: 企业空间 · 列表四列
+title: 租户(企业空间) · 列表四列
 entry_url: '{BASE_URL}/kube-frontend/access/workspaces'
 prd: prd/kube-frontend/access-control/workspaces.md
 design: design/kube-frontend/access-control/workspaces.md

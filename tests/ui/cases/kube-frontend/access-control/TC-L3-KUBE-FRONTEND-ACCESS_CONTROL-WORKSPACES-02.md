@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02 企业空间 · 创建、编辑与删除
+# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02 租户(企业空间) · 创建、编辑与删除
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02`
 - **级别**: L3  **套件**: `point`
@@ -8,7 +8,7 @@
 
 ## 产品功能
 
-企业空间可由「创建」建立，可改别名与描述，可删除；别名写在注解上。
+租户(企业空间)可由「创建」建立，可改别名与描述，可删除；别名写在注解上。
 
 ### 关联需求
 
@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspaces.md`](../../../../prd/kube-frontend/access-control/workspaces.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02** — 已知在平台管理 → 企业空间页，当「创建」填写名称与别名，则对象存在且 `kubesphere.io/alias-name` 为填写值；当「编辑企业空间」改别名，则注解更新且名称不可改；当「删除」，则该企业空间不再出现在列表中。
+- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02** — 已知在平台管理 → 租户(企业空间)页，当「创建」填写名称与别名，则对象存在且 `kubesphere.io/alias-name` 为填写值；当「编辑租户(企业空间)」改别名，则注解更新且名称不可改；当「删除」，则该租户(企业空间)不再出现在列表中。
 
 ### 关联设计
 
@@ -28,20 +28,20 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspaces.md`](../../../../prd/kube-frontend/access-control/workspaces.md)，与用例的 `story` 对应；改需求即改这里。
 
-### US1 - 看清平台上有哪些企业空间 (Priority: P1)
+### US1 - 看清平台上有哪些租户(企业空间) (Priority: P1)
 
-作为 **平台管理员**，我希望 **看到企业空间状态与集群关联**，以便 **确认归属**。
+作为 **平台管理员**，我希望 **看到租户(企业空间)状态与集群关联**，以便 **确认归属**。
 
-**Independent Test**：打开企业空间页，核对名称集合与 `kubectl get workspaces` 一致。
+**Independent Test**：打开租户(企业空间)页，核对名称集合与 `kubectl get workspaces` 一致。
 
 ## 前置与配置
 
 - 已登录，且有平台权限
-- 用例自行创建的企业空间在结束时无条件删除
+- 用例自行创建的租户(企业空间)在结束时无条件删除
 
 ## 测试步骤
 
-1. 打开企业空间页并点「创建」，填写名称与别名
+1. 打开租户(企业空间)页并点「创建」，填写名称与别名
 2. 用 tenant 接口读取该对象
 3. 行操作「编辑租户(企业空间)」改别名并确认
 4. 再次读取

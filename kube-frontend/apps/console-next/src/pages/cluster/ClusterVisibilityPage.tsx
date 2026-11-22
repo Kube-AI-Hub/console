@@ -20,7 +20,7 @@ import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
  */
 
 /**
- * 可使用该集群的企业空间.
+ * 可使用该集群的租户(企业空间).
  *
  * A private cluster is usable only by the workspaces whose `spec.placement` includes it; the old
  * console edits that placement per workspace with a JSON patch, and this section does the same.

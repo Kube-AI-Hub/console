@@ -36,7 +36,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_DEVOPS_PROJECTS_04(cluster_manag
 
         devops.fill("devops:create-name", generate_name)
         # Wait for the workspace query (the dialog's select would otherwise have no options).
-        expect(devops.locator("devops:create-workspace")).not_to_have_text("选择企业空间", timeout=30_000)
+        expect(devops.locator("devops:create-workspace")).not_to_have_text("选择租户(企业空间)", timeout=30_000)
         devops.select("devops:create-workspace", "system-workspace")
         devops.fill("devops:create-alias", alias)
         devops.fill("devops:create-description", description)

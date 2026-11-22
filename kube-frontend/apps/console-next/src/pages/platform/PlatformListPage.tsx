@@ -24,7 +24,7 @@ import { UserRoleDialog } from './UserRoleDialog';
 import { useListRefresh } from '@/components/resource/useListRefresh';
 
 /**
- * Platform-level lists: 用户, 平台角色 and 企业空间.
+ * Platform-level lists: 用户, 平台角色 and 租户(企业空间).
  *
  * These are not scoped to a cluster or a project — they are the platform's own
  * records — so the page reads them cluster-wide and renders under its own area.

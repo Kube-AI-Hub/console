@@ -508,7 +508,7 @@ modules:
         L3:
         - TC-L3-KUBE-FRONTEND-APP_STORE-APPSTORE_LISTS_REFRESH-01
     - id: workspace-repos
-      title: 企业空间应用仓库
+      title: 租户(企业空间)应用仓库
       prd: prd/kube-frontend/app-store/workspace-repos.md
       design: design/kube-frontend/app-store/workspace-repos.md
       tests:
@@ -518,7 +518,7 @@ modules:
         - TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-03
         - TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-04
     - id: workspace-apps
-      title: 企业空间应用模板
+      title: 租户(企业空间)应用模板
       prd: prd/kube-frontend/app-store/workspace-apps.md
       design: design/kube-frontend/app-store/workspace-apps.md
       tests:
@@ -625,21 +625,21 @@ modules:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_MEMBERS-02
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_MEMBERS-03
     - id: workspace-quota
-      title: 企业空间配额
+      title: 租户(企业空间)配额
       prd: prd/kube-frontend/access-control/workspace-quota.md
       design: design/kube-frontend/access-control/workspace-quota.md
       tests:
         L3:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-02
     - id: workspace-lists
-      title: 企业空间控制台列表刷新
+      title: 租户(企业空间)控制台列表刷新
       prd: prd/kube-frontend/access-control/workspace-lists.md
       design: design/kube-frontend/access-control/workspace-lists.md
       tests:
         L3:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_LISTS-01
     - id: workspace-roles
-      title: 企业空间角色
+      title: 租户(企业空间)角色
       prd: prd/kube-frontend/access-control/workspace-roles.md
       design: design/kube-frontend/access-control/workspace-roles.md
       tests:
@@ -655,14 +655,14 @@ modules:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-05
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-06
     - id: workspace-role-detail
-      title: 企业空间角色详情
+      title: 租户(企业空间)角色详情
       prd: prd/kube-frontend/access-control/workspace-role-detail.md
       design: design/kube-frontend/access-control/workspace-role-detail.md
       tests:
         L3:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_ROLE_DETAIL-01
     - id: workspace-console
-      title: 企业空间控制台
+      title: 租户(企业空间)控制台
       prd: prd/kube-frontend/access-control/workspace-console.md
       design: design/kube-frontend/access-control/workspace-console.md
       tests:
@@ -708,14 +708,14 @@ modules:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-FEDERATED_PROJECTS-07
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-FEDERATED_PROJECTS-08
     - id: workspaces
-      title: 企业空间列表
+      title: 租户(企业空间)列表
       prd: prd/kube-frontend/access-control/workspaces.md
       design: design/kube-frontend/access-control/workspaces.md
       tests:
         L3:
         - TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01
     - id: workspace-detail
-      title: 企业空间详情
+      title: 租户(企业空间)详情
       prd: prd/kube-frontend/access-control/workspace-detail.md
       design: design/kube-frontend/access-control/workspace-detail.md
       tests:

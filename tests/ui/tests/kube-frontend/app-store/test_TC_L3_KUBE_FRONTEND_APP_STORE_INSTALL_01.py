@@ -62,7 +62,7 @@ def _cleanup(api, workspace: str, project: str, release: str) -> None:
 
 def _pick_target(api) -> tuple[str, str]:
     workspaces = _items(api, f"{TENANT}/workspaces?limit=-1")
-    assert workspaces, "没有可用的企业空间"
+    assert workspaces, "没有可用的租户(企业空间)"
     pairs: list[tuple[str, str]] = []
     for workspace in workspaces:
         name = str((workspace.get("metadata") or {}).get("name") or "")

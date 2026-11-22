@@ -25,7 +25,7 @@ def _select(page, trigger_id: str, contains: str) -> None:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_APP_STORE_INSTALL_03(page, ui_config, session_token, screenshot):
-    """TC-L3-KUBE-FRONTEND-APP_STORE-INSTALL-03 企业空间与项目的有效组合。"""
+    """TC-L3-KUBE-FRONTEND-APP_STORE-INSTALL-03 租户(企业空间)与项目的有效组合。"""
 
     from helpers.api import ApiClient
 
@@ -38,7 +38,7 @@ def test_TC_L3_KUBE_FRONTEND_APP_STORE_INSTALL_03(page, ui_config, session_token
     empty = [name for name in workspaces if not projects[name]]
     filled = [name for name in workspaces if projects[name]]
     if not filled:
-        pytest.skip('没有带项目的企业空间，无法验证组合回落')
+        pytest.skip('没有带项目的租户(企业空间)，无法验证组合回落')
 
     apps = _items(api, f'{STORE}/apps?limit=5&page=1')
     app_id = ''
@@ -69,7 +69,7 @@ def test_TC_L3_KUBE_FRONTEND_APP_STORE_INSTALL_03(page, ui_config, session_token
         _select(page, 'app-detail:install-workspace', empty[0])
         page.wait_for_timeout(2000)
         text = project_trigger.inner_text().strip()
-        assert projects[target][0] not in text, f'切换企业空间后仍保留上一个空间的项目：{text}'
+        assert projects[target][0] not in text, f'切换租户(企业空间)后仍保留上一个空间的项目：{text}'
 
         page.locator('[data-ai-id="app-detail:install-name"]').fill('tc-e2e-combo-check')
         page.locator('[data-ai-id="app-detail:install-submit"]').click()

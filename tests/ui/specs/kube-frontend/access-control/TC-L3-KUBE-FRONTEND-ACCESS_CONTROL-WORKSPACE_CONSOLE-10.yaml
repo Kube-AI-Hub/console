@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: access-control
 feature: workspace-console
-title: 企业空间用户组 · 实时刷新（watch）
+title: 租户(企业空间)用户组 · 实时刷新（watch）
 entry_url: '{BASE_URL}/kube-frontend/workspaces/{KA_WORKSPACE}/user-groups'
 prd: prd/kube-frontend/access-control/workspace-user-groups.md
 design: design/kube-frontend/access-control/workspace-user-groups.md
@@ -17,7 +17,7 @@ story:
 
 product: 用户组页同时 watch groups 与 groupbindings；另一处创建/删除部门或改成员绑定后，树与成员数自动更新，无需点刷新；页面显示实时刷新状态，断开时显示「已断开，可手动刷新」，手动刷新保留。
 preconditions:
-- 已登录，且在 host 集群；企业空间 system-workspace 可写用户组
+- 已登录，且在 host 集群；租户(企业空间) system-workspace 可写用户组
 - 用例自建唯一用户组（generateName）并在结束后删除（含 groupbinding）
 steps:
 - 打开用户组页，等待 surface 就绪；读取 live-state，等待其离开 connecting

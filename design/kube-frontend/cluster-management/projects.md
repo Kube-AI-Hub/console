@@ -19,34 +19,34 @@
 
 ## 设计目标与非目标
 
-展示归属关系并承载项目自身的写操作（创建、编辑信息、编辑配额、分配企业空间、删除）。非目标：配额删除、改挂到另一个企业空间、联邦项目。
+展示归属关系并承载项目自身的写操作（创建、编辑信息、编辑配额、分配租户(企业空间)、删除）。非目标：配额删除、改挂到另一个租户(企业空间)、联邦项目。
 
 ## 关键约束
 
-- 集群级 `namespaces` 集合；企业空间来自标签。
+- 集群级 `namespaces` 集合；租户(企业空间)来自标签。
 - 写走 `/api/v1`（kapis resources 集合只注册 GET）。
 
 ## 方案决策
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-01 — 企业空间列单独成列而不是拼进名称
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-01 — 租户(企业空间)列单独成列而不是拼进名称
 
-**为什么**：项目名在不同企业空间下可以重复，把企业空间拼进名称会让「按名称搜索」失效（搜索是服务端按 namespace 名匹配的）。
+**为什么**：项目名在不同租户(企业空间)下可以重复，把租户(企业空间)拼进名称会让「按名称搜索」失效（搜索是服务端按 namespace 名匹配的）。
 
 **被否方案**：名称显示为 `workspace/project`。看上去更紧凑，但搜索与排序都会对不上。
 
-**何时重新考虑**：服务端支持按标签过滤时，可做企业空间筛选器。
+**何时重新考虑**：服务端支持按标签过滤时，可做租户(企业空间)筛选器。
 
 ## 系统现状
 
-老 console 的项目列表含名称、状态、企业空间、GPU 使用等；本模块先做与归属相关的前四列。
+老 console 的项目列表含名称、状态、租户(企业空间)、GPU 使用等；本模块先做与归属相关的前四列。
 
 ## 仓库落点
 
 - `pages/cluster/ProjectsPage.tsx`（集群项目页；`ClusterListPage` 只做节点/项目分发）
 - `components/projects/projectColumns.tsx`（两页共用的列定义与指标合并）
 - `components/projects/CreateProjectDialog.tsx`（两页共用的创建弹窗）
-- `components/projects/AssignWorkspaceDialog.tsx`（分配企业空间）
-- `pages/workspace/WorkspaceProjectsPage.tsx`（企业空间项目页）
+- `components/projects/AssignWorkspaceDialog.tsx`（分配租户(企业空间)）
+- `pages/workspace/WorkspaceProjectsPage.tsx`（租户(企业空间)项目页）
 - `packages/api-client/src/storage.ts` 的 `toNamespaceSummary`（含 `labels`）
 - `packages/api-client/src/access.ts` 的 `namespaceMembersApi`
 
@@ -56,7 +56,7 @@
 
 ## 不变量
 
-企业空间列等于 `kubesphere.io/workspace` 标签；名称列的显示名是 `别名(名称)`。
+租户(企业空间)列等于 `kubesphere.io/workspace` 标签；名称列的显示名是 `别名(名称)`。
 
 ## 已知坑
 
@@ -149,7 +149,7 @@ E2E 见 `tests/kube-frontend/cluster-management/`。
 **做法**：
 1. 弹窗字段与校验照旧页三条（`components/Modals/ProjectCreate/index.jsx`）。
 2. 重名检查放在**提交时**（`GET /api/v1/namespaces/<name>`，404 视为可用）。`FormSchema.rules` 是同步的，而「这个名字是否被占用」只有服务端知道；放在提交时能给出可执行的句子，而不是把 `409 Conflict` 直接抛给读者。
-3. 别名/描述写注解；不写 `kubesphere.io/workspace`（集群页），企业空间页由调用方传入 `workspace` 时写入该标签。
+3. 别名/描述写注解；不写 `kubesphere.io/workspace`（集群页），租户(企业空间)页由调用方传入 `workspace` 时写入该标签。
 
 **被否方案**：
 - 用 `POST /kapis/...` 并接受 405 后回退。多一次必然失败的请求。
@@ -200,7 +200,7 @@ E2E 见 `tests/kube-frontend/cluster-management/`。
 
 **验证**：`test/cluster-projects-list.test.tsx` 断言 `data-state=active`、切换真的换掉行、系统页签下无创建入口。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-09 — 分配企业空间是「标签 + RoleBinding」两步写入
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-09 — 分配租户(企业空间)是「标签 + RoleBinding」两步写入
 
 承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-08`。
 
@@ -211,17 +211,17 @@ await store.patch(detail, data)                                   // workspace �
 await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST …/namespaces/<ns>/members
 ```
 
-只写标签是**功能退化**：项目会显示在企业空间下，但被指定为管理员的账号在这个项目里没有任何权限。实测确认第二次写入会落 RoleBinding——`spaces` 的成员 `admin` 对应 `RoleBinding admin-admin`（`roleRef: Role/admin`，`subjects: User/admin`）。
+只写标签是**功能退化**：项目会显示在租户(企业空间)下，但被指定为管理员的账号在这个项目里没有任何权限。实测确认第二次写入会落 RoleBinding——`spaces` 的成员 `admin` 对应 `RoleBinding admin-admin`（`roleRef: Role/admin`，`subjects: User/admin`）。
 
 **做法**：
-1. 顺序：先 patch，再 bind。反过来会先给一个「还不属于该企业空间」的项目授权。
+1. 顺序：先 patch，再 bind。反过来会先给一个「还不属于该租户(企业空间)」的项目授权。
 2. patch 的 `metadata.labels` 必须**合并已有标签**：merge patch 会整体替换它命名的 map。为此 `toNamespaceSummary` 增加了 `labels` 字段。
 3. 成员端点**不带** `klusters/<cluster>`：旧页写该前缀，当前后端返回 **404**，不带前缀返回 **200**（mlu370 实测）。
-4. 失败处理：第二步失败时重新读一次项目，若标签已写入则提示「企业空间已分配，管理员绑定失败，可重试」；**不回滚标签**。重试是幂等的（`namespaceMembersApi.invite` 把 409 当作已绑定）。
+4. 失败处理：第二步失败时重新读一次项目，若标签已写入则提示「租户(企业空间)已分配，管理员绑定失败，可重试」；**不回滚标签**。重试是幂等的（`namespaceMembersApi.invite` 把 409 当作已绑定）。
 5. 绑定前先确认账号存在：绑定接口只校验角色，不校验用户名。
 
 **被否方案**：
-- 只写标签，靠企业空间的成员继承权限。实测不成立：项目的 RoleBinding 是独立的。
+- 只写标签，靠租户(企业空间)的成员继承权限。实测不成立：项目的 RoleBinding 是独立的。
 - 用 `PUT` 代替 `PATCH`。`PUT` 替换整个对象，需要先读全量再合并，且会覆盖并发写入。
 - 失败即回滚标签。见第 4 点。
 
@@ -229,7 +229,7 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-10 — 两页共用列定义、指标 hook 与创建弹窗
 
-承接企业空间项目页的 `AC-…-WORKSPACE_PROJECTS-01`/`02`。
+承接租户(企业空间)项目页的 `AC-…-WORKSPACE_PROJECTS-01`/`02`。
 
 **为什么**：旧 console 的两个项目页读同一个 `namespaces` 集合，却各写一份表格（列集不同、指标口径不同）。同一数据源两个消费面必须共用实现，否则每次改动都要改两处，而漏掉的那处不会有任何报错。
 
@@ -240,11 +240,11 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 
 **被否方案**：
 - 抽一个「项目列表页」组件带 `scope` 参数。两页的筛选与行操作集合不同，一个组件会被 `scope === 'cluster' ? …` 填满。
-- 企业空间页继续用 `workspaceDetailApi.projects`。它是 `limit=-1`，无法分页/排序。
+- 租户(企业空间)页继续用 `workspaceDetailApi.projects`。它是 `limit=-1`，无法分页/排序。
 
 **验证**：`test/workspace-projects.test.tsx` 断言列集与合并名称、服务端分页参数、`Link` 的 href、创建 body 带 workspace 标签。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-11 — 联邦项目保留为独立入口，不并入企业空间项目页
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-11 — 联邦项目保留为独立入口，不并入租户(企业空间)项目页
 
 **为什么**：旧页把「项目」与「多集群项目」做成同一页的两个页签（`pages/workspaces/containers/Projects/index.jsx` 的 `federatedprojects` 选项）。新 console 的联邦项目是**另一个对象**：`FederatedNamespace`（`types.kubefed.io`），一个对象把命名空间下发到一组集群。
 
@@ -252,7 +252,7 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 
 **做法**：
 1. 联邦项目保留在 `…/workspaces/<ws>/federatedprojects`（`areas/registry.ts` 的 `federated-projects`），已有列表、创建、编辑、placement、删除。
-2. 企业空间项目页**不**加「多集群项目」页签：两者的行、列、操作与分页语义都不同（联邦列表在浏览器分页，因为联邦集合没有 `totalItems` 契约）。
+2. 租户(企业空间)项目页**不**加「多集群项目」页签：两者的行、列、操作与分页语义都不同（联邦列表在浏览器分页，因为联邦集合没有 `totalItems` 契约）。
 
 **被否方案**：
 - 照旧页做页签。需要在一个 schema 里塞两种行类型、两套分页语义。
@@ -260,7 +260,7 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 
 **何时重新考虑**：若平台放弃 kubefed（控制面下线、CRD 删除），联邦项目页应整体移除。
 
-**验证**：企业空间项目页的测试断言只有三项行操作、没有联邦页签。
+**验证**：租户(企业空间)项目页的测试断言只有三项行操作、没有联邦页签。
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-12 — 名称与别名合并为「别名(名称)」
 
@@ -284,7 +284,7 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 
 承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-08`。
 
-**为什么**：集群项目页旧版没有这一项，但企业空间项目页有，而新 console 已有完整实现（`pages/settings/QuotaEditDialog.tsx` + `projectQuotaApi.apply` 的 upsert）。另写一份表单会得到两套校验与两套资源键。
+**为什么**：集群项目页旧版没有这一项，但租户(企业空间)项目页有，而新 console 已有完整实现（`pages/settings/QuotaEditDialog.tsx` + `projectQuotaApi.apply` 的 upsert）。另写一份表单会得到两套校验与两套资源键。
 
 **做法**：
 1. 行操作 `quota`，点击时才 `projectQuotaApi.list` 读当前配额，把第一个传给 `QuotaEditDialog`。

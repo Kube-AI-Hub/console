@@ -18,7 +18,7 @@ def _read(ui, path: str) -> dict:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_ROLE_DETAIL_01(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_ROLE_DETAIL-01 企业空间角色详情 · 规则明细与绑定成员数。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_ROLE_DETAIL-01 租户(企业空间)角色详情 · 规则明细与绑定成员数。"""
 
     ui = access_control_page
     assert ui.api is not None
@@ -29,7 +29,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_ROLE_DETAIL_01(access_cont
     ]
     candidates = [name for name in workspaces if name]
     if not candidates:
-        pytest.skip("没有可用的企业空间")
+        pytest.skip("没有可用的租户(企业空间)")
 
     # Prefer a workspace with a role that has rules: the rule table is the point of the page.
     workspace = None
@@ -49,7 +49,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_ROLE_DETAIL_01(access_cont
             role = roles[0]
         break
     if workspace is None or role is None:
-        pytest.skip("没有可读的企业空间角色")
+        pytest.skip("没有可读的租户(企业空间)角色")
 
     role_name = (role.get("metadata") or {}).get("name") or ""
     assert role_name, role

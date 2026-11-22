@@ -71,11 +71,11 @@
 
 ## 不变量
 
-企业空间列等于 `kubesphere.io/workspace` 标签。
+租户(企业空间)列等于 `kubesphere.io/workspace` 标签。
 
 ## 已知坑
 
-- 命名空间上 `kubesphere.io/namespace` 标签与工作空间标签同时存在，取错会显示项目名当作企业空间。
+- 命名空间上 `kubesphere.io/namespace` 标签与工作空间标签同时存在，取错会显示项目名当作租户(企业空间)。
 - 配额接口在无对象时返回空 `items`，不是 404。
 
 ## 测试与可观测

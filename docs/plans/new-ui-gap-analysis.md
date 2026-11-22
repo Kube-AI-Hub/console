@@ -82,7 +82,7 @@ $ python3 prd/tools/parity_check.py
 
 | 老入口 | 新落点 |
 | --- | --- |
-| 企业空间 DevOps | 集群作用域 `/clusters/&lt;c&gt;/devops` + 空间侧入口（N-07 已交付） |
+| 租户(企业空间) DevOps | 集群作用域 `/clusters/&lt;c&gt;/devops` + 空间侧入口（N-07 已交付） |
 | 集群角色 | 平台「访问控制 › 集群角色」（N-06 已交付集群作用域页，两者并存） |
 | 通知渠道配置 | `settings/notifications` 重定向到每渠道一页 |
 
@@ -101,12 +101,12 @@ $ python3 prd/tools/parity_check.py
 | N-03 资源消费 + 浮动工具箱 | 全站右下角可拖拽悬浮球（6 入口、位置持久）+ 按项目/时间窗资源消费页 | [bill-toolbox](bill-toolbox-20261117.md) |
 | N-05 集群 kubeconfig | 已实现（集群概览「常用运维入口」弹窗），只改登记 | — |
 | N-06 集群作用域角色 | 列表 + 详情两页签（规则/已授权用户）；平台角色页加集群选择器；mlu370 多集群 E2E | [cluster-roles](cluster-roles-20261117.md) |
-| N-07 企业空间 DevOps | 空间侧栏入口 + 按集群聚合的工程列表 | [workspace-devops](workspace-devops-entry-20261117.md) |
-| N-09 企业空间集群信息页签 | 概览两页签 + 可见集群卡片（四项使用率）+ 成员集群指标路径修复 | [workspace-overview-clusters](workspace-overview-clusters-20261117.md) |
+| N-07 租户(企业空间) DevOps | 空间侧栏入口 + 按集群聚合的工程列表 | [workspace-devops](workspace-devops-entry-20261117.md) |
+| N-09 租户(企业空间)集群信息页签 | 概览两页签 + 可见集群卡片（四项使用率）+ 成员集群指标路径修复 | [workspace-overview-clusters](workspace-overview-clusters-20261117.md) |
 | N-10 节点添加 | **后端签发 kubeadm join**：kube-server 新增 `POST …/nodes/join-command`，控制台弹窗双分支 | [node-add](node-add-backend-20261117.md) |
 | N-11 持久卷写 | 编辑信息/YAML、单条与批量删除（Bound/Released 跳过并汇总） | [persistent-volumes](persistent-volumes-write-20261117.md) |
 | N-12 存储类型写 | 创建/编辑/设为默认/卷功能/删除（实时 PVC 守卫） | [storage-class](storage-class-writes-20261117.md) |
-| N-21 企业空间角色写 | 创建（19 模板）/编辑信息/编辑权限/删除；预置角色只读 | [workspace-roles](workspace-roles-write-20261117.md) |
+| N-21 租户(企业空间)角色写 | 创建（19 模板）/编辑信息/编辑权限/删除；预置角色只读 | [workspace-roles](workspace-roles-write-20261117.md) |
 | N-27 用户组 watch | 接入 `useCollectionWatch`；**B200/mlu370 实测 watch 不投递事件**，已验证手动刷新回退 | [user-groups-watch](workspace-user-groups-watch-20261117.md) |
 | N-28 帮助入口 | 顶栏帮助菜单（用户指南/API 文档），运行时配置 + 相对路径兜底 | [help-entry](help-entry-20261117.md) |
 | N-29 集群网关 | 编辑 + 详情四视图（元数据/资源状态/日志/监控）；创建/删除按职责边界不做 | [cluster-gateway](cluster-gateway-edit-20261117.md) |
@@ -121,7 +121,7 @@ $ python3 prd/tools/parity_check.py
 | CHECK-02 | 全仓类型/构建/共享回归/全站 E2E | 类型与契约绿；**全站串行 18 条 TC-FULL 一次跑完 18 passed / 64.08s**；长跑退化形态已记录，不作判定 |
 | CHECK-03 | 节点/GPU 的 member、硬件、终端、高级图表 | 待复核；**禁止生产 GPU 模式切换** |
 | CHECK-04 | 日常资源完整表单与写闭环 | 存储卷、工作负载编辑设置已闭环；其余待逐项核实 |
-| CHECK-05 | 成员/角色/用户全任务 | 平台用户、企业空间成员/配额/用户组、项目成员、集群成员**均已本地验收**；**跨作用域授权仍缺** |
+| CHECK-05 | 成员/角色/用户全任务 | 平台用户、租户(企业空间)成员/配额/用户组、项目成员、集群成员**均已本地验收**；**跨作用域授权仍缺** |
 | CHECK-06 | 新开启区域深度 | 应用商店/DevOps/镜像构建器/灰度/联邦已按页族闭环；**各有环境阻塞**（s2ioperator RBAC、servicemesh 控制器、单集群限制） |
 | CHECK-07 | 监控/图表/组件/日志/通知 | **复核完毕**；**环境受限**：通知渠道写入（集群缺 webhook server） |
 | CHECK-08 | 通用列表、详情结构、公共组件 | 刷新/空态/档位/排序/列显隐已铺开；**剩余约 27 个列表仍固定档位** |
@@ -387,7 +387,7 @@ s2ioperator 缺 cluster-scope RBAC、servicemesh 无策略控制器、集群缺 
 | 文件 | 内容 | 基线 |
 | --- | --- | --- |
 | [`_gap/00-inventory.md`](_gap/00-inventory.md) | 两侧页面清单（脚本枚举） | 2026-11-18 更新 |
-| [`_gap/10-platform.md`](_gap/10-platform.md) | 平台/全局/企业空间/DevOps/联邦/应用商店 | 2026-11-17 复验 |
+| [`_gap/10-platform.md`](_gap/10-platform.md) | 平台/全局/租户(企业空间)/DevOps/联邦/应用商店 | 2026-11-17 复验 |
 | [`_gap/20-cluster.md`](_gap/20-cluster.md) | 集群作用域 | 2026-11-17 复验 |
 | [`_gap/30-project.md`](_gap/30-project.md) | 项目作用域 | 2026-11-17 复验 |
 | [`_gap/40-cross-cutting.md`](_gap/40-cross-cutting.md) | 跨页面能力（终端/日志/图表/编辑/授权/创建/壳层/列表） | 2026-11-17 复验 |

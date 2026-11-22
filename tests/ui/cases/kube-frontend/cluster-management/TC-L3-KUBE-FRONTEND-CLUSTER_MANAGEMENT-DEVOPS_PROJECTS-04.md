@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/devops-projects.md`](../../../../prd/kube-frontend/cluster-management/devops-projects.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-04** — Given 已登录且存在可写企业空间，When 在 DevOps 列表点「创建 DevOps 工程」并填合法唯一名称、企业空间、别名与描述后提交，Then 发出 POST `/kapis/devops.kubesphere.io/v1alpha3/workspaces/<ws>/devops`，body 的 `metadata.generateName` 等于输入名并带 `kubesphere.io/workspace` 标签与两个注解；成功后跳转到响应返回的生成名详情且列表出现该行；名称为空或含非法字符时提交被拦下并显示对应提示；取消不发请求；服务端失败时对话框保持打开、保留输入并显示服务端消息。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-04** — Given 已登录且存在可写租户(企业空间)，When 在 DevOps 列表点「创建 DevOps 工程」并填合法唯一名称、租户(企业空间)、别名与描述后提交，Then 发出 POST `/kapis/devops.kubesphere.io/v1alpha3/workspaces/<ws>/devops`，body 的 `metadata.generateName` 等于输入名并带 `kubesphere.io/workspace` 标签与两个注解；成功后跳转到响应返回的生成名详情且列表出现该行；名称为空或含非法字符时提交被拦下并显示对应提示；取消不发请求；服务端失败时对话框保持打开、保留输入并显示服务端消息。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-05** — Given 打开一个存在的工程详情，When 点「编辑工程信息」修改别名与描述并确认，Then 名称只读不可改；保存发出整对象 PUT `/apis/devops.kubesphere.io/v1alpha3/devopsprojects/<name>` 且保留 `spec.argo` 与 workspace 标签；成功后标题、描述与基本信息回显新值；取消不改变对象；清空别名的保存会移除 `kubesphere.io/alias-name` 注解。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-06** — Given 打开一个存在的工程详情，When 点删除、按提示输入完整工程名并确认，Then 发出 DELETE `/apis/devops.kubesphere.io/v1alpha3/devopsprojects/<name>`；成功后回到 DevOps 列表且该行消失；输入不匹配时删除按钮禁用；失败时确认框保留并显示服务端消息。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_CD-02** — Given 工程详情基本信息，Then 持续部署白名单区显示代码仓库（`spec.argo.sourceRepos`）与部署位置（`spec.argo.destinations` 的名称 / 命名空间），未配置显示「未选择」；点编辑白名单，按行编辑仓库（每行一个，`*` 表示全部）与部署位置（每行 `集群/项目`）后保存，发出整对象 PUT 且保留对象其他 spec 与 annotations，成功后基本信息回显新值；取消不写；失败显示服务端消息。
@@ -35,7 +35,7 @@
 
 作为 **集群管理员**，我希望 **在集群 DevOps 列表创建工程、修改工程别名与描述、删除不再使用的工程，并且每个动作都能回读**，以便 **不切换旧控制台就完成工程治理，并确认接口真的生效**。
 
-**Independent Test**：在列表点「创建 DevOps 工程」，填唯一名称、企业空间、别名与描述并提交；页面跳到接口返回的生成名详情，列表出现该行；在详情用「编辑工程信息」改别名与描述并确认，标题、描述与基本信息回显新值；点删除、按提示输入工程名确认，回到列表且该行消失。
+**Independent Test**：在列表点「创建 DevOps 工程」，填唯一名称、租户(企业空间)、别名与描述并提交；页面跳到接口返回的生成名详情，列表出现该行；在详情用「编辑工程信息」改别名与描述并确认，标题、描述与基本信息回显新值；点删除、按提示输入工程名确认，回到列表且该行消失。
 
 ### US14 - 查看持续部署并维护 CD 白名单 (Priority: P2)
 
@@ -45,7 +45,7 @@
 
 ## 前置与配置
 
-- 已登录且存在可写企业空间（system-workspace / public）
+- 已登录且存在可写租户(企业空间)（system-workspace / public）
 - 工程名称每次运行唯一（pwspec-proj- 前缀），用例在 finally 删除自建工程
 - 不操作并行用例或用户已有的工程
 
@@ -54,7 +54,7 @@
 1. 用接口读 devopsprojects 确认列表可读
 2. 打开 DevOps 列表，点 devops:create，对话框可见
 3. 名称留空直接提交，核对名称必填提示
-4. 填唯一名称、选择企业空间、填别名与描述后提交
+4. 填唯一名称、选择租户(企业空间)、填别名与描述后提交
 5. 等待跳转到新工程详情 URL，用接口按前缀找到生成名并核对 workspace 标签与两个注解
 6. 点 devops-detail:edit，修改别名与描述后确认，核对标题/描述与接口注解
 7. 点 devops-detail:allowlist-edit，仓库填两行、部署位置填两行后保存，核对白名单回显与 spec.argo

@@ -24,7 +24,7 @@ def _placements(api) -> dict[str, list[str]]:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_VISIBILITY_03(cluster_management_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-VISIBILITY-03 集群可见性：企业空间授权开关。"""
+    """TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-VISIBILITY-03 集群可见性：租户(企业空间)授权开关。"""
 
     ui = cluster_management_page
     assert ui.api is not None
@@ -32,7 +32,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_VISIBILITY_03(cluster_management
     before = _placements(ui.api)
     granted = [name for name, clusters in before.items() if cluster in clusters]
     if not granted:
-        pytest.skip('没有显式列出该集群的企业空间，授权开关无法验证')
+        pytest.skip('没有显式列出该集群的租户(企业空间)，授权开关无法验证')
     target = granted[0]
 
     ui.page.goto(f'{ui.base_url.rstrip("/")}/kube-frontend/clusters/{cluster}/visibility', wait_until='domcontentloaded')

@@ -23,7 +23,7 @@
 ## 设计目标与非目标
 
 把状态与平台角色变成可读列；对账号的写操作（创建、改角色、停用/启用、删除、编辑邮箱与描述、管理员重置密码）都在本模块内完成。创建必须写下 `uninitialized`，最近登录必须读 `status.lastLoginTime`。
-非目标：企业空间的创建与成员管理；列显隐开关；用户头像。
+非目标：租户(企业空间)的创建与成员管理；列显隐开关；用户头像。
 
 ## 关键约束
 
@@ -75,7 +75,7 @@ E2E 见 `tests/kube-frontend/access-control/`。
 
 ## 后续改进
 
-企业空间用户组、配额与跨作用域授权不在本页。
+租户(企业空间)用户组、配额与跨作用域授权不在本页。
 
 ## 验收用例
 
@@ -142,9 +142,9 @@ E2E 见 `tests/kube-frontend/access-control/`。
 
 ### DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-USERS-11 — 用户列表默认按 createTime 降序
 
-**为什么**：旧 `UserStore`/`BaseStore` 在未指定 `sortBy` 时使用 `createTime`。新页与角色/企业空间共用 `PlatformListPage`，曾默认 `name` 降序，于是同一批用户的首屏顺序与旧站不同，而表上又没有创建时间列可点回去。用户页单独默认 `createTime`；名称排序仍由用户名列提供（AC-04）。
+**为什么**：旧 `UserStore`/`BaseStore` 在未指定 `sortBy` 时使用 `createTime`。新页与角色/租户(企业空间)共用 `PlatformListPage`，曾默认 `name` 降序，于是同一批用户的首屏顺序与旧站不同，而表上又没有创建时间列可点回去。用户页单独默认 `createTime`；名称排序仍由用户名列提供（AC-04）。
 
-**被否方案**：三种列表都默认按名称。角色与企业空间没有旧 createTime 首屏约定，用户列表有。
+**被否方案**：三种列表都默认按名称。角色与租户(企业空间)没有旧 createTime 首屏约定，用户列表有。
 
 **何时重新考虑**：产品要求用户列表首屏按字母序，并在表头提供创建时间列时。
 

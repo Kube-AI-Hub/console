@@ -2,7 +2,7 @@ import * as React from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { WorkspaceRoleDetailPage } from '@/pages/workspace/WorkspaceRoleDetailPage';
 
-/** `…/workspaces/$workspace/roles/$name` — 企业空间角色详情。 */
+/** `…/workspaces/$workspace/roles/$name` — 租户(企业空间)角色详情。 */
 export const Route = createFileRoute('/kube-frontend/workspaces/$workspace/roles/$name')({
   component: workspaceRoleDetailRoute,
 });

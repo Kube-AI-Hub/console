@@ -16,7 +16,7 @@ import { formatTimestamp } from '@/lib/time';
 import { formatBytes, formatCpu } from '@/lib/quantity';
 
 /**
- * 企业空间概览.
+ * 租户(企业空间)概览.
  *
  * The workspace console is its own scope in the old console (`/workspaces/:ws/*`), sitting above
  * projects and below the platform: one workspace owns many projects, and its manager is not the
@@ -180,7 +180,7 @@ export function WorkspaceOverviewPage({ workspace }: WorkspaceOverviewPageProps)
   );
 }
 /**
- * 企业空间资源用量.
+ * 租户(企业空间)资源用量.
  *
  * The old console puts a usage block on the workspace overview: how much CPU, memory and how many
  * pods the whole workspace consumes. The new page only had project and member counts, which say
@@ -259,7 +259,7 @@ function fmt(value: number | undefined, format: (value: number) => string): stri
 }
 
 /**
- * 企业空间项目用量排行（Top 5）.
+ * 租户(企业空间)项目用量排行（Top 5）.
  *
  * Same reading as the project overview's ranking, one scope up: which projects in this workspace
  * are consuming the most. The ranking endpoint is cluster-wide, so the rows are filtered by the
@@ -333,7 +333,7 @@ function WorkspaceRankingSection({ workspace }: { workspace: string }): React.Re
 }
 
 /**
- * 企业空间「集群信息」.
+ * 租户(企业空间)「集群信息」.
  *
  * The workspace manager's question is "where can my projects run, and are those clusters
  * healthy". The old console answered it with a tab of cluster cards and a resource radar;

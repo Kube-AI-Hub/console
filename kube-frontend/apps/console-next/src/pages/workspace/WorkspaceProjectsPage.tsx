@@ -29,7 +29,7 @@ import { CreateProjectDialog } from '@/components/projects/CreateProjectDialog';
 import { useProjectColumns, useProjectRows } from '@/components/projects/projectColumns';
 
 /**
- * 企业空间 → 项目.
+ * 租户(企业空间) → 项目.
  *
  * The old console's `pages/workspaces/containers/Projects/index.jsx`: the same table as
  * the cluster page, scoped to one workspace, with three row actions. This page used to be

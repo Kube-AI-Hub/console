@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: access-control
 feature: workspace-console
-title: 企业空间控制台 · 概览、项目与成员
+title: 租户(企业空间)控制台 · 概览、项目与成员
 entry_url: '{BASE_URL}/kube-frontend/workspaces/system-workspace/overview'
 prd: prd/kube-frontend/access-control/workspace-console.md
 design: design/kube-frontend/access-control/workspace-console.md
@@ -15,10 +15,10 @@ covers:
 story:
 - US1
 
-product: 企业空间独立作用域：概览（基本信息+计数）、项目列表、企业空间成员列表。
+product: 租户(企业空间)独立作用域：概览（基本信息+计数）、项目列表、租户(企业空间)成员列表。
 preconditions:
-- 已登录，且能看到至少一个企业空间
-- 该企业空间至少有一个项目与一个成员
+- 已登录，且能看到至少一个租户(企业空间)
+- 该租户(企业空间)至少有一个项目与一个成员
 steps:
 - 用 API 读空间详情、项目列表与成员列表
 - 打开该空间概览页

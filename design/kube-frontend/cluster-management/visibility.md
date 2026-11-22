@@ -13,7 +13,7 @@
 
 ## 设计目标与非目标
 
-目标：只改一个标签；选择即时反馈。非目标：企业空间授权管理。
+目标：只改一个标签；选择即时反馈。非目标：租户(企业空间)授权管理。
 
 ## 关键约束
 
@@ -24,7 +24,7 @@
 
 ### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-VISIBILITY-01 — 可见性是标签，不是 CR
 
-**为什么**：平台读的就是这个标签。另建状态会与平台不一致，而这种不一致只在企业空间列表缺集群时才被发现。
+**为什么**：平台读的就是这个标签。另建状态会与平台不一致，而这种不一致只在租户(企业空间)列表缺集群时才被发现。
 
 **被否方案**：用联邦工作空间对象表达可见性。那是授权（谁能用），不是可见性（谁能看见）。
 
@@ -38,9 +38,9 @@
 
 **何时重新考虑**：需要批量切换多个集群时（那时要有明确的批量状态）。
 
-### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-VISIBILITY-03 — 授权写的是企业空间的 placement，不是集群
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-VISIBILITY-03 — 授权写的是租户(企业空间)的 placement，不是集群
 
-「哪些企业空间能用这个集群」记录在**企业空间**一侧：`spec.placement.clusters`。因此授权/取消授权是对
+「哪些租户(企业空间)能用这个集群」记录在**租户(企业空间)**一侧：`spec.placement.clusters`。因此授权/取消授权是对
 `workspaces/<name>` 发 JSON Patch（`add /spec/placement/clusters/-`，`clusters` 不存在时先 `add /spec/placement`），
 与旧 console 的 `pages/clusters/actions/cluster.js` 完全一致。集群对象上只有可见性标签，没有空间清单。
 
@@ -55,7 +55,7 @@
 并说明要先切到私有。
 ## 系统现状
 
-老 console `pages/clusters/containers/Visibility`：面板显示当前可见性，表格列出企业空间并可从弹窗调整。本页迁移「公开/私有」部分；企业空间授权列表未迁移（需要联邦工作空间资源），页面上据实说明。
+老 console `pages/clusters/containers/Visibility`：面板显示当前可见性，表格列出租户(企业空间)并可从弹窗调整。本页迁移「公开/私有」部分；租户(企业空间)授权列表未迁移（需要联邦工作空间资源），页面上据实说明。
 
 ## 仓库落点
 
@@ -89,7 +89,7 @@
 
 ## 后续改进
 
-- 企业空间授权列表（需要联邦工作空间资源）。
+- 租户(企业空间)授权列表（需要联邦工作空间资源）。
 - 与集群列表的可见性标签联动筛选。
 
 ## 验收用例

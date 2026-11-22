@@ -15,7 +15,7 @@ covers:
 story:
 - US1
 
-product: 集群作用域的 DevOps 区域：列表（devopsprojects CRD，名称/描述/企业空间/创建时间，空态明确，右上提供创建入口）与详情（默认基本信息；成员/角色/凭证页签各集合独立显示表格/空态/失败原因+重试；工程不存在时 not-found，页签仍可切换）。
+product: 集群作用域的 DevOps 区域：列表（devopsprojects CRD，名称/描述/租户(企业空间)/创建时间，空态明确，右上提供创建入口）与详情（默认基本信息；成员/角色/凭证页签各集合独立显示表格/空态/失败原因+重试；工程不存在时 not-found，页签仍可切换）。
 preconditions:
 - 已登录，且 devopsprojects CRD 与 iam/devops kapis 集合可读（B200 有 1 个迁移探针工程，0 工程时空态分支保留）
 - 只读用例，不创建对象

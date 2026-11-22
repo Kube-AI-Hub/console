@@ -24,7 +24,7 @@ def _workspace_projects(ui, cluster: str) -> dict[str, set[str]]:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_WORKBENCH_CONTEXT_01(page, ui_config, workbench_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-WORKBENCH-CONTEXT-01 项目上下文栏：企业空间 / 集群 / 项目三级，项目不跨租户。"""
+    """TC-L3-KUBE-FRONTEND-WORKBENCH-CONTEXT-01 项目上下文栏：租户(企业空间) / 集群 / 项目三级，项目不跨租户。"""
 
     ui = workbench_page
     assert ui.api is not None
@@ -34,7 +34,7 @@ def test_TC_L3_KUBE_FRONTEND_WORKBENCH_CONTEXT_01(page, ui_config, workbench_pag
     # Need two enterprise spaces, one of which owns no project on this cluster, to prove the
     # picker does not offer another tenant's projects.
     if len(by_workspace) < 2:
-        pytest.skip(f"集群上不足两个企业空间，无法验证跨租户过滤: {list(by_workspace)}")
+        pytest.skip(f"集群上不足两个租户(企业空间)，无法验证跨租户过滤: {list(by_workspace)}")
 
     workspace = sorted(by_workspace)[0]
     project = sorted(by_workspace[workspace])[0]

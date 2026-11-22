@@ -327,7 +327,7 @@ export const AREAS: readonly Area[] = [
   },
   {
     /*
-     * 企业空间应用仓库：老 console 的 /:workspace/apps 与 /:workspace/repos。openpitrix 已开启，
+     * 租户(企业空间)应用仓库：老 console 的 /:workspace/apps 与 /:workspace/repos。openpitrix 已开启，
      * 仓库接口 /kapis/openpitrix.io/v1/workspaces/<ws>/repos 返回真实数据。
      */
     key: 'app-repos',

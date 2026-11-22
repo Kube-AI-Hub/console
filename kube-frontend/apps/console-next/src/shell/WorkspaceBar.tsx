@@ -10,7 +10,7 @@ import { useProjectOptions } from '@/components/projects/useProjects';
 import { PROJECT_ROUTE_PATTERN } from '@/areas/scope';
 
 /**
- * The context bar: 企业空间 · 集群 · 项目, in that order.
+ * The context bar: 租户(企业空间) · 集群 · 项目, in that order.
  *
  * Desktop applications keep the document and let you switch the *document*, not the
  * window. The project console works the same way: picking another project keeps the page

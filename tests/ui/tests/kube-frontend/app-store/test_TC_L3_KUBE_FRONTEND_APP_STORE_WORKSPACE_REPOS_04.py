@@ -14,7 +14,7 @@ WS = "system-workspace"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_APP_STORE_WORKSPACE_REPOS_04(ui_config, page, screenshot):
-    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-04 企业空间应用仓库：权限门控与中英文文案。"""
+    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-04 租户(企业空间)应用仓库：权限门控与中英文文案。"""
 
     origin = ui_config.app
     path = f"/kube-frontend/workspaces/{WS}/repos"

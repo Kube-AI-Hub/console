@@ -76,7 +76,7 @@ def _ratio(values: dict[str, float], used_key: str, total_key: str) -> str:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_08(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-08 企业空间概览：集群信息页签。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-08 租户(企业空间)概览：集群信息页签。"""
 
     ui = access_control_page
     assert ui.api is not None

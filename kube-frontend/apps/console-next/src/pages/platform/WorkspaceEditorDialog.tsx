@@ -3,7 +3,7 @@ import { Modal, ResourceForm, type FormSchema } from '@kube-ai-hub/ui';
 import { useT } from '@/i18n';
 
 /**
- * 创建 / 编辑企业空间.
+ * 创建 / 编辑租户(企业空间).
  *
  * Name, alias and description. A workspace is a namespace-level grouping; quotas and
  * members are assigned after it exists, which keeps this dialog to what the object

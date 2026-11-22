@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: app-store
 feature: workspace-repos
-title: 企业空间应用仓库 · 权限门控与中英文文案
+title: 租户(企业空间)应用仓库 · 权限门控与中英文文案
 entry_url: '{BASE_URL}/kube-frontend/workspaces/system-workspace/repos'
 prd: prd/kube-frontend/app-store/workspace-repos.md
 design: design/kube-frontend/app-store/workspace-repos.md
@@ -27,7 +27,7 @@ steps:
 expected:
 - zh：主按钮文案为「添加仓库」，不含 "Add repository"；弹窗标题「添加应用仓库」
 - en：主按钮文案为 "Add repository"，不含「添加仓库」；弹窗标题 "Add app repository"
-- SSAR 明确拒绝时：主按钮 disabled 且页面出现「当前身份没有在该企业空间管理应用仓库的权限，写入入口已隐藏」；行操作里不再出现「编辑/同步索引」
+- SSAR 明确拒绝时：主按钮 disabled 且页面出现「当前身份没有在该租户(企业空间)管理应用仓库的权限，写入入口已隐藏」；行操作里不再出现「编辑/同步索引」
 - SSAR 请求失败（非 allowed:false）时按钮仍可用（fail-open）
 troubleshoot:
 - 出现英文串在中文界面：locale 键反串（zh 字典写英文），见 design GOT

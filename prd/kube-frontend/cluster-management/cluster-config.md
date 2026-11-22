@@ -34,7 +34,7 @@
 
 - 读 `/kapis/resources.kubesphere.io/v1alpha3/{secrets,configmaps,serviceaccounts}`（无 namespace 段 = 跨项目）；不逐项目循环请求再合并。
 - 服务端只接受 `limit` / `page` / `sortBy` / `ascending` / `name`；不做 `fieldSelector` 筛选（kapis 代理忽略它，见迁移计划 §52）。
-- 项目 → 企业空间由命名空间列表一次性建立索引；解析不到时链接回落 `public`。
+- 项目 → 租户(企业空间)由命名空间列表一次性建立索引；解析不到时链接回落 `public`。
 - 创建、编辑、删除、改角色均不在本组页面。
 
 ## UI 交互设计

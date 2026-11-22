@@ -54,7 +54,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_08(cluster_management_p
         if (item.get("metadata") or {}).get("name") not in (None, "system-workspace")
     ]
     if not workspaces:
-        pytest.skip("没有可分配的企业空间")
+        pytest.skip("没有可分配的租户(企业空间)")
     workspace = workspaces[0]
 
     _status, members = ui.api.request(
@@ -67,7 +67,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_08(cluster_management_p
     ]
     usernames = [name for name in usernames if name and name != "admin"]
     if not usernames:
-        pytest.skip(f"企业空间 {workspace} 没有可用于绑定的普通账号")
+        pytest.skip(f"租户(企业空间) {workspace} 没有可用于绑定的普通账号")
     username = usernames[0]
 
     try:
@@ -127,7 +127,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_08(cluster_management_p
             hard.update(((entry.get("spec") or {}).get("hard")) or {})
         assert hard.get("requests.cpu") == "2", hard
 
-        # --- 分配企业空间: two writes, and the RoleBinding must exist -------------
+        # --- 分配租户(企业空间): two writes, and the RoleBinding must exist -------------
         open_menu(unassigned)
         item("分配租户(企业空间)").click()
         workspace_field = ui.page.locator("#ai-field-workspace")

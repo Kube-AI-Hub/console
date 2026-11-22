@@ -55,7 +55,7 @@ def _ranking(api, metric: str) -> list[str]:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_07(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-07 企业空间概览用量与排行。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-07 租户(企业空间)概览用量与排行。"""
 
     ui = access_control_page
     assert ui.api is not None
@@ -70,7 +70,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_07(access_control_
     if 'workspace_cpu_usage' not in expected:
         # No workspace-level sample: the section must say so rather than print a 0.
         expect(usage_section.locator('[data-ai-id="workspace-overview:usage:unavailable"]')).to_be_visible(timeout=30_000)
-        pytest.skip('该企业空间没有空间级用量采样，数值分支无法验证')
+        pytest.skip('该租户(企业空间)没有空间级用量采样，数值分支无法验证')
 
     cpu_text = ui.page.locator('[data-ai-id="workspace-overview:usage:cpu"]').inner_text()
     assert cpu_text not in ('', '-', '0'), cpu_text

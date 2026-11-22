@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01 企业空间应用模板 · 列表、表头与刷新
+# TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01 租户(企业空间)应用模板 · 列表、表头与刷新
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01`
 - **级别**: L3  **套件**: `point`
@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/app-store/workspace-apps.md`](../../../../prd/kube-frontend/app-store/workspace-apps.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01** — 已知企业空间 `<ws>` 有 N 个应用模板（N 可能为 0），当打开 `/kube-frontend/workspaces/<ws>/apps`，则列表行数等于 `GET /workspaces/<ws>/apps` 的 `items` 数，列含名称（次行描述）、状态、最新版本、版本类型、更新时间、创建时间；N=0 显示空态；接口失败显示错误面板与重试；刷新按钮可用且点击重新请求；权限不足时「上传模板」按钮禁用并给出说明（不隐藏页面）。
+- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01** — 已知租户(企业空间) `<ws>` 有 N 个应用模板（N 可能为 0），当打开 `/kube-frontend/workspaces/<ws>/apps`，则列表行数等于 `GET /workspaces/<ws>/apps` 的 `items` 数，列含名称（次行描述）、状态、最新版本、版本类型、更新时间、创建时间；N=0 显示空态；接口失败显示错误面板与重试；刷新按钮可用且点击重新请求；权限不足时「上传模板」按钮禁用并给出说明（不隐藏页面）。
 
 ### 关联设计
 
@@ -30,7 +30,7 @@
 
 ### US1 - 上传一个 Helm 模板并管理它的版本 (Priority: P1)
 
-作为 **企业空间开发者**，我希望 **上传 Helm chart 建立模板、查看版本状态并推进审核/发布**，以便 **把自研应用放进企业空间供项目安装**。
+作为 **租户(企业空间)开发者**，我希望 **上传 Helm chart 建立模板、查看版本状态并推进审核/发布**，以便 **把自研应用放进租户(企业空间)供项目安装**。
 进入详情看到版本页签里有该版本，状态为 `draft`；点提交审核后状态变为 `submitted`，撤销后回到 `draft`。
 
 **Independent Test**：在应用列表点「上传模板」，选择 .tgz 后提交，列表出现该模板（名称/状态/最新版本）；

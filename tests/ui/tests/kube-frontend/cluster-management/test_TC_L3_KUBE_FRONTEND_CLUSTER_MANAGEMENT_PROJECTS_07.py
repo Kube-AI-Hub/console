@@ -44,7 +44,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_07(
         - {None, ""}
     )
     if not workspaces:
-        pytest.skip("集群里没有带企业空间标签的用户项目，租户筛选无从核对")
+        pytest.skip("集群里没有带租户(企业空间)标签的用户项目，租户筛选无从核对")
     tenant = workspaces[0]
 
     ui.open("namespaces")

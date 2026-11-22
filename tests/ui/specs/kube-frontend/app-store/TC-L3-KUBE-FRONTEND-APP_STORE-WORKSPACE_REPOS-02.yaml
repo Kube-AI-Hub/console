@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: app-store
 feature: workspace-repos
-title: 企业空间应用仓库：添加与移除
+title: 租户(企业空间)应用仓库：添加与移除
 entry_url: '{BASE_URL}/kube-frontend/system-workspace/repos'
 prd: prd/kube-frontend/app-store/workspace-repos.md
 design: design/kube-frontend/app-store/workspace-repos.md
@@ -15,11 +15,11 @@ covers:
 story:
 - US1
 
-product: 企业空间仓库可添加（服务端拉取 index.yaml 校验）与移除。
+product: 租户(企业空间)仓库可添加（服务端拉取 index.yaml 校验）与移除。
 preconditions:
-- admin 可写企业空间仓库；集群可访问 charts.kubesphere.io
+- admin 可写租户(企业空间)仓库；集群可访问 charts.kubesphere.io
 steps:
-- 打开企业空间仓库列表
+- 打开租户(企业空间)仓库列表
 - 点击添加仓库，填写唯一名称与可达地址并提交
 - 回读接口并刷新列表
 - 行操作移除该仓库

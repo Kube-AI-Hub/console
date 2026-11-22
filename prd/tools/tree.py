@@ -500,7 +500,7 @@ MODULES = [
                     },
                     {
                         "id": "workspace-repos",
-                        "title": "企业空间应用仓库",
+                        "title": "租户(企业空间)应用仓库",
                         "tests": {"L3": [
                             "TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-01",
                             "TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02",
@@ -510,7 +510,7 @@ MODULES = [
                     },
                     {
                         "id": "workspace-apps",
-                        "title": "企业空间应用模板",
+                        "title": "租户(企业空间)应用模板",
                         "tests": {"L3": [
                             "TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01",
                             "TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-02",
@@ -590,7 +590,7 @@ MODULES = [
             {
                 "id": "access-control",
                 "title": "访问控制",
-                "goal": "平台级的三张表：用户（状态、平台角色、最近登录）、平台角色（规则数、是否模板）、企业空间（状态、集群关联）。这些记录不属于任何项目，页面不出现项目工作区栏。",
+                "goal": "平台级的三张表：用户（状态、平台角色、最近登录）、平台角色（规则数、是否模板）、租户(企业空间)（状态、集群关联）。这些记录不属于任何项目，页面不出现项目工作区栏。",
                 "tests": {"L2": [
                     "TC-FULL-KUBE-FRONTEND-ACCESS_CONTROL-01",
                     "TC-FULL-KUBE-FRONTEND-ACCESS_CONTROL-02",
@@ -612,17 +612,17 @@ MODULES = [
                     },
                     {
                         "id": "workspace-quota",
-                        "title": "企业空间配额",
+                        "title": "租户(企业空间)配额",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-02"]},
                     },
                     {
                         "id": "workspace-lists",
-                        "title": "企业空间控制台列表刷新",
+                        "title": "租户(企业空间)控制台列表刷新",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_LISTS-01"]},
                     },
                     {
                         "id": "workspace-roles",
-                        "title": "企业空间角色",
+                        "title": "租户(企业空间)角色",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-03"]},
                     },
                     {
@@ -636,12 +636,12 @@ MODULES = [
                     },
                     {
                         "id": "workspace-role-detail",
-                        "title": "企业空间角色详情",
+                        "title": "租户(企业空间)角色详情",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_ROLE_DETAIL-01"]},
                     },
                     {
                         "id": "workspace-console",
-                        "title": "企业空间控制台",
+                        "title": "租户(企业空间)控制台",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-01",
                             "TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-07"]},
                     },
@@ -680,12 +680,12 @@ MODULES = [
                     },
                     {
                         "id": "workspaces",
-                        "title": "企业空间列表",
+                        "title": "租户(企业空间)列表",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01"]},
                     },
                     {
                         "id": "workspace-detail",
-                        "title": "企业空间详情",
+                        "title": "租户(企业空间)详情",
                         "tests": {"L3": ["TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-01", "TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02"]},
                     },
                     {
@@ -703,7 +703,7 @@ MODULES = [
             {
                 "id": "workbench",
                 "title": "工作台",
-                "goal": "工作台是进入项目控制台的入口：按企业空间列出项目，点项目进入该项目；顶部「工作台」入口必须可达。",
+                "goal": "工作台是进入项目控制台的入口：按租户(企业空间)列出项目，点项目进入该项目；顶部「工作台」入口必须可达。",
                 "tests": {"L2": ["TC-FULL-KUBE-FRONTEND-WORKBENCH-01"]},
                 "features": [
                     {
@@ -721,7 +721,7 @@ MODULES = [
             {
                 "id": "cluster-management",
                 "title": "集群管理",
-                "goal": "集群级视角：节点按就绪状态、角色与可分配资源展示；项目列出集群内全部项目空间及其所属企业空间。这些页面不属于任何项目，因此没有项目工作区栏。",
+                "goal": "集群级视角：节点按就绪状态、角色与可分配资源展示；项目列出集群内全部项目空间及其所属租户(企业空间)。这些页面不属于任何项目，因此没有项目工作区栏。",
                 "tests": {"L2": ["TC-FULL-KUBE-FRONTEND-CLUSTER_MANAGEMENT-01"]},
                 "features": [
                     {

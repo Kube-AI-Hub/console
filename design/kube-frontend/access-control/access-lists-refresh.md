@@ -17,7 +17,7 @@
 ## 关键约束
 
 - `busy` 进入 schema，schema 的 useMemo 依赖必须包含 `query.isFetching`。
-- 平台用户列表按 `kind` 切换（用户/平台角色/企业空间），刷新句柄随 `kind` 变化。
+- 平台用户列表按 `kind` 切换（用户/平台角色/租户(企业空间)），刷新句柄随 `kind` 变化。
 - 插入 `onRefresh` 到 `<ResourceList\n` 之后时要保留下一行首字符（本批踩过一次，出现 `chema={schema}`）。
 
 ## 方案决策

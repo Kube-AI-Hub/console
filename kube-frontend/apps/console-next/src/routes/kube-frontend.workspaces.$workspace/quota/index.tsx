@@ -2,7 +2,7 @@ import * as React from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { WorkspaceQuotaPage } from '@/pages/workspace/WorkspaceQuotaPage';
 
-/** `…/workspaces/$workspace/quota` — 企业空间 quota。 */
+/** `…/workspaces/$workspace/quota` — 租户(企业空间) quota。 */
 export const Route = createFileRoute('/kube-frontend/workspaces/$workspace/quota/')({
   component: workspaceQuotaRoute,
 });

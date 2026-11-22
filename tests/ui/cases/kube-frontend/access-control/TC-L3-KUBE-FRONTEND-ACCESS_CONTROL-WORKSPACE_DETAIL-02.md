@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02 企业空间详情 · 成员与角色
+# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02 租户(企业空间)详情 · 成员与角色
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02`
 - **级别**: L3  **套件**: `point`
@@ -8,7 +8,7 @@
 
 ## 产品功能
 
-企业空间详情展示成员：用户名、企业空间角色、状态；条数等于 workspacemembers 接口返回数。
+租户(企业空间)详情展示成员：用户名、租户(企业空间)角色、状态；条数等于 workspacemembers 接口返回数。
 
 ### 关联需求
 
@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspace-detail.md`](../../../../prd/kube-frontend/access-control/workspace-detail.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02** — 已知企业空间有成员，当打开企业空间详情，则「成员」区块逐条列出用户名、企业空间角色与状态，条数等于 `/kapis/iam.kubesphere.io/v1alpha2/workspaces/<名称>/workspacemembers` 返回条数；没有成员或接口不可用时显示说明而非空表。
+- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02** — 已知租户(企业空间)有成员，当打开租户(企业空间)详情，则「成员」区块逐条列出用户名、租户(企业空间)角色与状态，条数等于 `/kapis/iam.kubesphere.io/v1alpha2/workspaces/<名称>/workspacemembers` 返回条数；没有成员或接口不可用时显示说明而非空表。
 
 ### 关联设计
 
@@ -28,21 +28,21 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspace-detail.md`](../../../../prd/kube-frontend/access-control/workspace-detail.md)，与用例的 `story` 对应；改需求即改这里。
 
-### US2 - 看清这个企业空间里谁能进 (Priority: P1)
+### US2 - 看清这个租户(企业空间)里谁能进 (Priority: P1)
 
-作为 **平台管理员**，我希望 **在企业空间详情看到成员与他们的企业空间角色**，以便 **在交接或审计时知道谁能进入这个租户**。
+作为 **平台管理员**，我希望 **在租户(企业空间)详情看到成员与他们的租户(企业空间)角色**，以便 **在交接或审计时知道谁能进入这个租户**。
 
-**Independent Test**：打开企业空间详情，核对成员条数等于 workspacemembers 接口返回数，角色列等于 `iam.kubesphere.io/workspacerole` 注解。
+**Independent Test**：打开租户(企业空间)详情，核对成员条数等于 workspacemembers 接口返回数，角色列等于 `iam.kubesphere.io/workspacerole` 注解。
 
 ## 前置与配置
 
 - 已登录平台管理
-- 平台上至少有一个企业空间且其有成员
+- 平台上至少有一个租户(企业空间)且其有成员
 
 ## 测试步骤
 
-1. 用 API 读取企业空间列表与第一个企业空间的 workspacemembers
-2. 打开该企业空间详情
+1. 用 API 读取租户(企业空间)列表与第一个租户(企业空间)的 workspacemembers
+2. 打开该租户(企业空间)详情
 3. 核对成员区块条数与角色列
 
 ## 期望结果

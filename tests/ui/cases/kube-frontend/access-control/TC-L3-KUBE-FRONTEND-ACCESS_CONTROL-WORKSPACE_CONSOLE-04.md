@@ -41,7 +41,7 @@
 
 ## 测试步骤
 
-1. 用 API 读企业空间列表，选一个有数据的空间
+1. 用 API 读租户(企业空间)列表，选一个有数据的空间
 2. 读 /kapis/iam.kubesphere.io/v1alpha2/workspaces/<ws>/groups?limit=-1 得到组 G
 3. 读 /workspaces/<ws>/groupbindings?limit=-1，按 groupRef.name 归并 users 计算每组期望成员数
 4. 打开该空间的 /user-groups 页
@@ -58,7 +58,7 @@
 ## 失败排查
 
 - 页面错误：groups 与 groupbindings 两个请求任一失败都会报错，先单独探测两个路径
-- 节点含其他空间组：用了全局 /groups 且没按企业空间过滤
+- 节点含其他空间组：用了全局 /groups 且没按租户(企业空间)过滤
 - 成员数恒 0：只读了 Group 对象，没有合并 groupbindings
 
 ## 产品改版后如何更新自动化

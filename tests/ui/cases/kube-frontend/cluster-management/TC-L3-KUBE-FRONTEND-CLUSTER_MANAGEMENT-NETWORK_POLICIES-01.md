@@ -20,7 +20,7 @@
 
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NETWORK_POLICIES-01** — 当打开集群网络策略页，则列出集群内全部 NetworkPolicy，带「项目」列。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NETWORK_POLICIES-02** — 当集群没有策略，则空态说明策略在项目内创建，并指向项目设置 › 网络隔离。
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NETWORK_POLICIES-03** — 当点击某行名称，则进入该策略所属项目（含其企业空间段）的网络隔离页。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NETWORK_POLICIES-03** — 当点击某行名称，则进入该策略所属项目（含其租户(企业空间)段）的网络隔离页。
 
 ### 关联设计
 
@@ -50,7 +50,7 @@
 ## 期望结果
 
 - 列表或空态渲染，且一定有「项目」列
-- 链接包含企业空间与项目段
+- 链接包含租户(企业空间)与项目段
 
 ## 失败排查
 

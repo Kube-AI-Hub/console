@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: app-store
 feature: workspace-apps
-title: 企业空间应用模板 · 列表、表头与刷新
+title: 租户(企业空间)应用模板 · 列表、表头与刷新
 entry_url: '{BASE_URL}/kube-frontend/workspaces/system-workspace/apps'
 prd: prd/kube-frontend/app-store/workspace-apps.md
 design: design/kube-frontend/app-store/workspace-apps.md

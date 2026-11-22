@@ -341,7 +341,7 @@ describe('cluster projects list', () => {
     await waitFor(() => expect(cell('projects:link:argo')).toBeTruthy());
   });
 
-  it('offers 编辑信息 / 编辑配额 / 分配企业空间 / 删除 with the old page’s visibility rules', async () => {
+  it('offers 编辑信息 / 编辑配额 / 分配租户(企业空间) / 删除 with the old page’s visibility rules', async () => {
     stub();
     mount();
     await waitFor(() => expect(cell('projects:link:argo')).toBeTruthy());
@@ -362,11 +362,11 @@ describe('cluster projects list', () => {
       });
     };
 
-    // `argo` already has a workspace, so 分配企业空间 is absent; the other three are there.
+    // `argo` already has a workspace, so 分配租户(企业空间) is absent; the other three are there.
     const menu = await openMenu('argo');
     expect(within(menu).queryByText('编辑信息')).toBeTruthy();
     expect(within(menu).queryByText('编辑配额')).toBeTruthy();
-    expect(within(menu).queryByText('分配企业空间')).toBeNull();
+    expect(within(menu).queryByText('分配租户(企业空间)')).toBeNull();
     expect(within(menu).queryByText('删除')).toBeTruthy();
   });
 

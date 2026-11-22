@@ -8,7 +8,7 @@ import { api as apiClient } from '@/api';
 import { errorMessage } from '@/components/resource/ResourceErrorPanel';
 
 /**
- * 企业空间角色：创建 / 编辑权限.
+ * 租户(企业空间)角色：创建 / 编辑权限.
  *
  * A custom workspace role is a set of template names, not hand-written rules: the platform
  * aggregates them server-side through the iam.kubesphere.io/aggregation-roles annotation.

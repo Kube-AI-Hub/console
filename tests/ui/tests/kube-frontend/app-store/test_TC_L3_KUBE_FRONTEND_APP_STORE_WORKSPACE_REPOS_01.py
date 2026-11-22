@@ -17,7 +17,7 @@ def _read(ui, path: str) -> dict:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_APP_STORE_WORKSPACE_REPOS_01(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-01 企业空间应用仓库 · 仓库与仓库应用。"""
+    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-01 租户(企业空间)应用仓库 · 仓库与仓库应用。"""
 
     ui = access_control_page
     assert ui.api is not None
@@ -28,7 +28,7 @@ def test_TC_L3_KUBE_FRONTEND_APP_STORE_WORKSPACE_REPOS_01(access_control_page, s
     ]
     candidates = [name for name in workspaces if name]
     if not candidates:
-        pytest.skip("没有可用的企业空间")
+        pytest.skip("没有可用的租户(企业空间)")
 
     # Prefer a workspace that actually has a repository: the empty state is verified by the
     # same branch when none does, and the data branch is what needs a real object.

@@ -14,7 +14,7 @@ CHART_REPO = "https://charts.kubesphere.io/stable"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_APP_STORE_WORKSPACE_REPOS_03(app_workloads_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-03 企业空间应用仓库：编辑、同步索引与事件详情。"""
+    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-03 租户(企业空间)应用仓库：编辑、同步索引与事件详情。"""
 
     ui = app_workloads_page
     assert ui.api is not None

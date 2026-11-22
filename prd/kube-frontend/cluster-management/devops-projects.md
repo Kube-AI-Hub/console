@@ -4,7 +4,7 @@
 
 ## 概述
 
-集群控制台的 **DevOps 工程** 区域：列表页 `/kube-frontend/clusters/<cluster>/devops`（名称 / 描述 / 创建时间 / 所属企业空间）与详情页 `/kube-frontend/clusters/<cluster>/devops/<name>`（基本信息 + 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证七个页签，默认基本信息；可编辑工程信息与删除工程）。列表提供工程创建入口。
+集群控制台的 **DevOps 工程** 区域：列表页 `/kube-frontend/clusters/<cluster>/devops`（名称 / 描述 / 创建时间 / 所属租户(企业空间)）与详情页 `/kube-frontend/clusters/<cluster>/devops/<name>`（基本信息 + 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证七个页签，默认基本信息；可编辑工程信息与删除工程）。列表提供工程创建入口。
 
 流水线、持续部署、代码仓库三个页签读取工程命名空间（`status.adminNamespace`）下的三类资源；三者都是 namespaced，各自独立成败。工程存在但控制器尚未写入 `status.adminNamespace` 时用工程名回退并在基本信息显示实际取值；工程不存在时详情只显示 `:not-found`，不渲染页签，也不向不存在的工程发起集合请求。
 
@@ -18,7 +18,7 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 
 ### US1 - 集群管理员进入 DevOps 工程 (Priority: P1)
 
-作为 **集群管理员**，我希望 **在集群控制台里看到全部 DevOps 工程并能打开其中一个**，以便 **不切换旧控制台就能确认工程是否存在、归属哪个企业空间、有哪些成员/角色/凭证**。
+作为 **集群管理员**，我希望 **在集群控制台里看到全部 DevOps 工程并能打开其中一个**，以便 **不切换旧控制台就能确认工程是否存在、归属哪个租户(企业空间)、有哪些成员/角色/凭证**。
 
 **Independent Test**：打开 `/clusters/<cluster>/devops`，核对行数与 `devopsprojects` CRD 列表一致（当前为 0 时显示空态）；打开任一存在的工程，核对基本信息区与三个属性页签可切换，且每个页签显示表格、空态或失败原因之一；工程不存在时只显示 not-found。
 
@@ -38,13 +38,13 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 
 作为 **集群管理员**，我希望 **在集群 DevOps 列表创建工程、修改工程别名与描述、删除不再使用的工程，并且每个动作都能回读**，以便 **不切换旧控制台就完成工程治理，并确认接口真的生效**。
 
-**Independent Test**：在列表点「创建 DevOps 工程」，填唯一名称、企业空间、别名与描述并提交；页面跳到接口返回的生成名详情，列表出现该行；在详情用「编辑工程信息」改别名与描述并确认，标题、描述与基本信息回显新值；点删除、按提示输入工程名确认，回到列表且该行消失。
+**Independent Test**：在列表点「创建 DevOps 工程」，填唯一名称、租户(企业空间)、别名与描述并提交；页面跳到接口返回的生成名详情，列表出现该行；在详情用「编辑工程信息」改别名与描述并确认，标题、描述与基本信息回显新值；点删除、按提示输入工程名确认，回到列表且该行消失。
 
 ### US5 - 在工程详情完成日常管理 (Priority: P1)
 
 作为 **DevOps 使用者**，我希望 **工程详情有基本信息、流水线、持续部署、代码仓库、成员、角色、凭证七个页签，默认打开基本信息，每个页签独立加载、独立失败**，以便 **在一个页面上看到并管理工程的全部内容**。
 
-**Independent Test**：打开任一工程详情，默认选中基本信息并显示名称 / 别名 / 企业空间 / 创建者 / 创建时间 / 描述 / 工程命名空间 / 同步状态 / 部署集群 / 成员数 / 角色数；依次点击其余六个页签，每个页签出现表格、空态或失败原因 + 重试之一；切换页签不出现整页错误。
+**Independent Test**：打开任一工程详情，默认选中基本信息并显示名称 / 别名 / 租户(企业空间) / 创建者 / 创建时间 / 描述 / 工程命名空间 / 同步状态 / 部署集群 / 成员数 / 角色数；依次点击其余六个页签，每个页签出现表格、空态或失败原因 + 重试之一；切换页签不出现整页错误。
 
 ### US6 - 浏览与筛选流水线 (Priority: P1)
 
@@ -102,16 +102,16 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 
 ## 验收场景
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-01** — 已知集群的 `devopsprojects` 列表有 N 个工程（N 可能为 0），当打开集群 DevOps 列表，则列出 N 行（名称/描述/所属企业空间/创建时间），名称为进入详情的链接；N 为 0 时显示明确空态。打开详情 `/devops/<name>` 时，显示基本信息（名称/企业空间/创建者/创建时间/描述）；成员 / 角色 / 凭证三个页签可切换，各自独立读取：能读则显示表格，集合为空显示空态，读取失败显示失败原因与重试（不显示空表冒充「没有」）；工程不存在时显示 `:not-found`。列表提供创建入口，详情提供编辑信息与删除入口。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-01** — 已知集群的 `devopsprojects` 列表有 N 个工程（N 可能为 0），当打开集群 DevOps 列表，则列出 N 行（名称/描述/所属租户(企业空间)/创建时间），名称为进入详情的链接；N 为 0 时显示明确空态。打开详情 `/devops/<name>` 时，显示基本信息（名称/租户(企业空间)/创建者/创建时间/描述）；成员 / 角色 / 凭证三个页签可切换，各自独立读取：能读则显示表格，集合为空显示空态，读取失败显示失败原因与重试（不显示空表冒充「没有」）；工程不存在时显示 `:not-found`。列表提供创建入口，详情提供编辑信息与删除入口。
 
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-02** — 已知打开一个 DevOps 工程详情（工程存在或使用不存在工程名），当页签区出现流水线 / 持续部署 / 代码仓库，则三个页签都可切换且各自独立显示表格、空态或失败原因+重试之一；读取的三类资源都使用工程的命名空间（`status.adminNamespace`，对象不存在/未写入时回退为工程名，并在基本信息里显示实际取值）；工程不存在时基本信息显示 `:not-found`，页签区不渲染。
 
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-03** — 已知工程详情的流水线页签有行数据，当点击行名称，则进入流水线详情 URL（`…/devops/<name>/pipelines/<pipeline>`）；流水线详情显示基本信息（名称/类型/状态/创建时间）与运行记录区，运行记录区显示表格、空态或失败原因+重试之一（列头为编号/状态/开始时间/耗时）；流水线不存在时显示 `:not-found`（运行记录区随详情一起不渲染）；页面提供运行 / 重跑入口（不提供停止），运行请求与结果见运行记录。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-04** — Given 已登录且存在可写企业空间，When 在 DevOps 列表点「创建 DevOps 工程」并填合法唯一名称、企业空间、别名与描述后提交，Then 发出 POST `/kapis/devops.kubesphere.io/v1alpha3/workspaces/<ws>/devops`，body 的 `metadata.generateName` 等于输入名并带 `kubesphere.io/workspace` 标签与两个注解；成功后跳转到响应返回的生成名详情且列表出现该行；名称为空或含非法字符时提交被拦下并显示对应提示；取消不发请求；服务端失败时对话框保持打开、保留输入并显示服务端消息。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-04** — Given 已登录且存在可写租户(企业空间)，When 在 DevOps 列表点「创建 DevOps 工程」并填合法唯一名称、租户(企业空间)、别名与描述后提交，Then 发出 POST `/kapis/devops.kubesphere.io/v1alpha3/workspaces/<ws>/devops`，body 的 `metadata.generateName` 等于输入名并带 `kubesphere.io/workspace` 标签与两个注解；成功后跳转到响应返回的生成名详情且列表出现该行；名称为空或含非法字符时提交被拦下并显示对应提示；取消不发请求；服务端失败时对话框保持打开、保留输入并显示服务端消息。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-05** — Given 打开一个存在的工程详情，When 点「编辑工程信息」修改别名与描述并确认，Then 名称只读不可改；保存发出整对象 PUT `/apis/devops.kubesphere.io/v1alpha3/devopsprojects/<name>` 且保留 `spec.argo` 与 workspace 标签；成功后标题、描述与基本信息回显新值；取消不改变对象；清空别名的保存会移除 `kubesphere.io/alias-name` 注解。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-06** — Given 打开一个存在的工程详情，When 点删除、按提示输入完整工程名并确认，Then 发出 DELETE `/apis/devops.kubesphere.io/v1alpha3/devopsprojects/<name>`；成功后回到 DevOps 列表且该行消失；输入不匹配时删除按钮禁用；失败时确认框保留并显示服务端消息。
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-07** — Given 打开一个存在的工程详情，Then 页签顺序为 基本信息 / 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证，默认选中基本信息且 `aria-selected=true`；基本信息显示名称 / 别名 / 企业空间 / 创建者 / 创建时间 / 描述 / 工程命名空间（`status.adminNamespace`，缺失时回退工程名） / 同步状态 / 部署集群 / 成员数 / 角色数（读不到时显示 `-`）；逐个点击其余页签，其 `aria-selected=true` 且出现该页签的表格、空态或失败原因之一，不出现整页错误；工程不存在时 `:not-found` 可见，页签区不渲染。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-07** — Given 打开一个存在的工程详情，Then 页签顺序为 基本信息 / 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证，默认选中基本信息且 `aria-selected=true`；基本信息显示名称 / 别名 / 租户(企业空间) / 创建者 / 创建时间 / 描述 / 工程命名空间（`status.adminNamespace`，缺失时回退工程名） / 同步状态 / 部署集群 / 成员数 / 角色数（读不到时显示 `-`）；逐个点击其余页签，其 `aria-selected=true` 且出现该页签的表格、空态或失败原因之一，不出现整页错误；工程不存在时 `:not-found` 可见，页签区不渲染。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PIPELINES-01** — Given 打开工程详情的流水线页签，When 列表加载完成，Then 表格列为 名称 / 健康状态 / 类型 / 分支数 / 合并请求数 / 操作，名称为进入流水线详情的链接，行操作依次为 运行 / 编辑 / 复制 / 删除；「共 N 条」等于接口 `totalItems`；每页条数可选 10 / 20 / 50（默认 10），上一页 / 下一页按页码禁用；名称搜索与类型筛选（全部 / 单分支 / 多分支）发出 `page/limit/name/type` 参数并把页码重置为 1，类型选「全部」时请求不带 type；无匹配显示「没有匹配的流水线。」，集合为空显示「该工程还没有流水线。」；读取失败显示失败原因与重试。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PIPELINES-02** — Given 流水线列表有行，Then 健康列按 Jenkins weatherScore 分档：大于 80 显示「健康」、30 到 80 显示「亚健康」、小于等于 30 显示「异常」、缺值或非数字显示「无状态」，不得把缺值当成 100 显示「健康」；类型列单分支显示「单分支流水线」、多分支显示「多分支流水线」；分支数与合并请求数缺失或单分支分支数为 0 时显示 `-`；同步状态取注解 `pipeline.devops.kubesphere.io/syncstatus`，缺失显示 `-`。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PIPELINES-03** — Given 打开流水线页签，When 点创建并填名称、类型、别名、描述后提交，Then 单分支提交 `spec.type=pipeline` 且 `spec.pipeline.jenkinsfile` 为编辑器内容（默认预填 starter Jenkinsfile），多分支提交 `spec.type=multi-branch-pipeline` 且 `spec.multi_branch_pipeline` 含 source_type、仓库地址、属主、凭证与脚本路径（默认 Jenkinsfile，未选凭证时 `credential_id` 为空串）；名称为空或非法时提示且不提交；成功后按名称搜索可见新行；失败时对话框保持打开、保留输入并显示服务端消息。
@@ -158,9 +158,9 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 
 ## UI 交互设计
 
-- 列表：标题+描述；表格列 名称（链接）/ 描述 / 所属企业空间 / 创建时间；空态「暂无 DevOps 工程」。
-- 列表：标题+描述、右上「创建 DevOps 工程」；表格列 名称（链接）/ 描述 / 所属企业空间 / 创建时间；空态「暂无 DevOps 工程」；创建对话框字段 名称（必填，`[a-z0-9-]`、不能以连字符开头/结尾、最多 58 字符）、企业空间（下拉，来自 tenant kapis）、别名、描述；提交时按钮 loading 并禁用，成功后跳到生成名详情，失败在对话框内显示服务端消息并保留输入。
-- 详情：返回链接 + 标题（别名优先）+ 描述；右上「编辑工程信息」「删除」；页签顺序 基本信息 / 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证，默认基本信息；基本信息卡显示名称 / 别名 / 企业空间 / 创建者 / 创建时间 / 描述 / 工程命名空间（实际取值）/ 同步状态 / 部署集群 / 成员数 / 角色数，下方持续部署白名单区显示代码仓库与部署位置，未配置显示「未选择」，右上「编辑白名单」。
+- 列表：标题+描述；表格列 名称（链接）/ 描述 / 所属租户(企业空间) / 创建时间；空态「暂无 DevOps 工程」。
+- 列表：标题+描述、右上「创建 DevOps 工程」；表格列 名称（链接）/ 描述 / 所属租户(企业空间) / 创建时间；空态「暂无 DevOps 工程」；创建对话框字段 名称（必填，`[a-z0-9-]`、不能以连字符开头/结尾、最多 58 字符）、租户(企业空间)（下拉，来自 tenant kapis）、别名、描述；提交时按钮 loading 并禁用，成功后跳到生成名详情，失败在对话框内显示服务端消息并保留输入。
+- 详情：返回链接 + 标题（别名优先）+ 描述；右上「编辑工程信息」「删除」；页签顺序 基本信息 / 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证，默认基本信息；基本信息卡显示名称 / 别名 / 租户(企业空间) / 创建者 / 创建时间 / 描述 / 工程命名空间（实际取值）/ 同步状态 / 部署集群 / 成员数 / 角色数，下方持续部署白名单区显示代码仓库与部署位置，未配置显示「未选择」，右上「编辑白名单」。
 - 每个集合页签：加载骨架；表格；空态说明；失败时为错误文案 + 重试按钮。成员/角色/凭证/流水线/持续部署/代码仓库页签另有各自的新增 / 行操作入口。
 - 流水线页签：搜索框（按名称，输入即过滤并把页码重置 1）、类型下拉（全部类型 / 单分支 / 多分支）、创建按钮；表格列 名称（链接）/ 健康状态 / 类型 / 分支数 / 合并请求数 / 操作；行操作 运行 / 编辑 / 复制 / 删除；底部「共 N 条」、每页条数 10/20/50、上一页/页码/下一页。运行后在该页签显示「已提交运行请求：<name>。」提示。
 - 持续部署页签列 名称 / 健康状态 / 同步状态 / 目标命名空间；代码仓库页签列 名称 / 提供方 / 仓库地址 / 访问凭证 / 操作，右上「导入代码仓库」；成员页签列 用户名 / 角色 / 状态 / 最近登录 / 操作，右上「邀请成员」；角色页签列 名称 / 别名 / 权限模块 / 角色类型 / 创建时间；凭证页签列 名称 / 类型 / 用户名 / 同步状态 / 描述 / 操作，右上「创建凭证」。
@@ -211,7 +211,7 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 - 成员批量移除、邀请时搜索用户、禁止操作自己的保护（旧 console 的 showAction）：不在本轮；测试只用唯一测试账号并自行清理。
 - 工程用量、流水线统计、代码仓库选择器内的内联创建。
 - 旧 console 列表的 4 秒自动刷新 / 运行中轮询：不在本轮，改为显式刷新与写后 invalidate；不在页面里做定时重拉。
-- 本区域（集群作用域）不做按企业空间过滤 / 授权：空间视角的只读入口由企业空间控制台承接（[workspace-console US3/AC-09](../access-control/workspace-console.md)，2026-11-17 重纳 N-07）；工程创建/编辑/删除仍在本区域，空间列表行链回这里。
+- 本区域（集群作用域）不做按租户(企业空间)过滤 / 授权：空间视角的只读入口由租户(企业空间)控制台承接（[workspace-console US3/AC-09](../access-control/workspace-console.md)，2026-11-17 重纳 N-07）；工程创建/编辑/删除仍在本区域，空间列表行链回这里。
 
 ## 阻塞
 
@@ -242,7 +242,7 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 - 成员/角色/凭证的 kapis 路径已注册（实测对不存在工程返回资源 not-found，说明路由存在）。
 - 流水线、代码仓库（GitRepository）与持续部署（GitOps Application）三类资源可读，且列表接口对不存在的命名空间返回 200 空列表（已用不存在的命名空间实测）。
 - DevOpsProject CRD 用 `status.adminNamespace` 记录工程命名空间（schema 已核实）；2026-11-15 实测 1 个迁移探针工程，该字段已写入且等于工程名；新建对象在控制器恢复前可能为空，页面回退为工程名。
-- 工程对象用 `kubesphere.io/workspace` 标签归属企业空间，用 `kubesphere.io/alias-name` / `kubesphere.io/description` 注解存别名与描述；创建时必须带 workspace 标签，否则 devops apiserver 拒绝。
+- 工程对象用 `kubesphere.io/workspace` 标签归属租户(企业空间)，用 `kubesphere.io/alias-name` / `kubesphere.io/description` 注解存别名与描述；创建时必须带 workspace 标签，否则 devops apiserver 拒绝。
 - 工程创建用 `metadata.generateName`，新对象名是输入名 + 5 位随机后缀；页面跳转与列表都以接口返回名为准。
 - PipelineRun 由本页手动创建时已带 `devops.kubesphere.io/pipeline` 标签（实测）；控制器在 Jenkins 通道可用时也会维护该标签与 `spec.pipelineRef.name`，页面两条都认。
 - 运行状态来自 `devops.kubesphere.io/jenkins-pipelinerun-status` 注解（老 console 同样读取它）；当前无成功样本，按 state/result 的既有映射实现。
@@ -256,7 +256,7 @@ DevOps 组件在 2026-11-15 随「所有组件已开启」进入迁移范围；�
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-02** — 详情提供基本信息与成员/角色/凭证/流水线/持续部署/代码仓库页签，各集合独立显示表格/空态/失败原因。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-03** — 流水线/持续部署/代码仓库从工程对象的 `status.adminNamespace` 取命名空间（缺失时回退工程名），并在基本信息展示实际取值。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-04** — 流水线行提供进入详情页的链接；流水线详情展示基本信息与运行记录（编号/状态/开始时间/耗时），运行记录独立显示表格/空态/失败原因；流水线不存在时显示 not-found，运行记录区不渲染。
-- **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-05** — 列表可创建工程（名称/企业空间/别名/描述，名称校验），详情可编辑别名与描述、可删除工程，成功后回读列表或详情。
+- **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-05** — 列表可创建工程（名称/租户(企业空间)/别名/描述，名称校验），详情可编辑别名与描述、可删除工程，成功后回读列表或详情。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-06** — 详情提供基本信息与六个集合页签共七个页签，默认基本信息，各集合独立显示表格/空态/失败原因。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PIPELINES-01** — 流水线列表使用服务端分页（page/limit/totalItems）、名称搜索与类型筛选，展示健康/类型/分支数/合并请求数与运行/编辑/复制/删除入口。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PIPELINES-02** — 流水线可创建（单分支 Jenkinsfile / 多分支 SCM）、编辑、复制、删除，名称与类型创建后不可改。

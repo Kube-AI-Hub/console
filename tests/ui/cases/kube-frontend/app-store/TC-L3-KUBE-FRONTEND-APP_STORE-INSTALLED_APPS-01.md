@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/app-store/installed-apps.md`](../../../../prd/kube-frontend/app-store/installed-apps.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-APP_STORE-INSTALLED_APPS-01** — 已知企业空间 `<ws>` 有 N 个 release（N 可能为 0），当打开 `/kube-frontend/workspaces/<ws>/apps/instances`，则列表行数等于 `GET /workspaces/<ws>/applications` 的 `items` 数，每行显示 release 名称（次行为描述）、状态徽标、应用名、版本、项目、创建时间；N=0 时显示空态标题「还没有已安装的应用」与说明；接口失败显示错误面板与重试按钮；页面显式说明「跨项目汇总接口没有服务端分页与搜索，筛选在本页内完成」并且**不渲染分页器**；在搜索框输入应用名后只显示匹配行，清空后恢复全部行。
+- **AC-L3-KUBE-FRONTEND-APP_STORE-INSTALLED_APPS-01** — 已知租户(企业空间) `<ws>` 有 N 个 release（N 可能为 0），当打开 `/kube-frontend/workspaces/<ws>/apps/instances`，则列表行数等于 `GET /workspaces/<ws>/applications` 的 `items` 数，每行显示 release 名称（次行为描述）、状态徽标、应用名、版本、项目、创建时间；N=0 时显示空态标题「还没有已安装的应用」与说明；接口失败显示错误面板与重试按钮；页面显式说明「跨项目汇总接口没有服务端分页与搜索，筛选在本页内完成」并且**不渲染分页器**；在搜索框输入应用名后只显示匹配行，清空后恢复全部行。
 
 ### 关联设计
 
@@ -30,7 +30,7 @@
 
 ### US1 - 确认安装结果并看清 release 的真实状态 (Priority: P1)
 
-作为 **企业空间用户**，我希望 **看到本空间所有项目里已安装的应用及其状态、版本与项目归属**，以便 **确认我刚提交的安装是否真的落地、现在处于什么状态**。
+作为 **租户(企业空间)用户**，我希望 **看到本空间所有项目里已安装的应用及其状态、版本与项目归属**，以便 **确认我刚提交的安装是否真的落地、现在处于什么状态**。
 `GET /workspaces/<ws>/applications` 的 `items` 数；搜索框能按 release 名/应用名/项目过滤。
 
 **Independent Test**：在商店详情安装一个应用后打开本页，能看到该 release 行（名称/状态/应用/版本/项目/创建时间）；行数等于

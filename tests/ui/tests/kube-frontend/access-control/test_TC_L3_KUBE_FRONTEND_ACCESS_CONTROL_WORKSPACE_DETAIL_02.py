@@ -11,17 +11,17 @@ MEMBERS = "/kapis/iam.kubesphere.io/v1alpha2/workspaces/{workspace}/workspacemem
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_DETAIL_02(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02 企业空间详情：成员。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-02 租户(企业空间)详情：成员。"""
 
     ui = access_control_page
     assert ui.api is not None
 
     status, body = ui.api.request("GET", f"{WORKSPACES}?limit=-1")
     if status != 200 or not isinstance(body, dict):
-        pytest.skip("无法读取企业空间列表")
+        pytest.skip("无法读取租户(企业空间)列表")
     items = body.get("items") or []
     if not items:
-        pytest.skip("平台没有企业空间")
+        pytest.skip("平台没有租户(企业空间)")
     name = items[0]["metadata"]["name"]
 
     status, members = ui.api.request("GET", MEMBERS.format(workspace=name) + "?limit=-1")

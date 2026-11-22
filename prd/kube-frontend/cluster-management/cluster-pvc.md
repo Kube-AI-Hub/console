@@ -31,7 +31,7 @@
 - 读 `/kapis/resources.kubesphere.io/v1alpha3/persistentvolumeclaims`（无 namespace 段 = 跨项目）；不逐项目循环。
 - 服务端参数只有 `limit` / `page` / `sortBy` / `ascending` / `name`；不做 `fieldSelector` 筛选（kapis 代理忽略它，见迁移计划 §52）。
 - 只读：创建、删除、扩容、编辑信息/YAML 都不在集群页。
-- 项目 → 企业空间由命名空间列表一次性索引；解析不到时链接回落 `public`。
+- 项目 → 租户(企业空间)由命名空间列表一次性索引；解析不到时链接回落 `public`。
 
 ## UI 交互设计
 

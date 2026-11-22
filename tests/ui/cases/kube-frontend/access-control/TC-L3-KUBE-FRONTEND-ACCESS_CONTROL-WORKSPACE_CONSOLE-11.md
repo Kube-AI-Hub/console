@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11 企业空间角色写能力：创建、编辑信息/权限、模板只读、删除
+# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11 租户(企业空间)角色写能力：创建、编辑信息/权限、模板只读、删除
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11`
 - **级别**: L3  **套件**: `point`
@@ -8,7 +8,7 @@
 
 ## 产品功能
 
-企业空间角色页支持创建自定义角色（聚合平台权限模板）、编辑别名/描述、编辑权限（替换模板集合）、删除；平台维护（creator=system）与 role-template-* 角色只读；写成功后回读集合，失败保留弹窗与原因。
+租户(企业空间)角色页支持创建自定义角色（聚合平台权限模板）、编辑别名/描述、编辑权限（替换模板集合）、删除；平台维护（creator=system）与 role-template-* 角色只读；写成功后回读集合，失败保留弹窗与原因。
 
 ### 关联需求
 
@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspace-roles.md`](../../../../prd/kube-frontend/access-control/workspace-roles.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11** — Given 打开企业空间角色页，When 点「创建角色」填合法名称、别名并勾选至少一个权限模板后提交，Then 发出 POST /kapis/iam.kubesphere.io/v1alpha2/workspaces/<ws>/workspaceroles，body 含 rules: [] 与 aggregation-roles 注解（模板名 JSON 数组）；成功后列表出现该角色且规则数由服务端聚合为非空。名称为空/非法或未选模板时提交被拦下并显示提示。When 行操作编辑信息（merge-patch 只发 annotations，清空键 null）或编辑权限（只替换 aggregation-roles），Then 回读注解/规则一致。平台维护（creator=system）与 role-template-* 角色不显示写入口；删除需输入角色名确认，成功后对象从接口与列表消失。
+- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11** — Given 打开租户(企业空间)角色页，When 点「创建角色」填合法名称、别名并勾选至少一个权限模板后提交，Then 发出 POST /kapis/iam.kubesphere.io/v1alpha2/workspaces/<ws>/workspaceroles，body 含 rules: [] 与 aggregation-roles 注解（模板名 JSON 数组）；成功后列表出现该角色且规则数由服务端聚合为非空。名称为空/非法或未选模板时提交被拦下并显示提示。When 行操作编辑信息（merge-patch 只发 annotations，清空键 null）或编辑权限（只替换 aggregation-roles），Then 回读注解/规则一致。平台维护（creator=system）与 role-template-* 角色不显示写入口；删除需输入角色名确认，成功后对象从接口与列表消失。
 
 ### 关联设计
 
@@ -28,15 +28,15 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspace-roles.md`](../../../../prd/kube-frontend/access-control/workspace-roles.md)，与用例的 `story` 对应；改需求即改这里。
 
-### US2 - 维护自定义企业空间角色 (Priority: P2)
+### US2 - 维护自定义租户(企业空间)角色 (Priority: P2)
 
-作为 **企业空间管理员**，我希望 **从平台权限模板组合出本空间的自定义角色，并能改别名/描述、调整模板集合、删除不再需要的角色**，以便 **按团队职责授权，而不用去平台权限里拼角色**。
+作为 **租户(企业空间)管理员**，我希望 **从平台权限模板组合出本空间的自定义角色，并能改别名/描述、调整模板集合、删除不再需要的角色**，以便 **按团队职责授权，而不用去平台权限里拼角色**。
 
 **Independent Test**：创建一次性角色（勾选两个模板）→ 接口中角色存在且规则已由平台聚合；改别名后回读一致；编辑权限替换模板集合后规则数与内容变化；平台模板/预置角色行没有写入口；删除需输入角色名，确认后接口 404。
 
 ## 前置与配置
 
-- 已登录，admin；企业空间 system-workspace 存在且可写工作空间角色
+- 已登录，admin；租户(企业空间) system-workspace 存在且可写工作空间角色
 - 用例自建唯一角色并在 finally 删除；不修改平台模板与预置角色
 
 ## 测试步骤

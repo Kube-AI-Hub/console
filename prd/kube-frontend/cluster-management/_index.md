@@ -8,8 +8,8 @@
 
 - **路由**：`/kube-frontend/clusters/:cluster/{overview,nodes,namespaces,pods,deployments,statefulsets,daemonsets,jobs,cronjobs,services,ingresses,components,custom-resources,networkpolicies,ippools,storageclasses,persistentvolumes,log-collections,logs,events,audit-logs,monitor,node-usage,members,visibility,settings}`
 - **谁用**：集群管理员，判断节点是否健康、集群里有哪些项目。
-- **做哪几步**：先看概览（集群身份、用量、模块） → 切到节点看就绪状态与 CPU/内存使用率；切到项目 → 看项目、所属企业空间与用量。
-- **看到什么**：概览分四块——基本信息（版本、就绪、连接方式）、资源用量（已用/总量 + 已分配）、Kubernetes 状态（请求速率/延迟/调度）、已启用模块；节点两行（名称 + 内网 IP）、状态徽章、角色、CPU 与内存使用率；项目两行（名称 + 描述）、状态、企业空间、CPU/内存/容器组用量。
+- **做哪几步**：先看概览（集群身份、用量、模块） → 切到节点看就绪状态与 CPU/内存使用率；切到项目 → 看项目、所属租户(企业空间)与用量。
+- **看到什么**：概览分四块——基本信息（版本、就绪、连接方式）、资源用量（已用/总量 + 已分配）、Kubernetes 状态（请求速率/延迟/调度）、已启用模块；节点两行（名称 + 内网 IP）、状态徽章、角色、CPU 与内存使用率；项目两行（名称 + 描述）、状态、租户(企业空间)、CPU/内存/容器组用量。
 
 ## 用户故事
 
@@ -66,7 +66,7 @@
 ## 文案与校验
 
 - 节点列：名称、状态、角色、CPU、内存。
-- 项目列：名称、状态、企业空间、创建时间。
+- 项目列：名称、状态、租户(企业空间)、创建时间。
 - 节点角色默认「worker」；控制面节点显示其角色标签值。
 
 ## 异常态

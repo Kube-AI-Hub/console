@@ -12,7 +12,7 @@ import { formatTimestamp } from '@/lib/time';
 import { useListRefresh } from '@/components/resource/useListRefresh';
 
 /**
- * 企业空间应用仓库.
+ * 租户(企业空间)应用仓库.
  *
  * The workspace's Helm repositories, read from openpitrix's workspace-scoped collection
  * (/kapis/openpitrix.io/v1/workspaces/<ws>/repos). A repository belongs to a workspace, which is

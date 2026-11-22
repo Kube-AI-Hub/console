@@ -400,7 +400,7 @@ export function storeReviewsApi(client: Client) {
 }
 
 /**
- * 企业空间应用仓库（写）.
+ * 租户(企业空间)应用仓库（写）.
  *
  * Creating a repository is a server-side fetch of its `index.yaml`: an unreachable URL is
  * answered with 400 and the reason, which is the only honest way to tell a typo from a network
@@ -482,7 +482,7 @@ export function toRepoEvent(item: RawRepoEvent, index: number): RepoEvent {
 }
 
 /**
- * 企业空间应用仓库（读写 + 索引事件）.
+ * 租户(企业空间)应用仓库（读写 + 索引事件）.
  *
  * Creating a repository is a server-side fetch of its `index.yaml`: an unreachable URL is
  * answered with 400 and the reason, which is the only honest way to tell a typo from a network
@@ -880,7 +880,7 @@ export function storeWorkspaceProjectsApi(client: Client) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 企业空间已安装应用（跨项目汇总 + 详情 + 卸载）                                 */
+/* 租户(企业空间)已安装应用（跨项目汇总 + 详情 + 卸载）                                 */
 /* -------------------------------------------------------------------------- */
 
 const HELM_RELEASES = '/apis/application.kubesphere.io/v1alpha1/helmreleases';
@@ -1015,7 +1015,7 @@ export function installedReleasesApi(client: Client) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 企业空间应用模板（上传 / 版本 / 发布）                                        */
+/* 租户(企业空间)应用模板（上传 / 版本 / 发布）                                        */
 /* -------------------------------------------------------------------------- */
 
 /** A workspace app template, with the fields the list and detail need. */
@@ -1128,7 +1128,7 @@ export const VERSION_STATUS_ACTION: Readonly<Record<string, { action: string; la
 export const VERSION_DELETABLE: readonly string[] = ['draft', 'rejected', 'passed', 'suspended'];
 
 /**
- * 企业空间应用模板（读写）.
+ * 租户(企业空间)应用模板（读写）.
  *
  * A workspace's own app templates — the old console's 「应用」区域: upload a Helm chart,
  * manage its versions, submit a version for review, release it. Every endpoint is

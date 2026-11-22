@@ -19,12 +19,12 @@ import { useListRefresh } from '@/components/resource/useListRefresh';
 import { AppInstallDialog } from './AppInstallDialog';
 
 /**
- * 已安装应用（企业空间）.
+ * 已安装应用（租户(企业空间)）.
  *
  * Every release installed in every project of the workspace, from the cross-project aggregate
  * `GET /kapis/openpitrix.io/v1/workspaces/<ws>/applications`. The old console showed the same
  * data as each app's 应用实例 tab and as the project's 应用 list; this page is the workspace-level
- * view the install flow already links to ("查看企业空间应用"), which is what makes an install
+ * view the install flow already links to ("查看租户(企业空间)应用"), which is what makes an install
  * verifiable without switching consoles.
  *
  * The aggregate is **read-only and unpaged**: it answers `items` + `total_count` and ignores

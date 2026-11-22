@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: cluster-management
 feature: projects
-title: 项目列表 · 行操作（编辑信息/编辑配额/分配企业空间/删除）
+title: 项目列表 · 行操作（编辑信息/编辑配额/分配租户(企业空间)/删除）
 entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
 prd: prd/kube-frontend/cluster-management/projects.md
 design: design/kube-frontend/cluster-management/projects.md
@@ -15,28 +15,28 @@ covers:
 story:
 - US2
 
-product: 行操作菜单按旧 console 的规则提供四项。其中「分配企业空间」是两步写入：先写 workspace 标签与 creator 注解，再绑定项目管理员（RoleBinding）。
+product: 行操作菜单按旧 console 的规则提供四项。其中「分配租户(企业空间)」是两步写入：先写 workspace 标签与 creator 注解，再绑定项目管理员（RoleBinding）。
 preconditions:
 - 已登录，且有集群权限
-- 准备一个未分配企业空间的测试项目（无 kubesphere.io/workspace 标签）
-- 准备一个已分配企业空间的项目
+- 准备一个未分配租户(企业空间)的测试项目（无 kubesphere.io/workspace 标签）
+- 准备一个已分配租户(企业空间)的项目
 - 准备一个已存在的普通账号（不是 admin），用于验证绑定
 steps:
 - 打开已分配项目的行操作菜单，读取菜单项
 - 打开未分配项目的行操作菜单，读取菜单项
 - 在已分配项目上点「编辑信息」，改别名并保存，然后刷新列表
 - 在已分配项目上点「编辑配额」，观察点击前与点击后的请求
-- 在未分配项目上点「分配企业空间」，选择一个企业空间与普通账号并确认
+- 在未分配项目上点「分配租户(企业空间)」，选择一个租户(企业空间)与普通账号并确认
 - 用 kubectl 读取该项目的标签与该账号的 RoleBinding
 - 在已分配项目上点「删除」，确认按钮在输入项目名之前不可用
 - 清理：删除测试项目
 expected:
-- 已分配项目的菜单有「编辑信息 / 编辑配额 / 删除」，没有「分配企业空间」
+- 已分配项目的菜单有「编辑信息 / 编辑配额 / 删除」，没有「分配租户(企业空间)」
 - 未分配项目的菜单四项都有
 - 编辑信息保存后名称列变为「别名(名称)」；清空别名后恢复为名称
 - 编辑配额只在点击后才发出 resourcequotas 读请求，弹窗以现有配额为 placeholder
-- 分配企业空间发出两次写入：PATCH 带 workspace 标签（保留原有标签）与 creator 注解，随后 POST /kapis/iam.kubesphere.io/v1alpha2/namespaces/<ns>/members，body 为 [{username, roleRef: admin}]（路径不带 klusters 段）
-- 项目标签为所选企业空间，且该账号在项目内存在 RoleBinding（roleRef Role/admin）
+- 分配租户(企业空间)发出两次写入：PATCH 带 workspace 标签（保留原有标签）与 creator 注解，随后 POST /kapis/iam.kubesphere.io/v1alpha2/namespaces/<ns>/members，body 为 [{username, roleRef: admin}]（路径不带 klusters 段）
+- 项目标签为所选租户(企业空间)，且该账号在项目内存在 RoleBinding（roleRef Role/admin）
 - 删除确认需输入项目名；system-workspace 的项目与联邦项目不提供删除
 troubleshoot:
 - 分配后账号没有权限：只写了标签，漏了 members 绑定

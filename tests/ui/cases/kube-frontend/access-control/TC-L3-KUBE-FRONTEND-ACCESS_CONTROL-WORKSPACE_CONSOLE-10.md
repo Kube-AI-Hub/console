@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-10 企业空间用户组 · 实时刷新（watch）
+# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-10 租户(企业空间)用户组 · 实时刷新（watch）
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-10`
 - **级别**: L3  **套件**: `point`
@@ -36,7 +36,7 @@
 
 ## 前置与配置
 
-- 已登录，且在 host 集群；企业空间 system-workspace 可写用户组
+- 已登录，且在 host 集群；租户(企业空间) system-workspace 可写用户组
 - 用例自建唯一用户组（generateName）并在结束后删除（含 groupbinding）
 
 ## 测试步骤

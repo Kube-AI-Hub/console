@@ -2,7 +2,7 @@
 
 ## 概述
 
-工作台（`/kube-frontend/`）是项目控制台的入口页。它把「企业空间 → 项目（属于某个集群）」
+工作台（`/kube-frontend/`）是项目控制台的入口页。它把「租户(企业空间) → 项目（属于某个集群）」
 这条平台实际执行的关系显示出来，并链接到项目控制台。
 
 ## 关联需求
@@ -31,7 +31,7 @@
 ```
 
 数据：`clustersApi.list` → 每个集群 `projectsApi.list`（按集群缓存）→ 按 workspace 标签分组；
-`workspacesApi.list` 补上「有企业空间但本会话看不到项目」的情况。
+`workspacesApi.list` 补上「有租户(企业空间)但本会话看不到项目」的情况。
 
 ## 状态与数据归属
 
@@ -44,7 +44,7 @@
 | --- | --- |
 | 集群列表 | `GET /kapis/cluster.kubesphere.io/v1alpha1/clusters` |
 | 集群内命名空间（带 workspace 标签） | `GET /kapis/resources.kubesphere.io/v1alpha3/namespaces` |
-| 企业空间列表 | `GET /kapis/tenant.kubesphere.io/v1alpha2/workspaces` |
+| 租户(企业空间)列表 | `GET /kapis/tenant.kubesphere.io/v1alpha2/workspaces` |
 
 ## 已知坑
 
@@ -55,7 +55,7 @@
 
 1. 顶部「工作台」永远能到达页面（`/kube-frontend/` 有路由）。
 2. 没有 `kubesphere.io/workspace` 标签的命名空间不出现在工作台。
-3. 项目下拉只列当前企业空间的项目。
+3. 项目下拉只列当前租户(企业空间)的项目。
 
 ## 测试与可观测
 
@@ -67,11 +67,11 @@
 
 ## 假设
 
-- 项目与企业空间的归属由命名空间标签决定。
+- 项目与租户(企业空间)的归属由命名空间标签决定。
 
 ## 后续改进
 
-- 企业空间标题链到企业空间控制台（Phase 2）。
+- 租户(企业空间)标题链到租户(企业空间)控制台（Phase 2）。
 - 项目胶囊显示状态与最近访问。
 
 ## 功能点

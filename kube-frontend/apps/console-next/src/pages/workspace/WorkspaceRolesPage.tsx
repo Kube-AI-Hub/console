@@ -20,7 +20,7 @@ import { useListRefresh } from '@/components/resource/useListRefresh';
 import { WorkspaceRoleDialog } from './WorkspaceRoleDialog';
 
 /**
- * 企业空间角色.
+ * 租户(企业空间)角色.
  *
  * Workspace roles are the workspace-scoped half of KubeSphere's RBAC. Writes were
  * re-included by the 2026-11-17 review (N-21): create / edit info / edit permissions /

@@ -17,7 +17,7 @@
 ## 关键约束
 
 - `useListRefresh` 接受 `ListRefreshSource`（`isFetching` + `refetch`），比 `UseQueryResult` 窄：多查询页面自己提供聚合源，不必为类型造一个假对象。
-- `busy` 进入 schema，**因此 schema 的 useMemo 依赖必须包含 `isFetching`**；否则按钮会永久停留在忙碌状态（企业空间控制台那批就是这样被抓到的）。
+- `busy` 进入 schema，**因此 schema 的 useMemo 依赖必须包含 `isFetching`**；否则按钮会永久停留在忙碌状态（租户(企业空间)控制台那批就是这样被抓到的）。
 - `ResourceList` 只在 `schema.refresh` 与 `onRefresh` 同时存在时渲染按钮。
 
 ## 方案决策

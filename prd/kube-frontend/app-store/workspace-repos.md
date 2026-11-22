@@ -1,49 +1,49 @@
-# 企业空间应用仓库（L3）
+# 租户(企业空间)应用仓库（L3）
 
 [子模块需求](./_index.md)
 
 ## 概述
 
-企业空间控制台的 **应用仓库** 区域：仓库列表 `/kube-frontend/workspaces/<ws>/repos`、仓库详情 `…/repos/<repoId>`，
+租户(企业空间)控制台的 **应用仓库** 区域：仓库列表 `/kube-frontend/workspaces/<ws>/repos`、仓库详情 `…/repos/<repoId>`，
 以及应用模板 `…/apps`（另见 `workspace-apps.md`）。openpitrix 组件已开启，两条工作空间级集合实测可读
 （本集群 system-workspace：1 个仓库、15 个应用）。
 
 仓库是**可写**的：新增（服务端拉取 `index.yaml` 校验）、编辑、删除、同步索引（`action: index`）都走
 `/kapis/openpitrix.io/v1/workspaces/<ws>/repos`，本单元已实测通过（创建 → 回读 → PATCH → index → events → DELETE → 回读 0 条）。
 
-老 console 把这两页放在 `/:workspace/repos` 与 `/:workspace/apps`（企业空间菜单），新 UI 在 workspace 作用域补上同样入口。
+老 console 把这两页放在 `/:workspace/repos` 与 `/:workspace/apps`（租户(企业空间)菜单），新 UI 在 workspace 作用域补上同样入口。
 
 ## 用户故事
 
-### US1 - 企业空间管理员查看应用仓库与仓库应用 (Priority: P1)
+### US1 - 租户(企业空间)管理员查看应用仓库与仓库应用 (Priority: P1)
 
-作为 **企业空间管理员**，我希望 **看到本空间添加的应用仓库（地址/状态/创建时间）以及仓库同步来的应用**，以便 **确认仓库是否同步成功、空间里有哪些可部署应用**。
+作为 **租户(企业空间)管理员**，我希望 **看到本空间添加的应用仓库（地址/状态/创建时间）以及仓库同步来的应用**，以便 **确认仓库是否同步成功、空间里有哪些可部署应用**。
 
 **Independent Test**：打开 `/workspaces/<ws>/repos`，行数等于 `GET /kapis/openpitrix.io/v1/workspaces/<ws>/repos` 的条目数；打开 `/workspaces/<ws>/apps`，行数等于同一工作空间 `apps` 集合条目数；两者为 0 时分别显示空态。
 
 ### US2 - 维护仓库（新增/编辑/删除/同步索引） (Priority: P1)
 
-作为 **企业空间管理员**，我希望 **添加、编辑、删除应用仓库并手动触发索引同步**，以便 **在仓库地址或凭证变化后让应用重新可用，并清掉不再使用的仓库**。
+作为 **租户(企业空间)管理员**，我希望 **添加、编辑、删除应用仓库并手动触发索引同步**，以便 **在仓库地址或凭证变化后让应用重新可用，并清掉不再使用的仓库**。
 
 **Independent Test**：添加一个可达的 Helm 仓库（唯一名称）→ 列表与接口回读一致；编辑其描述与同步周期 → 回读一致；
 点「同步索引」→ `POST …/repos/<id>/action {action:"index"}` 返回 200 且详情页事件页签出现一条同步记录；删除后接口与列表都不再包含它。
 
 ### US3 - 看清仓库的索引状态与最近同步 (Priority: P2)
 
-作为 **企业空间管理员**，我希望 **在列表与详情里看到仓库的索引状态、创建者与最近同步时间，并能翻看同步事件**，以便 **区分「还没同步」「同步成功」「同步失败」**。
+作为 **租户(企业空间)管理员**，我希望 **在列表与详情里看到仓库的索引状态、创建者与最近同步时间，并能翻看同步事件**，以便 **区分「还没同步」「同步成功」「同步失败」**。
 
 **Independent Test**：仓库详情「基本信息」显示名称/地址/描述/状态/创建者/同步周期/最近同步/创建时间；
 「事件」页签行数等于 `GET …/repos/<id>/events` 的条目数，列含创建时间/状态/消息；没有事件时显示空态。
 
 ## 验收场景
 
-- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-01** — 已知企业空间 `<ws>` 有 N 个应用仓库、M 个仓库应用（N/M 可能为 0），当打开该空间的仓库列表，则列出 N 行（名称 / 地址 / 类型 / 状态 / 创建时间），N 为 0 时显示「该企业空间还没有应用仓库」；打开仓库应用页则列出 M 行（名称 / 版本类型 / 状态 / 创建时间），M 为 0 时显示「该企业空间还没有应用」；接口失败时显示错误面板与重试；两页的读路径只读（写入口见 AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02 起）。
+- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-01** — 已知租户(企业空间) `<ws>` 有 N 个应用仓库、M 个仓库应用（N/M 可能为 0），当打开该空间的仓库列表，则列出 N 行（名称 / 地址 / 类型 / 状态 / 创建时间），N 为 0 时显示「该租户(企业空间)还没有应用仓库」；打开仓库应用页则列出 M 行（名称 / 版本类型 / 状态 / 创建时间），M 为 0 时显示「该租户(企业空间)还没有应用」；接口失败时显示错误面板与重试；两页的读路径只读（写入口见 AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02 起）。
 
-- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02** — 已知企业空间有一个可访问的 Helm 仓库地址，当在仓库列表点「添加仓库」填写名称与该地址并提交，则列表新增该仓库（名称/地址可见、接口回读一致）；地址不可达时提交显示服务端返回的具体原因且不新增行；对新增仓库执行「移除」后接口与列表都不再包含它。
+- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02** — 已知租户(企业空间)有一个可访问的 Helm 仓库地址，当在仓库列表点「添加仓库」填写名称与该地址并提交，则列表新增该仓库（名称/地址可见、接口回读一致）；地址不可达时提交显示服务端返回的具体原因且不新增行；对新增仓库执行「移除」后接口与列表都不再包含它。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-03** — 已知列表里有一个仓库，当点行操作「编辑」，则弹窗预填名称/协议/地址/同步周期/描述；修改描述与同步周期后保存，`PATCH …/repos/<repoId>` 成功且列表与 `GET …/repos/<repoId>` 回读一致；同步周期非法（非 `<数字>s|m|h` 或非 0 且不在 180s–86400s）时不发请求并提示「同步周期需在 180s 到 86400s 之间（或 0s 关闭自动同步）」；名称为空或地址为空时不发请求并提示对应字段。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-04** — 已知列表里有一个仓库，当点行操作「同步索引」，则向 `POST …/repos/<repoId>/action` 发送 `{action:"index"}`，成功后重新读取列表；失败时在页面上显示「同步失败：{reason}」且不假装成功。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-05** — 已知存在一个仓库，当打开 `…/repos/<repoId>`，则「基本信息」页签显示名称/地址/描述/状态/创建者/同步周期/最近同步/创建时间，取值与 `GET …/repos/<repoId>` 一致（`status_time` 为零值时显示 `-`）；「事件」页签行数等于 `GET …/repos/<repoId>/events` 的 `items` 数，列含创建时间/状态/消息，0 条时显示空态；仓库不存在时显示错误面板与重试，不白屏。
-- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-06** — 当当前身份对 `helmrepos`（`application.kubesphere.io`）的 `create` 被 `SelfSubjectAccessReview` 明确拒绝，则列表页隐藏「编辑/同步索引/删除」行操作并把「添加仓库」按钮置为禁用，同时显示说明「当前身份没有在该企业空间管理应用仓库的权限，写入入口已隐藏」；权限探测失败（网络/旧 BFF）时保持入口可用（fail-open），不以探测失败当拒绝。
+- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-06** — 当当前身份对 `helmrepos`（`application.kubesphere.io`）的 `create` 被 `SelfSubjectAccessReview` 明确拒绝，则列表页隐藏「编辑/同步索引/删除」行操作并把「添加仓库」按钮置为禁用，同时显示说明「当前身份没有在该租户(企业空间)管理应用仓库的权限，写入入口已隐藏」；权限探测失败（网络/旧 BFF）时保持入口可用（fail-open），不以探测失败当拒绝。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-07** — 当界面语言为中文，则仓库页的主按钮、弹窗标题/说明、字段标签、行操作与提示全部为中文（不得出现 `Add repository` 之类的英文串）；当语言为英文（`kube-frontend-locale=en`），同一批文案全部为英文（不得出现中文）。
 
 ## 设计目标

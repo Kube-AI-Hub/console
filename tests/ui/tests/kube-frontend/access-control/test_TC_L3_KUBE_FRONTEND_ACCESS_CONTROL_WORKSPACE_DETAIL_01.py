@@ -11,22 +11,22 @@ NAMESPACES = "/kapis/resources.kubesphere.io/v1alpha3/namespaces"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_DETAIL_01(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-01 企业空间详情。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_DETAIL-01 租户(企业空间)详情。"""
 
     ui = access_control_page
     assert ui.api is not None
 
     status, body = ui.api.request("GET", f"{WORKSPACES}?limit=-1")
     if status != 200 or not isinstance(body, dict):
-        pytest.skip("无法读取企业空间列表")
+        pytest.skip("无法读取租户(企业空间)列表")
     items = body.get("items") or []
     if not items:
-        pytest.skip("平台没有企业空间")
+        pytest.skip("平台没有租户(企业空间)")
 
     name = items[0]["metadata"]["name"]
     status, ws = ui.api.request("GET", f"{WORKSPACES}/{name}")
     if status != 200 or not isinstance(ws, dict):
-        pytest.skip("无法读取企业空间对象")
+        pytest.skip("无法读取租户(企业空间)对象")
 
     manager = (((ws.get("spec") or {}).get("template") or {}).get("spec") or {}).get("manager") or ""
     creator = ((ws.get("metadata") or {}).get("annotations") or {}).get("kubesphere.io/creator") or ""

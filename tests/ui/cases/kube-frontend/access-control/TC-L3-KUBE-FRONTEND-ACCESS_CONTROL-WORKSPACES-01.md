@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01 企业空间 · 列表四列
+# TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01 租户(企业空间) · 列表四列
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01`
 - **级别**: L3  **套件**: `point`
@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspaces.md`](../../../../prd/kube-frontend/access-control/workspaces.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01** — 已知平台上有企业空间，当打开企业空间页，则显示名称、状态、集群、创建时间四列。
+- **AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01** — 已知平台上有租户(企业空间)，当打开租户(企业空间)页，则显示名称、状态、集群、创建时间四列。
 
 ### 关联设计
 
@@ -28,11 +28,11 @@
 
 文案来自需求 [`prd/kube-frontend/access-control/workspaces.md`](../../../../prd/kube-frontend/access-control/workspaces.md)，与用例的 `story` 对应；改需求即改这里。
 
-### US1 - 看清平台上有哪些企业空间 (Priority: P1)
+### US1 - 看清平台上有哪些租户(企业空间) (Priority: P1)
 
-作为 **平台管理员**，我希望 **看到企业空间状态与集群关联**，以便 **确认归属**。
+作为 **平台管理员**，我希望 **看到租户(企业空间)状态与集群关联**，以便 **确认归属**。
 
-**Independent Test**：打开企业空间页，核对名称集合与 `kubectl get workspaces` 一致。
+**Independent Test**：打开租户(企业空间)页，核对名称集合与 `kubectl get workspaces` 一致。
 
 ## 前置与配置
 

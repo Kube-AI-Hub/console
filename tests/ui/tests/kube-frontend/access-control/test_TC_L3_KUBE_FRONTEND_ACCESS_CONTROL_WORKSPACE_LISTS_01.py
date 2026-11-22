@@ -10,7 +10,7 @@ WS = "system-workspace"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_LISTS_01(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_LISTS-01 企业空间控制台列表刷新与空态出口。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_LISTS-01 租户(企业空间)控制台列表刷新与空态出口。"""
 
     ui = access_control_page
     origin = ui.base_url.split("/kube-frontend/")[0]

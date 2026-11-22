@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: cluster-management
 feature: projects
-title: 项目 · 列表四列与企业空间
+title: 项目 · 列表四列与租户(企业空间)
 entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
 prd: prd/kube-frontend/cluster-management/projects.md
 design: design/kube-frontend/cluster-management/projects.md
@@ -46,15 +46,15 @@ preconditions:
 steps:
 - 打开项目页
 - 核对表头
-- 核对第一行的企业空间与 API 的 kubesphere.io/workspace 标签一致
+- 核对第一行的租户(企业空间)与 API 的 kubesphere.io/workspace 标签一致
 
 expected:
 - 表头依次为 名称、状态、租户(企业空间)、创建时间
-- 企业空间等于标签值
+- 租户(企业空间)等于标签值
 - 状态为 Active 或 Terminating
 
 troubleshoot:
-- 企业空间为空说明读错了标签位置
+- 租户(企业空间)为空说明读错了标签位置
 - 首屏慢时确认页面处于 loading 而不是空白
 
 update_automation:

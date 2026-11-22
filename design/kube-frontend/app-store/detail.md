@@ -4,7 +4,7 @@
 
 ## 概述
 
-应用商店列表的一张卡片对应一个详情页：应用身份（名称/图标/分类/简介）、基本信息、版本历史、Chart README，以及安装入口。只读内容仍来自三个 openpitrix 端点；安装入口打开弹窗（企业空间/项目/版本/名称），提交时调用项目级 applications 创建端点，产生一条 openpitrix release。
+应用商店列表的一张卡片对应一个详情页：应用身份（名称/图标/分类/简介）、基本信息、版本历史、Chart README，以及安装入口。只读内容仍来自三个 openpitrix 端点；安装入口打开弹窗（租户(企业空间)/项目/版本/名称），提交时调用项目级 applications 创建端点，产生一条 openpitrix release。
 
 ## 关联需求
 
@@ -36,21 +36,21 @@
 
 ## 方案决策
 
-### DEC-L3-KUBE-FRONTEND-APP_STORE-INSTALL-03 — 企业空间与项目必须始终是一对有效组合
+### DEC-L3-KUBE-FRONTEND-APP_STORE-INSTALL-03 — 租户(企业空间)与项目必须始终是一对有效组合
 
 安装提交的是 `(namespace, workspace, appId, versionId, name)`，其中「项目」就是命名空间。旧实现只在
-「项目为空」时自动填入列表首项，于是切换企业空间后会**保留上一个空间的项目**：两者组合无效，
+「项目为空」时自动填入列表首项，于是切换租户(企业空间)后会**保留上一个空间的项目**：两者组合无效，
 提交要么被服务端拒绝，要么装进读者没想装的空间。
 
 现在两条规则固定住这个不变量：
 
-1. 企业空间一变，项目立刻清空（不等列表刷新）；
+1. 租户(企业空间)一变，项目立刻清空（不等列表刷新）；
 2. 项目列表是权威：选中的项目不在当前列表里（例如切换空间、或列表刷新后消失）就回落到首项，
    列表为空时保持空，由提交前的本地校验拦下并提示「请选择项目。」。
 
-### GOT-L3-KUBE-FRONTEND-APP_STORE-INSTALL-03 — 「没有项目的企业空间」是正常状态
+### GOT-L3-KUBE-FRONTEND-APP_STORE-INSTALL-03 — 「没有项目的租户(企业空间)」是正常状态
 
-本部署的 `public` 企业空间没有项目，而它是企业空间列表的第一项——弹窗打开时默认选中它，于是项目为空。
+本部署的 `public` 租户(企业空间)没有项目，而它是租户(企业空间)列表的第一项——弹窗打开时默认选中它，于是项目为空。
 这不是缺陷，是数据；页面必须如实表现为「请选择项目。」而不是自己编一个项目。用例因此显式选择目标对，
 并在每次重新打开弹窗时重新选择（弹窗每次打开都会重置）。
 
@@ -95,11 +95,11 @@
 
 **何时重新考虑**：商店需要区分「未发布」与「无权限」时，扩展错误码分支。
 
-### DEC-L3-KUBE-FRONTEND-APP_STORE-INSTALL-01 — 安装目标是项目，弹窗必须先选企业空间再选项目
+### DEC-L3-KUBE-FRONTEND-APP_STORE-INSTALL-01 — 安装目标是项目，弹窗必须先选租户(企业空间)再选项目
 
 **为什么**：openpitrix 的创建 handler 把 release 写成项目命名空间里的 HelmRelease，只有项目级路由（`/workspaces/<ws>/namespaces/<ns>/applications`）；workspace 级集合只读。工作空间选择仍然必要：它把项目下拉收敛到该空间的命名空间，也决定了成功后可跳转的 workspace 应用列表。
 
-**被否方案**：只让用户选企业空间（老 console 的 /:workspace/clusters/:cluster/devops 风格）。服务端会因缺少 namespace 无法创建；或者退化为在某个默认项目安装，那是在替用户决定部署目标。
+**被否方案**：只让用户选租户(企业空间)（老 console 的 /:workspace/clusters/:cluster/devops 风格）。服务端会因缺少 namespace 无法创建；或者退化为在某个默认项目安装，那是在替用户决定部署目标。
 
 **何时重新考虑**：openpitrix 提供 workspace 级 release 创建时，可把项目改为可选（默认放到同名项目）。
 
@@ -134,7 +134,7 @@
 
 ## 系统现状
 
-老 console 的 /apps/:appId 页面有 Banner（返回/图标/名称/简介）与三个页签：应用信息（简介/截图/版本表）、应用详情（README/版本选择/关键词）、应用实例（部署后的实例列表），右上角是安装按钮；安装跳 /apps/:appId/deploy 两步向导（基本信息 + 应用配置）。本实现迁移 Banner、基本信息与版本表、README，并把安装做成单弹窗：企业空间/项目/版本/名称 + 默认 values 提交；values 编辑、实例列表仍未迁移。
+老 console 的 /apps/:appId 页面有 Banner（返回/图标/名称/简介）与三个页签：应用信息（简介/截图/版本表）、应用详情（README/版本选择/关键词）、应用实例（部署后的实例列表），右上角是安装按钮；安装跳 /apps/:appId/deploy 两步向导（基本信息 + 应用配置）。本实现迁移 Banner、基本信息与版本表、README，并把安装做成单弹窗：租户(企业空间)/项目/版本/名称 + 默认 values 提交；values 编辑、实例列表仍未迁移。
 
 ## 仓库落点
 
@@ -166,7 +166,7 @@ body `{app_id, version_id, name, description?, conf?}`，其中 `conf` 是**YAML
 | 版本列表 | /kapis/openpitrix.io/v1/apps/<appId>/versions | GET | 200，{items,total_count}；版本无 type 字段 |
 | Chart 文件 | /kapis/openpitrix.io/v1/apps/<appId>/versions/<versionId>/files | GET | 200，{files:{路径:base64}}；README.md 在其中 |
 | 不存在 | /kapis/openpitrix.io/v1/apps/<unknown> | GET | 404 |
-| 企业空间 | /kapis/tenant.kubesphere.io/v1alpha2/workspaces | GET | 200，2 个（public、system-workspace） |
+| 租户(企业空间) | /kapis/tenant.kubesphere.io/v1alpha2/workspaces | GET | 200，2 个（public、system-workspace） |
 | 项目 | /kapis/tenant.kubesphere.io/v1alpha2/workspaces/<ws>/namespaces | GET | 200，public 下 spaces/csghub |
 | release 列表 | /kapis/openpitrix.io/v1/workspaces/<ws>/namespaces/<ns>/applications | GET | 200；item.cluster.name 是 release 名、cluster.cluster_id 是删除用的 id |
 | 安装 | 同上 | POST | 200 {message:"success"}；空 body 返回 helmapplicationversion not found（路由存在） |
@@ -191,7 +191,7 @@ body `{app_id, version_id, name, description?, conf?}`，其中 `conf` 是**YAML
 | 版本创建时间 | versions[].create_time |
 | 版本状态 | versions[].status |
 | Readme | files["README.md"] base64 解码；缺失回退 description |
-| 安装目标企业空间 | tenant workspaces 列表 |
+| 安装目标租户(企业空间) | tenant workspaces 列表 |
 | 安装目标项目 | 该空间 namespaces 列表 |
 | 安装名称 | 用户输入；重复判定对照 applications[].cluster.name |
 

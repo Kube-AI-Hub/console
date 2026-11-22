@@ -24,7 +24,7 @@ def _workspace_with_projects(api) -> str:
         if name and name != "system-workspace":
             counts[name] = counts.get(name, 0) + 1
     if not counts:
-        pytest.skip("没有带企业空间标签的项目")
+        pytest.skip("没有带租户(企业空间)标签的项目")
     return max(counts, key=counts.get)
 
 
@@ -32,7 +32,7 @@ def _workspace_with_projects(api) -> str:
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_PROJECTS_02(
     page, ui_config, session_token, screenshot
 ):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-02 企业空间项目：行操作与创建。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-02 租户(企业空间)项目：行操作与创建。"""
 
     api = ApiClient(f"{ui_config.app.rstrip('/')}/kube-frontend", session_token)
     workspace = _workspace_with_projects(api)

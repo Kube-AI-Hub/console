@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: app-store
 feature: workspace-repos
-title: 企业空间应用仓库 · 编辑、同步索引、事件与详情
+title: 租户(企业空间)应用仓库 · 编辑、同步索引、事件与详情
 entry_url: '{BASE_URL}/kube-frontend/workspaces/system-workspace/repos'
 prd: prd/kube-frontend/app-store/workspace-repos.md
 design: design/kube-frontend/app-store/workspace-repos.md
@@ -20,11 +20,11 @@ story:
 
 product: 仓库可编辑（PATCH 子集、同步周期校验）、可手动同步索引、详情页可看基本信息与索引事件。
 preconditions:
-- admin 可写企业空间仓库；集群可访问 charts.kubesphere.io
+- admin 可写租户(企业空间)仓库；集群可访问 charts.kubesphere.io
 - 用例自建唯一名称仓库并在 finally 删除
 steps:
 - 用 API 创建唯一名称仓库（url=https://charts.kubesphere.io/stable）
-- 打开企业空间仓库列表，等 surface 离开 loading
+- 打开租户(企业空间)仓库列表，等 surface 离开 loading
 - 行操作「编辑」，修改描述与同步周期后保存
 - 回读 GET /workspaces/<ws>/repos/<repoId> 核对描述与 sync_period
 - 打开编辑弹窗，把同步周期改成 10s 并保存（应被客户端拦截）

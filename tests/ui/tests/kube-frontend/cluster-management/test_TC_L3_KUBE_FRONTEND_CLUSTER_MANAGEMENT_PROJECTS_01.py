@@ -8,7 +8,7 @@ pytestmark = pytest.mark.ui
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_01(cluster_management_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-01 项目：列表四列与企业空间。"""
+    """TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-01 项目：列表四列与租户(企业空间)。"""
 
     ui = cluster_management_page
     namespaces = ui.list_namespaces()

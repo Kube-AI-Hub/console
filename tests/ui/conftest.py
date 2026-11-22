@@ -585,7 +585,7 @@ def platform_settings_page(page, ui_config, session_token):
 
 @pytest.fixture
 def access_control_page(page, ui_config, session_token):
-    """访问控制（用户、平台角色、企业空间）。平台作用域：地址里没有集群与项目段。"""
+    """访问控制（用户、平台角色、租户(企业空间)）。平台作用域：地址里没有集群与项目段。"""
     return AccessControlPage(page, app_base(ui_config), api=ApiClient(api_base(ui_config), session_token))
 
 
@@ -597,7 +597,7 @@ def cluster_management_page(page, ui_config, session_token):
 
 @pytest.fixture
 def workbench_page(page, ui_config, session_token):
-    """工作台：企业空间与项目的入口页。"""
+    """工作台：租户(企业空间)与项目的入口页。"""
     return WorkbenchPage(page, app_base(ui_config), api=ApiClient(api_base(ui_config), session_token))
 
 

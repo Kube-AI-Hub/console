@@ -1,9 +1,9 @@
-"""页面对象：kube-frontend 的访问控制（用户、平台角色、企业空间）。
+"""页面对象：kube-frontend 的访问控制（用户、平台角色、租户(企业空间)）。
 
-平台级页面：地址形如 `/kube-frontend/access/<page>`，没有集群、项目与企业空间段，
+平台级页面：地址形如 `/kube-frontend/access/<page>`，没有集群、项目与租户(企业空间)段，
 页面顶部**没有项目工作区栏**。
 
-数据来源按资源区分：用户与平台角色在 IAM 组，企业空间在 resources 代理——写错
+数据来源按资源区分：用户与平台角色在 IAM 组，租户(企业空间)在 resources 代理——写错
 来源的报错很不直观（一个 404，一个 "resource is not supported"），所以这里显式
 按 kind 选择。
 """

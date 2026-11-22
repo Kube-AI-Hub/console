@@ -49,7 +49,7 @@ def _projects_of_cluster(api, cluster: str) -> list[dict]:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_09(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-09 企业空间 DevOps 入口与列表。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-09 租户(企业空间) DevOps 入口与列表。"""
 
     ui = access_control_page
     assert ui.api is not None

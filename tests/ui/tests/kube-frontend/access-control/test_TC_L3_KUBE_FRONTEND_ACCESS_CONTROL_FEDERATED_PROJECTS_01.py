@@ -35,7 +35,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_FEDERATED_PROJECTS_01(access_control
 
     workspace = _workspace_of(projects[0])
     if not workspace:
-        pytest.skip("FederatedNamespace 没有 workspace 标签，无法核对企业空间过滤")
+        pytest.skip("FederatedNamespace 没有 workspace 标签，无法核对租户(企业空间)过滤")
     expected = sorted(
         (item.get("metadata") or {}).get("name")
         for item in projects

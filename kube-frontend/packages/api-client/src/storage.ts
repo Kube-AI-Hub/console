@@ -651,7 +651,7 @@ export interface NamespaceSummary extends ResourceBase {
   /**
    * Every label on the namespace.
    *
-   * Carried because 分配企业空间 is a merge patch: it writes
+   * Carried because 分配租户(企业空间) is a merge patch: it writes
    * `metadata.labels['kubesphere.io/workspace']` and must not drop the labels the
    * namespace already has (an operator's `team=…`, a controller's marker). A patch that
    * replaced the map would silently unlabel the project everywhere else.

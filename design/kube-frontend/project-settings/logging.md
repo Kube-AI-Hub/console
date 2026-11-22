@@ -35,7 +35,7 @@
 
 ### DEC-L3-KUBE-FRONTEND-PROJECT-SETTINGS-LOGGING-02 — merge patch，不 PUT
 
-**为什么**：命名空间上还有企业空间归属等标签（`kubesphere.io/workspace`）。PUT 整对象会把它们一起替换，**可能把项目从企业空间里移除**——网络隔离开关踩过同一类风险。
+**为什么**：命名空间上还有租户(企业空间)归属等标签（`kubesphere.io/workspace`）。PUT 整对象会把它们一起替换，**可能把项目从租户(企业空间)里移除**——网络隔离开关踩过同一类风险。
 
 **被否方案**：PUT 整对象。见上。
 
@@ -79,7 +79,7 @@
 ## 已知坑
 
 - **是标签不是注解**：写错位置页面上看起来一样，但注入器不读，表现为「开了却没日志」。
-- **PUT 会丢企业空间归属**：命名空间上的 `kubesphere.io/workspace` 标签是项目归属的唯一来源。
+- **PUT 会丢租户(企业空间)归属**：命名空间上的 `kubesphere.io/workspace` 标签是项目归属的唯一来源。
 - **`disabled` 与缺失不同**：缺失是默认（从未配置），`disabled` 是有人主动关的。
 - **模块未启用时开关无效**：从 `status.configz.logging` 判断，禁用而不是隐藏。
 

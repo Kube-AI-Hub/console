@@ -1,4 +1,4 @@
-# 企业空间角色详情 · 技术方案（L3）
+# 租户(企业空间)角色详情 · 技术方案（L3）
 
 [子模块需求](../../../prd/kube-frontend/access-control/workspace-role-detail.md)
 
@@ -44,7 +44,7 @@
 
 ### DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_ROLE_DETAIL-04 — 写能力重纳后，详情页仍保持只读
 
-**新决定（2026-11-17 产品复核）**：企业空间角色的创建/编辑信息/编辑权限/删除重新纳入范围，但**写入口全部在角色列表页**（见 `workspace-roles.md` 的 DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-18）；本详情页继续只读。
+**新决定（2026-11-17 产品复核）**：租户(企业空间)角色的创建/编辑信息/编辑权限/删除重新纳入范围，但**写入口全部在角色列表页**（见 `workspace-roles.md` 的 DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-18）；本详情页继续只读。
 
 **为什么推翻原判断**：原「明确不做」把「编辑角色信息、编辑权限规则、删除角色」整体登记为另立，写能力重纳后这句话不再成立——但它成立的**一半**仍然有效：详情页不做写。因此这里改写而不是删除：能力已重纳（事实变了），落点不在本页（边界没变）。
 

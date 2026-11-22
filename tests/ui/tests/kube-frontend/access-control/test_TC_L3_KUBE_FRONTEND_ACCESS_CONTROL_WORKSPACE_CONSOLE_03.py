@@ -18,7 +18,7 @@ def _read(ui, path: str) -> dict:
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_03(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-03 企业空间控制台 · 角色列表。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-03 租户(企业空间)控制台 · 角色列表。"""
 
     ui = access_control_page
     assert ui.api is not None
@@ -29,7 +29,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_03(access_control_
     ]
     candidates = [name for name in workspaces if name]
     if not candidates:
-        pytest.skip("没有可用的企业空间")
+        pytest.skip("没有可用的租户(企业空间)")
 
     # Prefer a workspace that actually has roles: the page must show the same objects the
     # workspace-scoped endpoint returns, and a workspace with none only proves the empty state.

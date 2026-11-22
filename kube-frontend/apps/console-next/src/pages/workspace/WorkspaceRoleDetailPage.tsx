@@ -9,7 +9,7 @@ import { DefinitionRow } from '@/components/resource/DefinitionRow';
 import { formatTimestamp } from '@/lib/time';
 
 /**
- * 企业空间角色详情.
+ * 租户(企业空间)角色详情.
  *
  * The rule bundle behind one WorkspaceRole: what the role grants (apiGroups/resources/verbs)
  * and how many workspace members currently hold it. The list page answers "which roles are

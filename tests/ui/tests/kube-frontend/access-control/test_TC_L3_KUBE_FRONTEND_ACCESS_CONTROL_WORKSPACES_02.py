@@ -14,7 +14,7 @@ WORKSPACES = "/kapis/tenant.kubesphere.io/v1alpha2/workspaces"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACES_02(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02 企业空间：创建、编辑与删除。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-02 租户(企业空间)：创建、编辑与删除。"""
 
     ui = access_control_page
     assert ui.api is not None

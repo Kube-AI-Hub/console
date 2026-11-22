@@ -1,4 +1,4 @@
-# 企业空间应用仓库 · 技术方案（L3）
+# 租户(企业空间)应用仓库 · 技术方案（L3）
 
 [子模块需求](../../../prd/kube-frontend/app-store/workspace-repos.md)
 

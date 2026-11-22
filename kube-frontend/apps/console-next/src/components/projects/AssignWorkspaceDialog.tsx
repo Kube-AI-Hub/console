@@ -14,7 +14,7 @@ import { api as apiClient } from '@/api';
 import { errorMessage } from '@/components/resource/ResourceErrorPanel';
 
 /**
- * 分配企业空间 — attach a project to an enterprise space, and bind its administrator.
+ * 分配租户(企业空间) — attach a project to an enterprise space, and bind its administrator.
  *
  * ## Two writes, because the old console writes twice
  *

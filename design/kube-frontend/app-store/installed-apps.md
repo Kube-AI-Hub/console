@@ -2,7 +2,7 @@
 
 ## 概述
 
-企业空间已安装应用（HelmRelease）的列表与详情，以及卸载。列表来自 openpitrix 的跨项目汇总只读集合，
+租户(企业空间)已安装应用（HelmRelease）的列表与详情，以及卸载。列表来自 openpitrix 的跨项目汇总只读集合，
 详情与 YAML 来自 `application.kubesphere.io/v1alpha1` 的 `helmreleases`，资源按标签选择器读 kapis 资源代理，
 事件读 kube events 集合。写入只有卸载一处（项目作用域 DELETE）。
 
@@ -29,10 +29,10 @@
 
 ## 方案决策
 
-### DEC-L3-KUBE-FRONTEND-APP_STORE-INSTALLED_APPS-01 — 用企业空间汇总承接「已安装应用」回读
+### DEC-L3-KUBE-FRONTEND-APP_STORE-INSTALLED_APPS-01 — 用租户(企业空间)汇总承接「已安装应用」回读
 
 - 背景：安装写路径是项目级（`…/namespaces/<ns>/applications`），但新 UI 没有项目作用域的「应用」页。
-- 决定：以 `/kube-frontend/workspaces/<ws>/apps/instances` 作为企业空间级回读入口，安装成功面板直接链到它。
+- 决定：以 `/kube-frontend/workspaces/<ws>/apps/instances` 作为租户(企业空间)级回读入口，安装成功面板直接链到它。
 - 被否方案：新增项目作用域 `…/projects/<ns>/applications` 页。否决理由：项目作用域路由与页面属于另一迁移单元，
   且汇总接口已能回答「装上了没有」，项目级页面属于后续批次（已在「明确不做」登记）。
 - 何时重新考虑：项目作用域应用页进入迁移范围时，本页保留为跨项目视图，两者用同一 API 模块。

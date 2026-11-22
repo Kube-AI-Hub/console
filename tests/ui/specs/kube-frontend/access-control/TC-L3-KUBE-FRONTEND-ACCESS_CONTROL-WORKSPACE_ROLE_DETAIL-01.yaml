@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: access-control
 feature: workspace-role-detail
-title: 企业空间角色详情 · 规则明细与绑定成员数
+title: 租户(企业空间)角色详情 · 规则明细与绑定成员数
 entry_url: '{BASE_URL}/kube-frontend/workspaces/public/roles/public-admin'
 prd: prd/kube-frontend/access-control/workspace-role-detail.md
 design: design/kube-frontend/access-control/workspace-role-detail.md
@@ -15,12 +15,12 @@ covers:
 story:
 - US1
 
-product: 企业空间作用的只读角色详情：从角色列表进入，展示基本信息、规则表（API 组/资源/动作）与绑定成员数。
+product: 租户(企业空间)作用的只读角色详情：从角色列表进入，展示基本信息、规则表（API 组/资源/动作）与绑定成员数。
 preconditions:
-- 已登录，且至少有一个企业空间带可读的 workspaceroles
+- 已登录，且至少有一个租户(企业空间)带可读的 workspaceroles
 - 该空间 workspacemembers 可读（可能没有任何成员）
 steps:
-- 用 API 读企业空间列表，选一个有角色的空间
+- 用 API 读租户(企业空间)列表，选一个有角色的空间
 - 读该空间 workspaceroles?limit=-1，取第一页内第一个有规则的角色（没有则取第一个）
 - 读该角色详情得到 rules 数组，读 workspacemembers 按 iam.kubesphere.io/workspacerole 注解过滤得到期望成员数 M
 - 打开该空间的 /roles 列表页，点击角色名链接进入详情

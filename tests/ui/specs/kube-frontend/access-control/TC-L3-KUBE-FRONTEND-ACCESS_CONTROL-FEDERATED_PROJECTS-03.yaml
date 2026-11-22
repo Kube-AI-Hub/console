@@ -20,7 +20,7 @@ preconditions:
 - 已登录，且联邦 API（/apis/types.kubefed.io/v1beta1）可读写，至少有一个带 workspace 标签的 FederatedNamespace
 - 该联邦项目的命名空间存在，联邦控制器正在工作（用于写入临时 FederatedConfigMap）
 steps:
-- 读 federatednamespaces，选一个联邦项目（名称/命名空间/所属企业空间）
+- 读 federatednamespaces，选一个联邦项目（名称/命名空间/所属租户(企业空间)）
 - 创建一个唯一名称的 FederatedConfigMap（spec.template 含一个探针键），轮询到 status.clusters 回报
 - 打开该项目详情，切到「配置」页签，找到该对象行链接并核对 href
 - 点击行名称进入资源详情，核对标题、类型徽标、模板 YAML、分发集群与条件表

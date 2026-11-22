@@ -21,14 +21,14 @@ story:
 
 product: 工程生命周期闭环：创建对话框的名称校验与 generateName 提交、跳转生成名详情、编辑信息回读、CD 白名单编辑回读、输入名称确认删除后回列表；测试自建工程并在 finally 清理。
 preconditions:
-- 已登录且存在可写企业空间（system-workspace / public）
+- 已登录且存在可写租户(企业空间)（system-workspace / public）
 - 工程名称每次运行唯一（pwspec-proj- 前缀），用例在 finally 删除自建工程
 - 不操作并行用例或用户已有的工程
 steps:
 - 用接口读 devopsprojects 确认列表可读
 - 打开 DevOps 列表，点 devops:create，对话框可见
 - 名称留空直接提交，核对名称必填提示
-- 填唯一名称、选择企业空间、填别名与描述后提交
+- 填唯一名称、选择租户(企业空间)、填别名与描述后提交
 - 等待跳转到新工程详情 URL，用接口按前缀找到生成名并核对 workspace 标签与两个注解
 - 点 devops-detail:edit，修改别名与描述后确认，核对标题/描述与接口注解
 - 点 devops-detail:allowlist-edit，仓库填两行、部署位置填两行后保存，核对白名单回显与 spec.argo

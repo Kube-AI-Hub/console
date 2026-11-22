@@ -128,7 +128,7 @@ def new_pages(locale: dict[str, str]) -> dict[str, list[str]]:
 #: **不登记 `NodesPage` / `ClusterListPage`**：前者的指标列用动态 title（按 key 三元选择），
 #: 后者的 columns 由 `CLUSTER_DESCRIPTORS[kind]` 分 kind 生成；静态标题提取会给出假缺口。
 #:
-#: 同理**不登记平台访问控制的四个页**：`PlatformListPage` 也是一份 schema 服务用户/角色/企业空间，
+#: 同理**不登记平台访问控制的四个页**：`PlatformListPage` 也是一份 schema 服务用户/角色/租户(企业空间)，
 #: `UserDetailPage` 与 `ClusterRoleDetailPage` 的列由子区块拼装，静态配对会给出假缺口。
 PAGE_PAIRS: dict[str, str] = {
     "clusters/containers/Nodes/Gpus/index.jsx": "cluster/GpusPage.tsx",

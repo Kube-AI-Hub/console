@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: access-control
 feature: workspace-detail
-title: 企业空间详情 · 成员与角色
+title: 租户(企业空间)详情 · 成员与角色
 entry_url: '{BASE_URL}/kube-frontend/access/workspaces'
 prd: prd/kube-frontend/access-control/workspace-detail.md
 design: design/kube-frontend/access-control/workspace-detail.md
@@ -15,13 +15,13 @@ covers:
 story:
 - US2
 
-product: 企业空间详情展示成员：用户名、企业空间角色、状态；条数等于 workspacemembers 接口返回数。
+product: 租户(企业空间)详情展示成员：用户名、租户(企业空间)角色、状态；条数等于 workspacemembers 接口返回数。
 preconditions:
 - 已登录平台管理
-- 平台上至少有一个企业空间且其有成员
+- 平台上至少有一个租户(企业空间)且其有成员
 steps:
-- 用 API 读取企业空间列表与第一个企业空间的 workspacemembers
-- 打开该企业空间详情
+- 用 API 读取租户(企业空间)列表与第一个租户(企业空间)的 workspacemembers
+- 打开该租户(企业空间)详情
 - 核对成员区块条数与角色列
 expected:
 - 成员条数等于 workspacemembers 返回条数

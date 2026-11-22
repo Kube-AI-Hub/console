@@ -8,7 +8,7 @@ pytestmark = pytest.mark.ui
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_WORKBENCH_ENTRY_01(workbench_page, ui_config, screenshot):
-    """TC-L3-KUBE-FRONTEND-WORKBENCH-ENTRY-01 工作台：企业空间 → 项目入口，且顶部「工作台」可用。"""
+    """TC-L3-KUBE-FRONTEND-WORKBENCH-ENTRY-01 工作台：租户(企业空间) → 项目入口，且顶部「工作台」可用。"""
 
     ui = workbench_page
 
@@ -37,7 +37,7 @@ def test_TC_L3_KUBE_FRONTEND_WORKBENCH_ENTRY_01(workbench_page, ui_config, scree
 
     sections = ui.workspace_sections()
     projects = ui.project_links()
-    assert projects, f"企业空间存在但没有列出项目: {sections}"
+    assert projects, f"租户(企业空间)存在但没有列出项目: {sections}"
 
     # Every entry is `workbench:project:<cluster>/<project>`: the project's cluster is part
     # of the identity, because the same name can exist on two clusters.

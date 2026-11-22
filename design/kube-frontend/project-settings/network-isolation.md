@@ -29,9 +29,9 @@
 
 ### DEC-L3-KUBE-FRONTEND-PROJECT_SETTINGS-NETWORK-ISOLATION-01 — 开关只改一个注解
 
-**为什么**：命名空间上还有标签与别的注解（企业空间归属就在标签里）。用 PUT 会整体替换，可能丢掉它们；merge patch 只动 `kubesphere.io/network-isolate`。
+**为什么**：命名空间上还有标签与别的注解（租户(企业空间)归属就在标签里）。用 PUT 会整体替换，可能丢掉它们；merge patch 只动 `kubesphere.io/network-isolate`。
 
-**被否方案**：PUT 整个命名空间。一次开关操作就可能把项目从企业空间里摘出来。
+**被否方案**：PUT 整个命名空间。一次开关操作就可能把项目从租户(企业空间)里摘出来。
 
 **何时重新考虑**：平台提供专门的项目隔离接口时。
 

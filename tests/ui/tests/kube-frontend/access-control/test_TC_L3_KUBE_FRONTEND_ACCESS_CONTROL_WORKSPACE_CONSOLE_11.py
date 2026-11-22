@@ -47,7 +47,7 @@ def _row_menu(ui, name: str):
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_CONSOLE_11(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11 企业空间角色写能力。"""
+    """TC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_CONSOLE-11 租户(企业空间)角色写能力。"""
 
     ui = access_control_page
     assert ui.api is not None

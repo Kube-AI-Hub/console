@@ -4,7 +4,7 @@
 
 ## 概述
 
-企业空间作用域 `federatedprojects` 页族包含列表、`$name` 详情、`$name/$resource/$object` 联邦资源详情三层。数据直接读联邦 API（types.kubefed.io/v1beta1）：列表来自 federatednamespaces 集合，详情来自同一集合按名称查找，已联邦资源按项目命名空间逐类型读取，事件来自核心 events 集合。写能力：创建（宿主命名空间 + FederatedNamespace 两步）、编辑信息、调整部署集群、单条/批量删除（删除命名空间）。
+租户(企业空间)作用域 `federatedprojects` 页族包含列表、`$name` 详情、`$name/$resource/$object` 联邦资源详情三层。数据直接读联邦 API（types.kubefed.io/v1beta1）：列表来自 federatednamespaces 集合，详情来自同一集合按名称查找，已联邦资源按项目命名空间逐类型读取，事件来自核心 events 集合。写能力：创建（宿主命名空间 + FederatedNamespace 两步）、编辑信息、调整部署集群、单条/批量删除（删除命名空间）。
 
 ## 关联需求
 
@@ -21,7 +21,7 @@
 
 目标：列表与详情字段/行数/状态与联邦 API 一致；创建/编辑/放置/删除可回读、失败可恢复；空/未找到/失败/无权限/删除中分开；中英文与三档布局同批交付。
 
-非目标：联邦资源自身的写操作；逐集群 overrides 编辑器；22 条老详情路由中的网关/日志收集/配额/成员页签；跨企业空间列表。
+非目标：联邦资源自身的写操作；逐集群 overrides 编辑器；22 条老详情路由中的网关/日志收集/配额/成员页签；跨租户(企业空间)列表。
 
 ## 关键约束
 
@@ -57,7 +57,7 @@
 
 ### DEC-L3-KUBE-FRONTEND-ACCESS-CONTROL-FEDERATED_PROJECTS-12 — 列表在前端分页/排序/搜索，不用 kapis resources 代理的服务端分页
 
-**为什么**：`/apis/types.kubefed.io/v1beta1/federatednamespaces` 是普通 Kubernetes 列表，没有 KubeSphere 的 `page/sortBy/totalItems` 契约。`/kapis/resources.kubesphere.io/v1alpha3/federatednamespaces` 有这些参数，但它按对象自己的 workspace 标签过滤（或需要 labelSelector），而本环境的既有对象 workspace 标签只在 template 上（实测 1 个对象、tenant 集合 0 条），服务端过滤会把它漏掉。正确性优先：读取完整集合，按 template 标签过滤到企业空间，再在浏览器内分页/排序/搜索；总数取过滤后的行数。
+**为什么**：`/apis/types.kubefed.io/v1beta1/federatednamespaces` 是普通 Kubernetes 列表，没有 KubeSphere 的 `page/sortBy/totalItems` 契约。`/kapis/resources.kubesphere.io/v1alpha3/federatednamespaces` 有这些参数，但它按对象自己的 workspace 标签过滤（或需要 labelSelector），而本环境的既有对象 workspace 标签只在 template 上（实测 1 个对象、tenant 集合 0 条），服务端过滤会把它漏掉。正确性优先：读取完整集合，按 template 标签过滤到租户(企业空间)，再在浏览器内分页/排序/搜索；总数取过滤后的行数。
 
 **被否方案**：用 kapis 代理并接受对象缺失；或同时读两个来源做合并（两套事实、分页错位）。
 
@@ -128,8 +128,8 @@
 
 ## 不变量
 
-- 列表只显示 template workspace 标签（或对象标签回退）匹配当前企业空间的对象。
-- 列表行数等于该企业空间 FederatedNamespace 数；分页总数等于过滤后的行数，不把未过滤集合当总数。
+- 列表只显示 template workspace 标签（或对象标签回退）匹配当前租户(企业空间)的对象。
+- 列表行数等于该租户(企业空间) FederatedNamespace 数；分页总数等于过滤后的行数，不把未过滤集合当总数。
 - 创建成功后组件的对象：命名空间标签 `kubefed.io/managed=true`；FederatedNamespace 模板只带标签；别名/描述同时存在于对象注解与每个放置集群的 override。
 - 编辑信息只改别名/描述注解与对应 overrides，不改 placement、resourceVersion 或其它注解。
 - 调整放置后 `spec.placement.clusters` 去重且与 overrides 的 clusterName 集合一致。

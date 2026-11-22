@@ -11,7 +11,7 @@ APPS = f"/kapis/openpitrix.io/v1/workspaces/{WS}/apps"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_APP_STORE_WORKSPACE_APPS_01(access_control_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01 企业空间应用模板：列表、表头与刷新。"""
+    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01 租户(企业空间)应用模板：列表、表头与刷新。"""
 
     ui = access_control_page
     assert ui.api is not None

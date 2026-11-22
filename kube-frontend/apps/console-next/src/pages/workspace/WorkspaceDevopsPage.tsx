@@ -16,7 +16,7 @@ import { api as apiClient } from '@/api';
 import { formatTimestamp } from '@/lib/time';
 
 /**
- * 企业空间 · DevOps 工程.
+ * 租户(企业空间) · DevOps 工程.
  *
  * The workspace manager's question is "which DevOps projects belong to my workspace, and
  * which cluster are they on". Projects are cluster-scoped CRDs, so a workspace list has to

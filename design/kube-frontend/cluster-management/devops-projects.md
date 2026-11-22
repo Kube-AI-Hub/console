@@ -56,7 +56,7 @@
 
 **为什么**：registry 把 DevOps 区域登记为 cluster scope（集群菜单，URL 无 workspace），而老 console 的 kapis 读取形状（`/kapis/devops.../workspaces/<ws>/devops`、`/kapis/tenant.../workspaces/<ws>/devops`）都需要 workspace 段；本页没有该参数。`devopsprojects` 本身是 cluster-scoped CRD，一次列出全部工程，并带 `kubesphere.io/workspace` 标签用于展示归属。
 **被否方案**：把 URL 改成 `/:workspace/clusters/:cluster/devops`。集群菜单的链接由 registry scope 生成（`/kube-frontend/clusters/<id>/devops`），workspace-prefixed 路由在集群菜单里不可达。
-**何时重新考虑**：产品决定 DevOps 必须按企业空间过滤/授权时，把区域改成 workspace scope 并改 URL（需同步 registry 与 shell）。
+**何时重新考虑**：产品决定 DevOps 必须按租户(企业空间)过滤/授权时，把区域改成 workspace scope 并改 URL（需同步 registry 与 shell）。
 
 **后续（2026-11-17）**：产品复核决定重纳空间作用域入口，但没有改本区域的 scope——入口以 workspace scope 的独立列表页承接（[workspace-console DEC-16](../access-control/workspace-console.md)），本区域 URL 与写入能力不变；空间列表行链接回本区域的工程详情。
 
@@ -341,7 +341,7 @@
 - CD 创建/编辑信息/编辑 YAML/同步/回滚/删除与 CD 明细页；代码仓库编辑/YAML 与流水线创建表单里的内联新建仓库。
 - 工程角色 CRUD、凭证详情活动页、成员批量移除、邀请时搜索用户，以及老 console 的「不能操作自己」保护。
 - 列表排序（`ascending`）UI、运行中流水线的自动刷新策略（当前用显式刷新）。
-- 若 DevOps 改为按企业空间授权，按 DEC-…-DEVOPS_PROJECTS-01 的「何时重新考虑」调整为 workspace scope。
+- 若 DevOps 改为按租户(企业空间)授权，按 DEC-…-DEVOPS_PROJECTS-01 的「何时重新考虑」调整为 workspace scope。
 
 ## 验收用例
 

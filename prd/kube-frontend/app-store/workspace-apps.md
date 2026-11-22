@@ -1,35 +1,35 @@
-# 企业空间应用模板（L3）
+# 租户(企业空间)应用模板（L3）
 
 [子模块需求](./_index.md)
 
 ## 概述
 
-企业空间控制台的 **应用** 区域（老 console `APP_TEMPLATE`）：`/kube-frontend/workspaces/<ws>/apps`（列表）与
+租户(企业空间)控制台的 **应用** 区域（老 console `APP_TEMPLATE`）：`/kube-frontend/workspaces/<ws>/apps`（列表）与
 `…/apps/<appId>`（详情）。模板来自上传 Helm chart（`POST /kapis/openpitrix.io/v1/workspaces/<ws>/apps`），
 其版本走审核状态机（draft → submitted → passed → active），发布后才进入商店。
 
-本页同时是企业空间「应用仓库同步出来的应用」的落点：仓库索引后应用出现在同一集合里
+本页同时是租户(企业空间)「应用仓库同步出来的应用」的落点：仓库索引后应用出现在同一集合里
 （`/workspaces/<ws>/apps`，实测 system-workspace 15 条）。
 
 ## 用户故事
 
 ### US1 - 上传一个 Helm 模板并管理它的版本 (Priority: P1)
 
-作为 **企业空间开发者**，我希望 **上传 Helm chart 建立模板、查看版本状态并推进审核/发布**，以便 **把自研应用放进企业空间供项目安装**。
+作为 **租户(企业空间)开发者**，我希望 **上传 Helm chart 建立模板、查看版本状态并推进审核/发布**，以便 **把自研应用放进租户(企业空间)供项目安装**。
 
 **Independent Test**：在应用列表点「上传模板」，选择 .tgz 后提交，列表出现该模板（名称/状态/最新版本）；
 进入详情看到版本页签里有该版本，状态为 `draft`；点提交审核后状态变为 `submitted`，撤销后回到 `draft`。
 
 ### US2 - 从模板详情安装到项目并查看实例 (Priority: P1)
 
-作为 **企业空间用户**，我希望 **从模板详情直接安装到某个项目，并看到该模板的安装实例**，以便 **不离开企业空间控制台就完成部署与回读**。
+作为 **租户(企业空间)用户**，我希望 **从模板详情直接安装到某个项目，并看到该模板的安装实例**，以便 **不离开租户(企业空间)控制台就完成部署与回读**。
 
-**Independent Test**：模板详情点「安装」，选择企业空间/项目/版本/名称并提交；实例页签出现该 release；
+**Independent Test**：模板详情点「安装」，选择租户(企业空间)/项目/版本/名称并提交；实例页签出现该 release；
 再点实例行进入已安装应用详情。
 
 ## 验收场景
 
-- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01** — 已知企业空间 `<ws>` 有 N 个应用模板（N 可能为 0），当打开 `/kube-frontend/workspaces/<ws>/apps`，则列表行数等于 `GET /workspaces/<ws>/apps` 的 `items` 数，列含名称（次行描述）、状态、最新版本、版本类型、更新时间、创建时间；N=0 显示空态；接口失败显示错误面板与重试；刷新按钮可用且点击重新请求；权限不足时「上传模板」按钮禁用并给出说明（不隐藏页面）。
+- **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-01** — 已知租户(企业空间) `<ws>` 有 N 个应用模板（N 可能为 0），当打开 `/kube-frontend/workspaces/<ws>/apps`，则列表行数等于 `GET /workspaces/<ws>/apps` 的 `items` 数，列含名称（次行描述）、状态、最新版本、版本类型、更新时间、创建时间；N=0 显示空态；接口失败显示错误面板与重试；刷新按钮可用且点击重新请求；权限不足时「上传模板」按钮禁用并给出说明（不隐藏页面）。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-02** — 当在列表点「上传模板」，选择唯一名称与一个 .tgz/.tar.gz 的 Helm chart 并提交，则先以 `version_type=helm`+`version_package`(base64) 调用 `?validate=true` 解析出模板名与版本，再 `POST /workspaces/<ws>/apps` 创建；成功后列表出现该模板且 `GET /workspaces/<ws>/apps` 回读一致；非法扩展名/超过 2 MiB 在客户端拦截且不发请求；服务端拒绝时显示服务端原因且不新增行。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-03** — 当打开模板详情 `…/apps/<appId>`，则「版本」页签行数等于 `GET …/apps/<appId>/versions` 的 `items` 数，每行显示版本号/状态/提交者/更新时间；状态为 `draft` 的行提供「提交审核」，`submitted` 提供「撤销提交」，`passed` 提供「发布」，`active`/`suspended` 提供下架/重新上架；点击后调用 `POST …/versions/<versionId>/action` 并回读新状态；「应用实例」页签按 app 过滤列出该模板的 release（来自 `/workspaces/<ws>/applications`），空态有说明；「基本信息」页签显示状态/版本类型/最新版本/分类/创建者/首页/创建与更新时间。
 - **AC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_APPS-04** — 当模板还有版本时点「删除模板」，则确认框说明「请先删除版本」且确认按钮禁用、不发请求；删除某个可删版本（draft/rejected/passed/suspended）后该版本从接口与列表消失；版本清空后删除模板成功并回到列表。

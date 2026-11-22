@@ -4,7 +4,7 @@
 
 ## 概述
 
-保密字典、配置字典、服务账号三页跨项目只读列表。三页各有一个页面组件，共用「项目 → 企业空间」索引与行键规则；数据分别走 `secretsApi`、`configMapsApi`、`serviceAccountsApi` 的 `namespace: ''` 读取。
+保密字典、配置字典、服务账号三页跨项目只读列表。三页各有一个页面组件，共用「项目 → 租户(企业空间)」索引与行键规则；数据分别走 `secretsApi`、`configMapsApi`、`serviceAccountsApi` 的 `namespace: ''` 读取。
 
 ## 关联需求
 

@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: app-store
 feature: workspace-repos
-title: 企业空间应用仓库 · 仓库列表与仓库应用
+title: 租户(企业空间)应用仓库 · 仓库列表与仓库应用
 entry_url: '{BASE_URL}/kube-frontend/workspaces/system-workspace/repos'
 prd: prd/kube-frontend/app-store/workspace-repos.md
 design: design/kube-frontend/app-store/workspace-repos.md
@@ -15,13 +15,13 @@ covers:
 story:
 - US1
 
-product: 企业空间作用域的应用仓库区域：仓库列表（名称/地址/类型/状态/创建时间）与仓库应用（名称/版本类型/状态/创建时间），空态/失败态明确，只读。
+product: 租户(企业空间)作用域的应用仓库区域：仓库列表（名称/地址/类型/状态/创建时间）与仓库应用（名称/版本类型/状态/创建时间），空态/失败态明确，只读。
 preconditions:
-- 已登录，且能访问至少一个企业空间
+- 已登录，且能访问至少一个租户(企业空间)
 - openpitrix 已开启，工作空间级 repos/apps 集合可读（可能为空）
 - 只读用例，不依赖 webhook
 steps:
-- 用 API 读企业空间列表，优先选有仓库的空间
+- 用 API 读租户(企业空间)列表，优先选有仓库的空间
 - 读 /kapis/openpitrix.io/v1/workspaces/<ws>/repos 得到仓库数 N 与条目
 - 读 /kapis/openpitrix.io/v1/workspaces/<ws>/apps 得到应用数 M
 - 打开该空间仓库列表，核对行数 N、表头与状态徽标；N=0 核对空态

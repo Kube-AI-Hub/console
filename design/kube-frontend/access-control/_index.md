@@ -9,7 +9,7 @@
 
 ## 概述
 
-平台级三张表：用户、平台角色、企业空间。区域根路径 `/kube-frontend/access` 默认进入用户表。
+平台级三张表：用户、平台角色、租户(企业空间)。区域根路径 `/kube-frontend/access` 默认进入用户表。
 
 ## 设计目标与非目标
 
@@ -17,7 +17,7 @@
 
 ## 关键约束
 
-- 用户/平台角色走 IAM 组；企业空间走 resources 代理。
+- 用户/平台角色走 IAM 组；租户(企业空间)走 resources 代理。
 - 路径 `/kube-frontend/access/<page>`；无页签段时必须落到 `users`。
 
 ## 方案决策
@@ -28,11 +28,11 @@
 
 **被否方案**：复用集群布局。它的页签与作用域 root 都是集群的，平台页会被塞进错误的面包屑。
 
-**何时重新考虑**：出现「按企业空间过滤用户」这类需求时，加显式筛选器。
+**何时重新考虑**：出现「按租户(企业空间)过滤用户」这类需求时，加显式筛选器。
 
 ### DEC-L2-KUBE-FRONTEND-ACCESS_CONTROL-02 — 三种数据源在 api-client 里显式区分
 
-**为什么**：用户/平台角色在 IAM 组，企业空间在 resources 代理。走错来源的报错很不直观（一个 404、一个 "resource is not supported"），把来源写在一处比散落在页面里可靠。
+**为什么**：用户/平台角色在 IAM 组，租户(企业空间)在 resources 代理。走错来源的报错很不直观（一个 404、一个 "resource is not supported"），把来源写在一处比散落在页面里可靠。
 
 **被否方案**：在页面里按 kind 拼 URL。页面会同时知道 URL 形状与视图模型，职责混乱。
 
@@ -46,7 +46,7 @@
 
 ## 系统现状
 
-老 console `pages/access/containers/{Accounts,Roles,Workspaces}`。用户与平台角色的写操作（创建、改角色、停用/启用/删除、编辑信息）已迁移；企业空间的写操作与成员管理未迁移。
+老 console `pages/access/containers/{Accounts,Roles,Workspaces}`。用户与平台角色的写操作（创建、改角色、停用/启用/删除、编辑信息）已迁移；租户(企业空间)的写操作与成员管理未迁移。
 
 ## 仓库落点
 
@@ -61,7 +61,7 @@
 ## 不变量
 
 1. 平台页不出现项目工作区栏。
-2. 用户与平台角色只经 IAM 组读取，企业空间只经 resources 代理。
+2. 用户与平台角色只经 IAM 组读取，租户(企业空间)只经 resources 代理。
 3. `/kube-frontend/access` 不渲染无页签的空白布局。
 
 ## 已知坑
@@ -98,7 +98,7 @@ E2E：`tests/kube-frontend/access-control/`。
 
 ## 明确不做
 
-- 用户、角色、企业空间的写操作；平台设置。
+- 用户、角色、租户(企业空间)的写操作；平台设置。
 
 ## 功能点
 
@@ -106,4 +106,4 @@ E2E：`tests/kube-frontend/access-control/`。
 |---|---|---|
 | 用户 | `prd/…/users.md` | `design/…/users.md` |
 | 平台角色 | `prd/…/platform-roles.md` | `design/…/platform-roles.md` |
-| 企业空间 | `prd/…/workspaces.md` | `design/…/workspaces.md` |
+| 租户(企业空间) | `prd/…/workspaces.md` | `design/…/workspaces.md` |

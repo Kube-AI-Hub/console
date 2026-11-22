@@ -15,10 +15,10 @@
 
 | 差异 | 范围 | 原因 |
 | --- | --- | --- |
-| 列表保持为页面、切换/编辑为弹窗 | 集群、企业空间、用户 | 老 console 两者都有；页面负责浏览与检索，弹窗负责单一动作，混用会让「当前在哪」失去锚点 |
+| 列表保持为页面、切换/编辑为弹窗 | 集群、租户(企业空间)、用户 | 老 console 两者都有；页面负责浏览与检索，弹窗负责单一动作，混用会让「当前在哪」失去锚点 |
 | 破坏性操作与可逆操作的确认方式不同 | 全部 | 移除集群需输入名称确认；停止调度、重新部署只需一次点击——按后果分级，不统一弹窗 |
 | 同一对象只有一处编辑入口 | 集群信息、项目角色 | 两个编辑入口在冲突时无法判断以谁为准 |
-| 接口不可用时显示「不可用」而不是空表 | 企业空间成员、节点 Pod 页签 | 空表会被读成「没有」，这是比缺功能更糟的误导 |
+| 接口不可用时显示「不可用」而不是空表 | 租户(企业空间)成员、节点 Pod 页签 | 空表会被读成「没有」，这是比缺功能更糟的误导 |
 | 部分功能登记为明确不做而非放死按钮 | 全局 | 死按钮承诺了做不到的事 |
 | 配置类对象在集群域与项目域都提供列表 | 配置字典 / 保密字典 / 服务账户 | 2026-11-14 决策反转：跨项目定位配置是集群管理员的日常第一步；集群级列表**只读 + 项目列 + 跳转所属项目页**，写操作回项目作用域，避免同一对象两个编辑入口（DEC-L2-…-CLUSTER_MANAGEMENT-04） |
 | 告警在集群域与项目域都提供列表 | 告警消息 / 告警策略 | 2026-11-14 决策反转：规则的 `namespace` 是归属不是可见范围；原「只能逐项目拉」是未探测的假设，list 不传 `namespace` 即全命名空间（DEC-L2-…-MONITORING-03） |
@@ -30,7 +30,7 @@
 
 | 页面 | 验收场景 | 有意未迁移 |
 | --- | --- | --- |
-| 项目上下文栏 | WORKBENCH-CONTEXT-01 | 在本栏内切换企业空间。；跨集群聚合视图。 |
+| 项目上下文栏 | WORKBENCH-CONTEXT-01 | 在本栏内切换租户(企业空间)。；跨集群聚合视图。 |
 | 工作台入口 | WORKBENCH-ENTRY-01, WORKBENCH-ENTRY-02 | 在工作台创建项目（在项目控制台或平台管理里做）。；工作台仪表盘统计。 |
 
 ### cluster-management（集群作用域，18 个页面）
@@ -54,7 +54,7 @@
 | 项目列表 | CLUSTER_MANAGEMENT-PROJECTS-01, CLUSTER_MANAGEMENT-PROJECTS-02 | 项目创建、编辑、删除。 |
 | 集群设置 | CLUSTER_MANAGEMENT-SETTINGS-01, CLUSTER_MANAGEMENT-SETTINGS-02 | 集群可见性与分组标签编辑：安装器字段，改动会与安装配置产生分歧。；region / zone 编辑：需要平台 regionZones 配置，当前环境没有。；删除集群、上下线集群：属平台侧编排，不在集群设置范围。 |
 | 存储类型 | CLUSTER_MANAGEMENT-STORAGE_CLASSES-01, CLUSTER_MANAGEMENT-STORAGE_CLASSES-02 | 创建与编辑存储类型（属基础设施操作）。；设为默认类型的操作。 |
-| 集群可见性 | CLUSTER_MANAGEMENT-VISIBILITY-01 | 企业空间授权列表与授权变更（需要联邦工作空间资源）。；集群角色与项目可见性的联动。 |
+| 集群可见性 | CLUSTER_MANAGEMENT-VISIBILITY-01 | 租户(企业空间)授权列表与授权变更（需要联邦工作空间资源）。；集群角色与项目可见性的联动。 |
 
 ### configmaps（项目作用域，8 个页面）
 
@@ -145,10 +145,10 @@
 | 页面 | 验收场景 | 有意未迁移 |
 | --- | --- | --- |
 | 平台角色列表 | ACCESS_CONTROL-PLATFORM_ROLES-01, ACCESS_CONTROL-PLATFORM_ROLES-02, ACCESS_CONTROL-PLATFORM_ROLES-03, ACCESS_CONTROL-PLATFORM_ROLES-04, ACCESS_CONTROL-PLATFORM_ROLES-05 | 规则的多条编辑（当前一次一条）。；集群作用域单独的集群角色页：同一批 clusterrole 对象，统一在平台角色维护（DEC-L3-…-PLATFORM_ROLES-06）。 |
-| 用户详情 | ACCESS_CONTROL-USER_DETAIL-01 | 停用/启用与删除：在用户列表的行操作里完成，详情页只读。；该用户在项目/企业空间里的角色：需要跨聚合查询，与成员管理重叠。 |
+| 用户详情 | ACCESS_CONTROL-USER_DETAIL-01 | 停用/启用与删除：在用户列表的行操作里完成，详情页只读。；该用户在项目/租户(企业空间)里的角色：需要跨聚合查询，与成员管理重叠。 |
 | 用户列表 | ACCESS_CONTROL-USERS-01, ACCESS_CONTROL-USERS-02, ACCESS_CONTROL-USERS-03, ACCESS_CONTROL-USERS-04, ACCESS_CONTROL-USERS-05, ACCESS_CONTROL-USERS-06, ACCESS_CONTROL-USERS-07 | — |
-| 企业空间详情 | ACCESS_CONTROL-WORKSPACE_DETAIL-01, ACCESS_CONTROL-WORKSPACE_DETAIL-02 | 企业空间成员与角色：其 API 属于另一个聚合（且 `/workspaces/<name>/members` 在本集群返回 404），未迁移前不显示空表——空表会被读成「没有任何人有权限」。；企业空间编辑/删除：需要写接口与配额联动，另立功能点。 |
-| 企业空间列表 | ACCESS_CONTROL-WORKSPACES-01, ACCESS_CONTROL-WORKSPACES-02 | 企业空间的配额与成员分配（属于企业空间内部页面）。 |
+| 租户(企业空间)详情 | ACCESS_CONTROL-WORKSPACE_DETAIL-01, ACCESS_CONTROL-WORKSPACE_DETAIL-02 | 租户(企业空间)成员与角色：其 API 属于另一个聚合（且 `/workspaces/<name>/members` 在本集群返回 404），未迁移前不显示空表——空表会被读成「没有任何人有权限」。；租户(企业空间)编辑/删除：需要写接口与配额联动，另立功能点。 |
+| 租户(企业空间)列表 | ACCESS_CONTROL-WORKSPACES-01, ACCESS_CONTROL-WORKSPACES-02 | 租户(企业空间)的配额与成员分配（属于租户(企业空间)内部页面）。 |
 
 ### platform-settings（平台作用域，4 个页面）
 

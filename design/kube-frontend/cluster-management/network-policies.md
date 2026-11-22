@@ -28,7 +28,7 @@
 
 `GET /kapis/resources.kubesphere.io/v1alpha3/networkpolicies?cluster=<c>`（`namespace` 为空即跨项目）。
 
-行链接需要企业空间段：读一次 `namespaces`（pageSize 500）建 `namespace → workspace` 映射，
+行链接需要租户(企业空间)段：读一次 `namespaces`（pageSize 500）建 `namespace → workspace` 映射，
 缺失时回退 `public`。
 
 ## 设计目标与非目标
@@ -57,7 +57,7 @@
 
 ## 已知坑
 
-- 企业空间归属要额外一次命名空间读取；读不到时用 `public` 而不是留空（留空会让链接拼错）。
+- 租户(企业空间)归属要额外一次命名空间读取；读不到时用 `public` 而不是留空（留空会让链接拼错）。
 
 ## 测试与可观测
 

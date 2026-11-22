@@ -11,7 +11,7 @@ import { formatTimestamp } from '@/lib/time';
 import { statusLabel } from '@/lib/status';
 
 /**
- * 企业空间详情.
+ * 租户(企业空间)详情.
  *
  * A workspace is a tenant boundary: it owns projects, and its placement says which clusters
  * those projects may live on. The page answers the two questions the list row cannot — who

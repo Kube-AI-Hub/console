@@ -22,7 +22,7 @@ import { AppInstallDialog } from './AppInstallDialog';
 import { statusTone } from './InstalledAppsPage';
 
 /**
- * 企业空间应用模板详情.
+ * 租户(企业空间)应用模板详情.
  *
  * The old console's template detail (Versions / App information / App instances tabs) with the
  * actions it offered: install, upload a new version, and the per-version review actions. The

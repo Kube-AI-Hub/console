@@ -7,7 +7,7 @@ import { I18nProvider } from '@/i18n';
 import { WorkspaceProjectsPage } from '@/pages/workspace/WorkspaceProjectsPage';
 
 /**
- * 企业空间 → 项目.
+ * 租户(企业空间) → 项目.
  *
  * This page used to be the thin one: five columns, no metrics, `limit=-1`, no paging, no
  * actions. It is now the cluster page's table scoped to one workspace, and these cases
@@ -161,7 +161,7 @@ describe('workspace projects list', () => {
     expect(link.getAttribute('href')).toBe('/kube-frontend/llm-apps/clusters/host/projects/argo/overview');
   });
 
-  it('offers 编辑信息 / 编辑配额 / 删除, and no 分配企业空间', async () => {
+  it('offers 编辑信息 / 编辑配额 / 删除, and no 分配租户(企业空间)', async () => {
     stub();
     mount();
     await waitFor(() => expect(cell('workspace-projects:link:argo')).toBeTruthy());
@@ -179,11 +179,11 @@ describe('workspace projects list', () => {
     expect(within(menu).queryByText('编辑配额')).toBeTruthy();
     expect(within(menu).queryByText('删除')).toBeTruthy();
     /*
-     * 分配企业空间 is a cluster-page action: a project reached from a workspace already
+     * 分配租户(企业空间) is a cluster-page action: a project reached from a workspace already
      * has that workspace's label, so the action's own `visible` rule hides it here. The
      * workspace page does not declare it at all.
      */
-    expect(within(menu).queryByText('分配企业空间')).toBeNull();
+    expect(within(menu).queryByText('分配租户(企业空间)')).toBeNull();
   });
 
   it('creates a project with this workspace already labelled', async () => {

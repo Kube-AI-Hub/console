@@ -17,7 +17,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_MEMBERS_01(access_control_
     status, body = ui.api.request("GET", "/kapis/tenant.kubesphere.io/v1alpha2/workspaces?limit=-1")
     assert status == 200, body
     workspace = next((item["metadata"]["name"] for item in body.get("items", [])), None)
-    assert workspace, "需要可用企业空间"
+    assert workspace, "需要可用租户(企业空间)"
     members = f"{IAM}/workspaces/{workspace}/workspacemembers"
     status, body = ui.api.request("GET", f"{IAM}/workspaces/{workspace}/workspaceroles?limit=-1")
     assert status == 200, body

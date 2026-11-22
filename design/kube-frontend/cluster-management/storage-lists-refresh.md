@@ -16,7 +16,7 @@
 
 ## 关键约束
 
-- `busy` 进入 schema，因此 schema 的 useMemo 依赖必须包含 `query.isFetching`，否则按钮会停留在忙碌状态（已在企业空间控制台与监控告警两批踩到）。
+- `busy` 进入 schema，因此 schema 的 useMemo 依赖必须包含 `query.isFetching`，否则按钮会停留在忙碌状态（已在租户(企业空间)控制台与监控告警两批踩到）。
 - `ResourceList` 只在 `schema.refresh` 与 `onRefresh` 同时存在时渲染按钮。
 
 ## 方案决策

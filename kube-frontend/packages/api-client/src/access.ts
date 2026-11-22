@@ -649,7 +649,7 @@ function toNamespaceMember(item: KubeAccess): NamespaceMemberSummary {
 /**
  * Project (namespace) members — the old console's `UserStore` with a `namespace`.
  *
- * Used by 分配企业空间: assigning a project to an enterprise space is **two** writes in
+ * Used by 分配租户(企业空间): assigning a project to an enterprise space is **two** writes in
  * the old console (`src/actions/project.js` `project.assignworkspace`), and the second
  * one is this route. Writing only the workspace label leaves the project listed under
  * the workspace while the named administrator holds no role in it — a silent loss of
@@ -682,7 +682,7 @@ export function namespaceMembersApi(client: Client) {
         });
       } catch (cause) {
         /*
-         * An existing binding answers 409. Retrying the second half of 分配企业空间 is
+         * An existing binding answers 409. Retrying the second half of 分配租户(企业空间) is
          * therefore idempotent: the first attempt may have created it and failed later,
          * or a previous visit bound the same administrator. Treating "already bound" as
          * failure would make the retry path that this flow documents impossible.

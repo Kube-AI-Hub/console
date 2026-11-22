@@ -1,4 +1,4 @@
-# 企业空间项目列表（L3）
+# 租户(企业空间)项目列表（L3）
 
 [子模块需求](../../../prd/kube-frontend/access-control/workspace-projects.md)
 
@@ -9,7 +9,7 @@
 
 ## 概述
 
-一个企业空间下的项目列表，与集群项目页共用列定义、指标口径与创建弹窗。
+一个租户(企业空间)下的项目列表，与集群项目页共用列定义、指标口径与创建弹窗。
 
 ## 设计目标与非目标
 
@@ -30,7 +30,7 @@
 
 **做法**：
 1. 本页改用 `namespacesApi.list`，参数含 `page`/`limit`/`sortBy`/`ascending`/`name`/`labelSelector`。
-2. `workspaceDetailApi.projects` **不删**：企业空间详情的「成员 → 可访问项目」用它，那里确实需要全量。
+2. `workspaceDetailApi.projects` **不删**：租户(企业空间)详情的「成员 → 可访问项目」用它，那里确实需要全量。
 3. 集群段取 `workspaceDetailApi.get().clusters[0]`，为空用 `host`。
 
 **被否方案**：
@@ -47,11 +47,11 @@
 
 **做法**：`components/projects/projectColumns.tsx` 的 `useProjectColumns` / `useProjectRows` 被两页共用，页面只提供 `aiPrefix` 与名称链接目标。
 
-**被否方案**：抽一个带 `scope` 参数的「项目列表页」。两页的筛选与行操作集合不同（本页没有租户筛选与分配企业空间），一个组件会被 `scope === 'cluster' ? …` 填满。
+**被否方案**：抽一个带 `scope` 参数的「项目列表页」。两页的筛选与行操作集合不同（本页没有租户筛选与分配租户(企业空间)），一个组件会被 `scope === 'cluster' ? …` 填满。
 
 **验证**：`test/workspace-projects.test.tsx` 的列集断言与集群页测试完全对应。
 
-### DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-03 — 名称链接用 `Link`，创建预置本企业空间
+### DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-03 — 名称链接用 `Link`，创建预置本租户(企业空间)
 
 承接 `AC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACE_PROJECTS-01`、`AC-02`。
 
@@ -86,7 +86,7 @@
 
 ## 已知坑
 
-- 指标是集群级集合读，不要为「只显示本企业空间」去加过滤：指标接口不接受 workspace 条件。
+- 指标是集群级集合读，不要为「只显示本租户(企业空间)」去加过滤：指标接口不接受 workspace 条件。
 - `QuotaEditDialog` 的 `onSuccess` 只 invalidate `['project-info']`；从列表打开时页面另外 invalidate 了项目列表。
 
 ## 测试与可观测

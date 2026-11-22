@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/devops-projects.md`](../../../../prd/kube-frontend/cluster-management/devops-projects.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-07** — Given 打开一个存在的工程详情，Then 页签顺序为 基本信息 / 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证，默认选中基本信息且 `aria-selected=true`；基本信息显示名称 / 别名 / 企业空间 / 创建者 / 创建时间 / 描述 / 工程命名空间（`status.adminNamespace`，缺失时回退工程名） / 同步状态 / 部署集群 / 成员数 / 角色数（读不到时显示 `-`）；逐个点击其余页签，其 `aria-selected=true` 且出现该页签的表格、空态或失败原因之一，不出现整页错误；工程不存在时 `:not-found` 可见，页签区不渲染。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_PROJECTS-07** — Given 打开一个存在的工程详情，Then 页签顺序为 基本信息 / 流水线 / 持续部署 / 代码仓库 / 成员 / 角色 / 凭证，默认选中基本信息且 `aria-selected=true`；基本信息显示名称 / 别名 / 租户(企业空间) / 创建者 / 创建时间 / 描述 / 工程命名空间（`status.adminNamespace`，缺失时回退工程名） / 同步状态 / 部署集群 / 成员数 / 角色数（读不到时显示 `-`）；逐个点击其余页签，其 `aria-selected=true` 且出现该页签的表格、空态或失败原因之一，不出现整页错误；工程不存在时 `:not-found` 可见，页签区不渲染。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_ROLES-01** — Given 打开角色页签，Then 表格列为 名称 / 别名 / 权限模块 / 角色类型 / 创建时间；viewer / operator / admin 显示「预置角色」，带标签 `iam.kubesphere.io/role-template=true` 的角色显示「权限模板」，其他显示「自定义角色」；页签徽标数量等于接口 roles 条数；读取失败显示失败原因与重试。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-DEVOPS_CD-01** — Given 打开持续部署页签，Then 表格列为 名称 / 健康状态 / 同步状态 / 目标命名空间；同步与健康状态取 `status.argoApp` 的 `sync.status` / `health.status`，目标命名空间取 `spec.argoApp.spec.destination.namespace`，缺失显示 `-` 且行不消失；空集合显示「该工程还没有持续部署。」；读取失败显示失败原因与重试。
 
@@ -34,7 +34,7 @@
 
 作为 **DevOps 使用者**，我希望 **工程详情有基本信息、流水线、持续部署、代码仓库、成员、角色、凭证七个页签，默认打开基本信息，每个页签独立加载、独立失败**，以便 **在一个页面上看到并管理工程的全部内容**。
 
-**Independent Test**：打开任一工程详情，默认选中基本信息并显示名称 / 别名 / 企业空间 / 创建者 / 创建时间 / 描述 / 工程命名空间 / 同步状态 / 部署集群 / 成员数 / 角色数；依次点击其余六个页签，每个页签出现表格、空态或失败原因 + 重试之一；切换页签不出现整页错误。
+**Independent Test**：打开任一工程详情，默认选中基本信息并显示名称 / 别名 / 租户(企业空间) / 创建者 / 创建时间 / 描述 / 工程命名空间 / 同步状态 / 部署集群 / 成员数 / 角色数；依次点击其余六个页签，每个页签出现表格、空态或失败原因 + 重试之一；切换页签不出现整页错误。
 
 ### US12 - 查看工程角色 (Priority: P2)
 
@@ -66,7 +66,7 @@
 
 - 默认选中基本信息（devops-detail:tab:base-info aria-selected=true）
 - 页签顺序为 基本信息/流水线/持续部署/代码仓库/成员/角色/凭证
-- 基本信息显示名称/别名/企业空间/创建者/创建时间/描述/工程命名空间/同步状态/部署集群/成员数/角色数，字段值来自接口
+- 基本信息显示名称/别名/租户(企业空间)/创建者/创建时间/描述/工程命名空间/同步状态/部署集群/成员数/角色数，字段值来自接口
 - 每个集合页签出现 -table/-empty/-error 中恰好一个，无整页错误
 - 角色表头为 名称/别名/权限模块/角色类型/创建时间；viewer/operator/admin 行含「预置角色」，role-template-* 行含「权限模板」；页签徽标数字等于 roles 条数
 - 持续部署表头为 名称/健康状态/同步状态/目标命名空间；空集合显示「该工程还没有持续部署。」

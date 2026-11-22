@@ -20,7 +20,7 @@
 
 - 集群页位于 `/kube-frontend/clusters/<cluster>/…`：没有 workspace 与项目段，页面参数只有 `cluster`。
 - 数据来源：kapis 通用资源代理（`/kapis/resources.kubesphere.io/v1alpha3/…`）提供分页、搜索与 `totalItems`；CRD 可用性来自 `/apis/snapshot.storage.k8s.io/v1` 的 discovery。
-- 项目控制台 URL 需要企业空间段，由既有的 `useClusterProjectIndex` 把 namespace 映射到 workspace。
+- 项目控制台 URL 需要租户(企业空间)段，由既有的 `useClusterProjectIndex` 把 namespace 映射到 workspace。
 - 不改 api-client：项目级 `storageApi` 的 snapshot 映射没有 `volumeSnapshotClassName`，也没有快照类型读取，硬塞进它会让项目页与本功能互相牵连。
 - 不新增测试 page object；用例直接用 `cluster_management_page` 夹具与 BFF 探测。
 
@@ -88,7 +88,7 @@
 - 快照状态的 `status.error` 是对象，字段在 `message` / `code` 里；直接 String(error) 会得到 `[object Object]`。
 - 英文文案里含撇号（`every project's`）时必须用双引号，否则 locale 文件语法错误。
 - 集群页在 kube 模式（kubectl-proxy harness）下不能做跨项目 kapis 列表；当前环境是 kapis 模式，harness 下会由 BFF 返回 400，页面显示错误面板——这是环境限制，不是页面缺陷。
-- 项目控制台 URL 必须带企业空间段；namespace 索引未就绪时用 `public` 兜底只能保证可点击，不保证该项目真的在 public。
+- 项目控制台 URL 必须带租户(企业空间)段；namespace 索引未就绪时用 `public` 兜底只能保证可点击，不保证该项目真的在 public。
 
 ## 测试与可观测
 

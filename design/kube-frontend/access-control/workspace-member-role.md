@@ -1,4 +1,4 @@
-# 企业空间成员授权 · 技术方案（L3）
+# 租户(企业空间)成员授权 · 技术方案（L3）
 
 待迁移：本文件由 `prd/tools/build_prd.py` 生成，请按 `design/templates/L3-feature.md` 的模板补全后删掉这一行。
 

@@ -13,7 +13,7 @@ REPOS = f"/kapis/openpitrix.io/v1/workspaces/{WS}/repos"
 
 @pytest.mark.point
 def test_TC_L3_KUBE_FRONTEND_APP_STORE_WORKSPACE_REPOS_02(app_workloads_page, screenshot):
-    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02 企业空间应用仓库：添加与移除。"""
+    """TC-L3-KUBE-FRONTEND-APP_STORE-WORKSPACE_REPOS-02 租户(企业空间)应用仓库：添加与移除。"""
 
     ui = app_workloads_page
     assert ui.api is not None

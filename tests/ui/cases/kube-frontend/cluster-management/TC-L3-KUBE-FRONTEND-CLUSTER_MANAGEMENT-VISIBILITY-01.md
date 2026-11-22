@@ -28,9 +28,9 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/visibility.md`](../../../../prd/kube-frontend/cluster-management/visibility.md)，与用例的 `story` 对应；改需求即改这里。
 
-### US1 - 把集群开放给所有企业空间 (Priority: P1)
+### US1 - 把集群开放给所有租户(企业空间) (Priority: P1)
 
-作为 **平台管理员**，我希望 **把集群设为公开或私有**，以便 **控制哪些企业空间能看到并使用它**。
+作为 **平台管理员**，我希望 **把集群设为公开或私有**，以便 **控制哪些租户(企业空间)能看到并使用它**。
 
 **Independent Test**：切换为公开 → 回读集群对象标签为 `public`；切回私有 → 标签为 `private`。
 

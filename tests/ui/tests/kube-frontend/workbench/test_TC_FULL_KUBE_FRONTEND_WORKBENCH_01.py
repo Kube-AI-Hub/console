@@ -21,7 +21,7 @@ def test_TC_FULL_KUBE_FRONTEND_WORKBENCH_01(workbench_page, screenshot):
         pytest.skip("平台没有可进入的项目")
 
     projects = ui.project_links()
-    assert projects, "工作台列出了企业空间却没有项目"
+    assert projects, "工作台列出了租户(企业空间)却没有项目"
 
     cluster, project = projects[0].split(":", 2)[-1].split("/", 1)
     ui.open_project(cluster, project)

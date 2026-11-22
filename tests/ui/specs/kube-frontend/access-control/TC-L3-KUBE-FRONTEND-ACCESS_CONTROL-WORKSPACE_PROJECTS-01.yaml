@@ -4,7 +4,7 @@ suite: point
 module: kube-frontend
 submodule: access-control
 feature: workspace-projects
-title: 企业空间项目列表 · 九列、服务端分页/排序/搜索
+title: 租户(企业空间)项目列表 · 九列、服务端分页/排序/搜索
 entry_url: '{BASE_URL}/kube-frontend/workspaces/llm-apps/projects'
 prd: prd/kube-frontend/access-control/workspace-projects.md
 design: design/kube-frontend/access-control/workspace-projects.md
@@ -15,12 +15,12 @@ covers:
 story:
 - US1
 
-product: 企业空间下的项目列表，与集群项目页同一张表：九列、服务端分页/排序/名称搜索，作用域由 labelSelector 表达。
+product: 租户(企业空间)下的项目列表，与集群项目页同一张表：九列、服务端分页/排序/名称搜索，作用域由 labelSelector 表达。
 preconditions:
-- 已登录，且有该企业空间的权限
-- 该企业空间下至少有两个项目
+- 已登录，且有该租户(企业空间)的权限
+- 该租户(企业空间)下至少有两个项目
 steps:
-- 打开企业空间项目列表，读取表头与请求的查询串
+- 打开租户(企业空间)项目列表，读取表头与请求的查询串
 - 读取一个带别名的项目的名称列
 - 点名称列链接，观察是否整页刷新
 - 切到第 2 页，再改每页条数为 20
@@ -36,7 +36,7 @@ expected:
 - 指标口径与集群项目页一致：CPU 低于 1 核按毫核，未上报显示 "-"
 troubleshoot:
 - 请求带 limit=-1：仍在用 workspaceDetailApi.projects，该方法不分页
-- 行数包含其它企业空间的项目：labelSelector 拼错或未发送
+- 行数包含其它租户(企业空间)的项目：labelSelector 拼错或未发送
 - 名称链接整页刷新：用了 <a href> 而不是前端路由 Link
 update_automation:
 - 句柄 workspace-projects:search / workspace-projects:columns / workspace-projects:link:<name>

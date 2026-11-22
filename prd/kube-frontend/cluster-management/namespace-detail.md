@@ -6,10 +6,10 @@
 
 集群控制台的「项目」列表（`/kube-frontend/clusters/<cluster>/namespaces`）此前每行没有落点：项目名是纯文本，想了解一个项目的基本信息、配额与限额只能切到项目控制台或平台侧页面。本页补上**只读的项目详情**：
 
-- **基本信息**：名称、状态、创建时间、标签（含所属企业空间标签）；
+- **基本信息**：名称、状态、创建时间、标签（含所属租户(企业空间)标签）；
 - **配额用量**：该项目 ResourceQuota 的 used/hard，逐资源一行；
 - **限额范围摘要**：LimitRange 注入的默认 request/limit；
-- **跳转**：进入项目作用域的概览 / 容器组 / 配置字典（存在企业空间标签时）。
+- **跳转**：进入项目作用域的概览 / 容器组 / 配置字典（存在租户(企业空间)标签时）。
 
 URL：`/kube-frontend/clusters/<cluster>/namespaces/<name>`。列表行名称链接进入本页（`projects:link:<name>`）。
 
@@ -62,7 +62,7 @@ URL：`/kube-frontend/clusters/<cluster>/namespaces/<name>`。列表行名称链
 - 没有 LimitRange：限额卡显示「该项目没有限额范围。」
 - LimitRange 读取失败：只该卡显示「限额范围不可用」，基本信息与配额仍在。
 - 标签很多/值很长：chips 自动换行；不截断键值。
-- 企业空间标签缺失：不渲染跳转卡（构建项目 URL 需要 workspace 段）。
+- 租户(企业空间)标签缺失：不渲染跳转卡（构建项目 URL 需要 workspace 段）。
 
 ## 明确不做
 
@@ -73,7 +73,7 @@ URL：`/kube-frontend/clusters/<cluster>/namespaces/<name>`。列表行名称链
 
 ## 假设
 
-- 集群级「项目」即命名空间；`kubesphere.io/workspace` 标签标识所属企业空间。
+- 集群级「项目」即命名空间；`kubesphere.io/workspace` 标签标识所属租户(企业空间)。
 - ResourceQuota 与 LimitRange 都可用核心 API 读取（实测 200，B200 配额/限额集合均为空）。
 
 ## 功能需求

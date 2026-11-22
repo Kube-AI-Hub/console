@@ -1,4 +1,4 @@
-# 企业空间列表（L3）
+# 租户(企业空间)列表（L3）
 
 [子模块需求](../../../prd/kube-frontend/access-control/workspaces.md)
 
@@ -10,7 +10,7 @@
 
 ## 概述
 
-企业空间表。
+租户(企业空间)表。
 
 ## 设计目标与非目标
 
@@ -22,17 +22,17 @@
 
 ## 方案决策
 
-### DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01 — 企业空间走 resources 代理而不是身份组
+### DEC-L3-KUBE-FRONTEND-ACCESS_CONTROL-WORKSPACES-01 — 租户(企业空间)走 resources 代理而不是身份组
 
 **为什么**：实测 `tenants.kubesphere.io/v1alpha2/workspaces` 返回 404，而 `resources.kubesphere.io/v1alpha3/workspaces` 返回 4 条。按「访问控制=IAM」的直觉写会得到一个空列表且不报错原因。
 
 **被否方案**：尝试多个路径再回退。会掩盖真正的问题（路径写错）。让来源显式、可测。
 
-**何时重新考虑**：平台提供统一的企业空间接口时。
+**何时重新考虑**：平台提供统一的租户(企业空间)接口时。
 
 ## 系统现状
 
-老 console 企业空间列含名称、别名、创建时间、集群；并支持创建。
+老 console 租户(企业空间)列含名称、别名、创建时间、集群；并支持创建。
 
 ## 仓库落点
 
@@ -57,7 +57,7 @@ E2E 见 `tests/kube-frontend/access-control/`。
 
 ## 后续改进
 
-企业空间创建与配额。
+租户(企业空间)创建与配额。
 
 ## 验收用例
 

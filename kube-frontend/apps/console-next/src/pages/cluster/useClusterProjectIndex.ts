@@ -4,7 +4,7 @@ import { namespacesApi } from '@kube-ai-hub/api-client';
 import { api as apiClient } from '@/api';
 
 /**
- * 集群级跨项目页共用的「项目 → 企业空间」索引.
+ * 集群级跨项目页共用的「项目 → 租户(企业空间)」索引.
  *
  * A cluster-wide row carries the project it lives in, but not the workspace that
  * project belongs to — a Secret or a PVC has no idea which enterprise space owns

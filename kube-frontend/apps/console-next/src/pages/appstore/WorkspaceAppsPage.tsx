@@ -12,7 +12,7 @@ import { formatTimestamp } from '@/lib/time';
 import { useListRefresh } from '@/components/resource/useListRefresh';
 
 /**
- * 企业空间应用（模板）.
+ * 租户(企业空间)应用（模板）.
  *
  * The workspace's own app templates — the old console's `APP_TEMPLATE` list at `/:workspace/apps`.
  * A template is created by uploading a Helm chart; its versions then go through the review state

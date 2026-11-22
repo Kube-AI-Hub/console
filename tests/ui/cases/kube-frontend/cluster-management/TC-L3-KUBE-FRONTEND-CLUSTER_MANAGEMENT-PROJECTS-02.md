@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/projects.md`](../../../../prd/kube-frontend/cluster-management/projects.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-02** — 已知集群可访问 metrics.k8s.io，当打开项目列表，则显示「CPU 使用率」「内存使用率」「容器组数」三列，其中容器组数与该项目的 Pod 数一致，用量为该项目所有 Pod 容器用量之和（非全 0）。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-02** — 已知集群可访问 metrics.k8s.io，当打开项目列表，则显示「CPU 使用率」「内存使用率」「容器组数」三列，其中容器组数与该项目的 Pod 数一致，用量为该项目所有 Pod 容器用量之和（非全 0）。CPU 以核显示，**低于 1 核时按毫核**（如 `37 m`），不把几毫核四舍五入成 `0.00`；内存按 B/KiB/MiB/GiB 显示。某个项目不在 `metrics.k8s.io` 的返回里（该项目当前没有容器组）时，CPU、内存与容器组数都显示 `-`，不显示 `0` —— 「没有上报」与「用量为零」是两件事；旧 console 在这里也显示 `-`。
 
 ### 关联设计
 
@@ -30,9 +30,9 @@
 
 ### US1 - 看到集群里有哪些项目 (Priority: P1)
 
-作为 **集群管理员**，我希望 **一次看到所有项目及其所属企业空间**，以便 **确认归属关系**。
+作为 **集群管理员**，我希望 **一次看到所有项目及其所属租户(企业空间)与资源用量**，以便 **确认归属关系并判断哪个项目在占用资源**。
 
-**Independent Test**：打开项目页，核对名称集合与 `kubectl get ns` 一致。
+**Independent Test**：打开项目页，核对名称集合与 `kubectl get ns` 一致，GPU/CPU/内存/容器组列与该项目的实际用量一致。
 
 ## 前置与配置
 
