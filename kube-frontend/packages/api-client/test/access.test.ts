@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createClient } from '../src/client';
 import {
   isProtectedPlatformUser,
+  namespaceMembersApi,
   passwordChecks,
   passwordProblem,
   platformRoleOf,
@@ -302,3 +303,89 @@ describe('password problem', () => {
   });
 });
 
+
+/**
+ * 分配企业空间's second write: binding a project administrator.
+ *
+ * The old console's `project.assignworkspace` patches the workspace label and then calls
+ * `UserStore.create`, which resolves to this route. Writing only the label leaves the
+ * named administrator with no role in the project — the regression these cases exist to
+ * prevent.
+ */
+describe('namespace members', () => {
+  it('binds through the unprefixed member route and sends the role', async () => {
+    const calls: string[] = [];
+    let body: unknown;
+    const client = createClient({
+      fetchImpl: (async (input, init) => {
+        const url = String(input);
+        calls.push(`${init?.method ?? 'GET'} ${url.replace('http://localhost', '')}`);
+        if (url.includes('/users/')) {
+          return new Response(JSON.stringify({ metadata: { name: 'alice' } }), { headers: { 'content-type': 'application/json' } });
+        }
+        body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      }) as typeof fetch,
+    });
+
+    await namespaceMembersApi(client).invite({ namespace: 'demo', username: 'alice' });
+
+    /*
+     * No `klusters/<cluster>` segment: the old console wrote one and the backend we run
+     * answers that path with 404 while the unprefixed route answers 200 (mlu370,
+     * 2026-11-22). A cluster segment here would make the bind silently fail.
+     */
+    expect(calls).toEqual([
+      'GET /kapis/iam.kubesphere.io/v1alpha2/users/alice',
+      'POST /kapis/iam.kubesphere.io/v1alpha2/namespaces/demo/members',
+    ]);
+    // The project administrator is the `admin` role, as in the old action.
+    expect(body).toEqual([{ username: 'alice', roleRef: 'admin' }]);
+  });
+
+  it('refuses a username the platform does not have', async () => {
+    // The binding endpoint validates the role but not the account: a typo'd username is
+    // accepted and then matches nobody, so the account has to be checked here.
+    const client = createClient({
+      fetchImpl: (async () => new Response('{}', {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch,
+    });
+    await expect(namespaceMembersApi(client).invite({ namespace: 'demo', username: 'nobody' }))
+      .rejects.toThrow();
+  });
+
+  it('treats an existing binding as success, so a retry is idempotent', async () => {
+    // The documented recovery from a half-finished 分配企业空间 is "retry the bind". If a
+    // 409 were an error, that retry could never succeed once the first attempt created it.
+    const client = createClient({
+      fetchImpl: (async (input, init) => {
+        const url = String(input);
+        if (url.includes('/users/')) {
+          return new Response(JSON.stringify({ metadata: { name: 'alice' } }), { headers: { 'content-type': 'application/json' } });
+        }
+        if (init?.method === 'POST') {
+          return new Response(JSON.stringify({ message: 'already exists' }), {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      }) as typeof fetch,
+    });
+    await expect(namespaceMembersApi(client).invite({ namespace: 'demo', username: 'alice' })).resolves.toBeUndefined();
+  });
+
+  it('lists the project’s members with their roles', async () => {
+    const client = createClient({
+      fetchImpl: (async () => new Response(JSON.stringify({
+        items: [{ username: 'alice', roleRef: 'admin' }, { metadata: { name: 'bob' }, roleRef: 'viewer' }],
+      }), { headers: { 'content-type': 'application/json' } })) as typeof fetch,
+    });
+    await expect(namespaceMembersApi(client).list({ namespace: 'demo' })).resolves.toEqual([
+      { username: 'alice', roleRef: 'admin' },
+      { username: 'bob', roleRef: 'viewer' },
+    ]);
+  });
+});

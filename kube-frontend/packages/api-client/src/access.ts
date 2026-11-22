@@ -632,6 +632,75 @@ export function workspaceMembersApi(client: Client) {
   };
 }
 
+/** One project member, as the IAM member route reports it. */
+export interface NamespaceMemberSummary {
+  username: string;
+  /** `admin` / `viewer` / `operator`, or a custom role's name. */
+  roleRef: string;
+}
+
+function toNamespaceMember(item: KubeAccess): NamespaceMemberSummary {
+  return {
+    username: String(item.username ?? item.metadata?.name ?? ''),
+    roleRef: String(item.roleRef ?? ''),
+  };
+}
+
+/**
+ * Project (namespace) members — the old console's `UserStore` with a `namespace`.
+ *
+ * Used by 分配企业空间: assigning a project to an enterprise space is **two** writes in
+ * the old console (`src/actions/project.js` `project.assignworkspace`), and the second
+ * one is this route. Writing only the workspace label leaves the project listed under
+ * the workspace while the named administrator holds no role in it — a silent loss of
+ * access, not a cosmetic difference.
+ *
+ * The route carries **no** cluster segment. The old console wrote
+ * `/kapis/iam.kubesphere.io/v1alpha2/klusters/<cluster>/namespaces/<ns>/members`; the
+ * backend we run answers that with 404 and the unprefixed route with 200 (measured on
+ * mlu370, 2026-11-22), which is why this mirrors `workspaceMembersApi` instead.
+ */
+export function namespaceMembersApi(client: Client) {
+  const path = (namespace: string, username?: string) =>
+    `${KAPIS_IAM}/namespaces/${encodeURIComponent(namespace)}/members${username ? `/${encodeURIComponent(username)}` : ''}`;
+
+  return {
+    /**
+     * Bind a project administrator.
+     *
+     * The binding endpoint validates the role but not whether the account exists, so the
+     * account is checked first — a binding for a typo'd username is accepted by the
+     * apiserver and then simply never matches anyone. Same rule as the workspace invite.
+     */
+    async invite(params: { namespace: string; username: string; roleRef?: string }): Promise<void> {
+      const user = await client.request<KubeAccess>(`${KAPIS_IAM}/users/${encodeURIComponent(params.username)}`);
+      if (user?.metadata?.name !== params.username) throw new Error('User account does not exist');
+      try {
+        await client.request(path(params.namespace), {
+          method: 'POST',
+          body: [{ username: params.username, roleRef: params.roleRef ?? 'admin' }],
+        });
+      } catch (cause) {
+        /*
+         * An existing binding answers 409. Retrying the second half of 分配企业空间 is
+         * therefore idempotent: the first attempt may have created it and failed later,
+         * or a previous visit bound the same administrator. Treating "already bound" as
+         * failure would make the retry path that this flow documents impossible.
+         */
+        if (cause instanceof ApiError && cause.isConflict) return;
+        throw cause;
+      }
+    },
+    async list(params: { namespace: string; signal?: AbortSignal }): Promise<NamespaceMemberSummary[]> {
+      const body = await client.request<{ items?: KubeAccess[] }>(path(params.namespace), {
+        query: { limit: -1 },
+        ...(params.signal ? { signal: params.signal } : {}),
+      });
+      return (body?.items ?? []).map(toNamespaceMember);
+    },
+  };
+}
+
 export interface WorkspaceRoleSummary {
   name: string;
   alias: string;

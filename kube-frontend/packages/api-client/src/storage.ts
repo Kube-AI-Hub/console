@@ -648,6 +648,15 @@ export interface NamespaceSummary extends ResourceBase {
   status: string;
   /** The workspace the project belongs to, from `kubesphere.io/workspace`. */
   workspace: string;
+  /**
+   * Every label on the namespace.
+   *
+   * Carried because 分配企业空间 is a merge patch: it writes
+   * `metadata.labels['kubesphere.io/workspace']` and must not drop the labels the
+   * namespace already has (an operator's `team=…`, a controller's marker). A patch that
+   * replaced the map would silently unlabel the project everywhere else.
+   */
+  labels: Record<string, string>;
 }
 
 export function toNamespaceSummary(item: KubeObject): NamespaceSummary {
@@ -656,6 +665,7 @@ export function toNamespaceSummary(item: KubeObject): NamespaceSummary {
     ...baseOf(item),
     status: String((item.status as Record<string, unknown> | undefined)?.['phase'] ?? ''),
     workspace: labels['kubesphere.io/workspace'] ?? '',
+    labels,
   };
 }
 
