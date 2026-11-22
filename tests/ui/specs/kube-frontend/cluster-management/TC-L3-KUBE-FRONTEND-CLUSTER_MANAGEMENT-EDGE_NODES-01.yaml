@@ -4,27 +4,27 @@ suite: point
 module: kube-frontend
 submodule: cluster-management
 feature: edge-nodes
-title: 边缘节点详情 · 更多里打开终端
-entry_url: "{BASE_URL}/clusters/{cluster}/edgenodes/{node}/status"
+title: 边缘节点详情 · 打开节点终端
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/edgenodes/{node}'
 prd: prd/kube-frontend/cluster-management/edge-nodes.md
 design: design/kube-frontend/cluster-management/edge-nodes.md
 covers:
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODES-01
 story:
 - US1
-product: 边缘节点运行状态页的「更多」里有「打开终端」，点开后是节点终端弹窗。
+product: 边缘节点详情的页头提供「打开终端」，点开后连接该节点的 nodes/exec。
 preconditions:
 - 当前账号对节点有 edit 权限
 - 集群里有一个 Ready 且带 node-role.kubernetes.io/edge 的节点
 steps:
-- 打开该节点的 /clusters/{cluster}/edgenodes/{node}/status
-- 点侧栏「更多」
-- 点「打开终端」
+- 打开该节点的 /kube-frontend/clusters/{cluster}/edgenodes/{node}
+- 在页头点「打开终端」
 expected:
-- 「打开终端」出现在「更多」菜单里，不是侧栏主按钮
-- 弹出的终端容器可见，请求的是该节点的 nodes/exec
+- 「打开终端」是页头操作，不是侧栏折叠菜单项（新版详情没有旧版的「更多」）
+- 弹出的终端容器可见，WebSocket 请求指向该节点的 nodes/exec 而不是容器的 pods/exec
+- 非 Running 节点上该按钮禁用
 troubleshoot:
-- 菜单没有这一项时，先看侧栏操作是否被权限滤掉
-- 弹窗停在连接错误时，看边缘节点 edgeStream 是否已打开
+- 按钮不存在：节点不是 Running
+- 弹窗停在连接错误：边缘节点的 edgeStream 未打开
 update_automation:
-- 菜单项的 data-test 仍是 detail-terminal；改键名时同步本用例
+- 选择器：node-detail:terminal-open / node:terminal

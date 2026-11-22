@@ -15,23 +15,24 @@ covers:
 story:
 - US1
 
-product: 边缘节点独立列表（反向标签选择器），详情复用节点详情，返回链接回到边缘列表。
+product: 边缘节点独立列表（正向标签选择器）显示六类列，详情复用节点详情，返回链接回到边缘列表。
 preconditions:
 - 已登录且集群至少有一个 edge 标签节点
 steps:
-- 打开集群边缘节点列表
-- 核对行数与标签选择器结果
-- 点击第一个边缘节点名称
-- 检查 URL 与运行状态页签
+- 打开集群边缘节点列表，核对行数与标签选择器结果
+- 逐列读取第一行，核对名称/内网 IP、状态与污点计数、角色徽标、CPU、内存、容器组、创建时间
+- 确认创建时间是本地格式而不是 RFC 3339 串
+- 点击第一个边缘节点名称，检查 URL、运行状态页签与返回链接文案
 - 点击返回
 steps_expected:
-- 行数一致，列含名称/状态/内网 IP/创建时间
-- URL 含 /edgenodes/<name>，运行状态页签可见
+- 行数一致，六类列均有代表性内容
+- URL 含 /edgenodes/<name>，返回链接文案是「边缘节点」
 - 返回后回到 /edgenodes
 expected:
 - 只读断言
 troubleshoot:
 - 行数为 0：集群确实没有边缘节点（跳过）
 - 详情 404：路由未注册
+- 创建时间出现 T/Z：渲染没走 formatTimestamp
 update_automation:
-- 选择器：edgenodes:surface / edgenodes:link:<name>
+- 选择器：edgenodes:surface / edgenodes:link:<name> / edgenodes:metric:cpu:<name>

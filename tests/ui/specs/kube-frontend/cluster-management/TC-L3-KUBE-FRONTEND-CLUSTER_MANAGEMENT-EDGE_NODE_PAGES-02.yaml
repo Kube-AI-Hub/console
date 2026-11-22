@@ -1,0 +1,37 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-02
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: edge-node-pages
+title: 边缘节点列表 · 搜索筛选分页与列显隐
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/edgenodes'
+prd: prd/kube-frontend/cluster-management/edge-node-pages.md
+design: design/kube-frontend/cluster-management/edge-node-pages.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-02
+
+story:
+- US1
+
+product: 搜索、状态筛选、排序、分页与列显隐都由服务端执行并回到第一页。
+preconditions:
+- 已登录且集群至少有一个 edge 标签节点
+steps:
+- 打开边缘节点列表，等待首屏就绪
+- 在搜索框输入现有节点名的一段，核对请求带 name 且页码回到 1
+- 清空搜索，在状态列头选择「运行中」，核对请求带 status=running
+- 点击名称列头两次，核对升序与降序各发一次请求
+- 切到每页 100，核对请求 limit=100
+- 打开显示列，隐藏创建时间列，确认列消失后重置恢复
+steps_expected:
+- 每次条件变化都进请求参数且 page=1
+- 表格不产生页面级横向溢出
+expected:
+- 只读断言，不改动任何对象
+troubleshoot:
+- 条件变化没有请求：查询键漏了该参数，或组件从缓存直接返回（核对行集合是否真的变了）
+- 表格撑宽页面：容器缺 min-w-0
+update_automation:
+- 选择器：edgenodes:search / edgenodes:filter:status / edgenodes:columns

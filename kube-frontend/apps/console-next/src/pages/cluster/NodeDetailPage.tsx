@@ -110,8 +110,14 @@ export function NodeDetailPage({ cluster, name: nameProp, backTo = '/kube-fronte
     <AiSurface as="section" aiId="node-detail:surface" state={state} className="flex min-w-0 flex-col gap-4">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
+          {/*
+            * The back link names the list the reader came from. A shared detail page
+            * that always said 节点 sent an edge-node reader to a page their node is
+            * deliberately absent from, so the link's label has to follow `backTo`
+            * rather than the page's own default.
+            */}
           <Link to={backTo} params={{ cluster }} className="text-sm text-ai-link hover:underline">
-            ← {t('cluster.nodes.title')}
+            ← {t(backTo.endsWith('/edgenodes') ? 'cluster.edgeNodes.title' : 'cluster.nodes.title')}
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-2">

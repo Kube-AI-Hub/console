@@ -1,0 +1,37 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-05
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: edge-node-pages
+title: 边缘节点列表 · 统计带口径
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/edgenodes'
+prd: prd/kube-frontend/cluster-management/edge-node-pages.md
+design: design/kube-frontend/cluster-management/edge-node-pages.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-05
+
+story:
+- US2
+
+product: 统计带按边缘选择器统计总数与健康率，不随列表筛选变化，也不借用常规节点的统计。
+preconditions:
+- 已登录且集群至少有一个 edge 标签节点
+steps:
+- 读取边缘节点集合，得到标签选择器返回的总数与健康数
+- 打开边缘节点列表，读取统计带的总数与健康率
+- 在搜索框输入一个不匹配任何节点的字符串
+- 再读统计带的总数与健康率
+- 点统计带的总数磁贴，确认搜索被清空
+steps_expected:
+- 统计总数与健康数与边缘集合一致，不等于全集群节点数
+- 搜索后统计带数字不变
+- 点总数后条件清空
+expected:
+- 只读断言
+troubleshoot:
+- 统计显示全集群数字：stats 请求漏了 edge 选择器
+- 统计随筛选变化：请求把 keyword/status 带进了 stats
+update_automation:
+- 选择器：edgenodes:stats / data-stat-key=total / data-stat-key=health / edgenodes:health-ratio

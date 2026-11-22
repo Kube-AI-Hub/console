@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-03
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: edge-node-pages
+title: 边缘节点列表 · 停止调度、污点与终端
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/edgenodes'
+prd: prd/kube-frontend/cluster-management/edge-node-pages.md
+design: design/kube-frontend/cluster-management/edge-node-pages.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-03
+
+story:
+- US3
+
+product: 行操作提供停止/启动调度、编辑污点与打开终端；选中多行可批量编辑污点。
+preconditions:
+- 当前账号对节点有 edit 权限
+- 集群里有一个 Ready 且带 node-role.kubernetes.io/edge 的节点
+steps:
+- 打开边缘节点列表，记录目标节点原始 spec.unschedulable
+- 行操作点「停止调度」，轮询接口直到 spec.unschedulable 为 true
+- 确认状态列出现「已停止调度」，行操作变为「启动调度」
+- 再点「启动调度」，确认 spec.unschedulable 不再为 true
+- 打开行操作，核对三项：停止调度、编辑污点、打开终端
+- 点「打开终端」，等待终端容器出现并核对 WebSocket 指向 /nodes/<name>/exec
+- 选中该行，确认批量「编辑污点」由禁用变为可用
+- 在 finally 里把 spec.unschedulable 还原为原始值
+steps_expected:
+- 停止/启动调度写入后回读一致，状态徽标在两次操作后分别为「无法调度」与「运行中」
+- 三项行操作可见且终端连接目标是节点而不是容器
+- 批量入口随选中状态启用
+expected:
+- 写操作必须还原原始调度状态
+troubleshoot:
+- 行操作菜单没有「打开终端」：节点不是 Running
+- 终端停在连接错误：边缘节点的 edgeStream 未打开
+update_automation:
+- 选择器：edgenodes:cordon / edgenodes:uncordon / edgenodes:terminal-open / edgenodes:bulk-taints

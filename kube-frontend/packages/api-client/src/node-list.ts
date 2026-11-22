@@ -1,11 +1,35 @@
 import type { Client } from './client';
+import { ApiError } from './errors';
 import { clusterScoped } from './paths';
 import { toNodeSummary } from './storage';
 import type { KubeObject } from './resources';
 
+/**
+ * The old console's edge-runtime join endpoint.
+ *
+ * Not `/api/v1`: joining an edge node is a keadm bootstrap, not a Kubernetes object.
+ * ks-apiserver proxies the whole `edgeruntime.kubesphere.io` group to the edge service,
+ * and the route is a `GET` whose parameters are the request — the same shape the old
+ * console used (`src/stores/edgenode.js`).
+ */
+const EDGE_JOIN_PATH = '/kapis/edgeruntime.kubesphere.io/v1alpha1/nodes/join';
+
 const NODE_SELECTOR = '!node-role.kubernetes.io/edge';
+const EDGE_SELECTOR = 'node-role.kubernetes.io/edge';
 // The member-cluster segment goes before the group: see `clusterScoped` in ./paths.
 const base = (cluster: string) => clusterScoped('/kapis/resources.kubesphere.io/v1alpha3', cluster, 'nodes');
+
+/**
+ * Which half of the node collection a page reads.
+ *
+ * The two lists are the same kapis collection split by one label, so "edge or not"
+ * is a parameter rather than a second endpoint: a server-side `edgeNodes` collection
+ * would make "edge" a backend concept when it is only a node label. `regular` is the
+ * default so every existing caller keeps the selector it had.
+ */
+export type NodeScope = 'regular' | 'edge';
+
+const selectorFor = (scope: NodeScope | undefined): string => scope === 'edge' ? EDGE_SELECTOR : NODE_SELECTOR;
 
 export interface NodeListParams {
   cluster: string;
@@ -13,6 +37,8 @@ export interface NodeListParams {
   pageSize: number;
   sortBy: 'name' | 'createTime';
   order: 'asc' | 'desc';
+  /** Defaults to `regular`; see `NodeScope`. */
+  scope?: NodeScope;
   keyword?: string;
   status?: string;
   role?: string;
@@ -127,7 +153,7 @@ export function nodeListApi(client: Client) {
   }
   return {
     async list(params: NodeListParams) {
-      const selectors = [NODE_SELECTOR];
+      const selectors = [selectorFor(params.scope)];
       if (params.role === 'worker') selectors.push('!node-role.kubernetes.io/control-plane', '!node-role.kubernetes.io/master');
       const labels = params.labels?.length ? labelSelectorFor(params.labels) : '';
       if (labels) selectors.push(labels);
@@ -151,9 +177,9 @@ export function nodeListApi(client: Client) {
       });
       return toNodeSummary(body);
     },
-    async stats(params: { cluster: string; signal?: AbortSignal }): Promise<NodeListStats> {
+    async stats(params: { cluster: string; scope?: NodeScope; signal?: AbortSignal }): Promise<NodeListStats> {
       const body = await client.request<Record<string, unknown>>(`${base(params.cluster)}/stats`, {
-        query: { labelSelector: NODE_SELECTOR }, ...(params.signal ? { signal: params.signal } : {}),
+        query: { labelSelector: selectorFor(params.scope) }, ...(params.signal ? { signal: params.signal } : {}),
       });
       const numbers = body as Record<string, number>;
       if (!Number.isFinite(numbers.total) || !Number.isFinite(numbers.healthy)) throw new Error('Invalid node statistics');
@@ -192,6 +218,79 @@ export function nodeListApi(client: Client) {
      */
     async timeMetrics(params: { cluster: string; names: string[]; signal?: AbortSignal }) {
       return metrics(params.cluster, params.names, true, params.signal);
+    },
+  };
+}
+
+/** The edge service's answer: a command to run on the new machine, or why it refused. */
+export interface EdgeNodeJoinResult {
+  /** `Succeeded` / `Failure`, the old console's own success test. */
+  status: string;
+  /** The keadm command, on success. */
+  command: string;
+  /** The service's refusal sentence, e.g. `Node name sg in use`. */
+  message: string;
+}
+
+/**
+ * Join an edge node, or validate that the name and IP are free.
+ *
+ * **Success is the body's `status`, not the HTTP code.** The service answers
+ * `{code: 200, status: "Succeeded", data: "<command>"}` for a valid request and
+ * `{code: 400, status: "Failure", message: "Node name sg in use"}` for a refused one —
+ * measured on B200 2026-11-22. The HTTP status happens to agree today, but the old
+ * console read the body (`result.status === 'Failure'`) and this console must not
+ * start inferring a different contract from the transport.
+ *
+ * Calling it with a name and IP already in use is how the old console *validated* the
+ * form: the same request creates nothing until the returned command is run on the
+ * machine, so a validation call is free of side effects. Verified: after a refused
+ * call the node collection still held exactly the one existing edge node.
+ */
+export function edgeNodesWriteApi(client: Client) {
+  return {
+    async join(params: {
+      cluster?: string;
+      name: string;
+      ip: string;
+      /** Add `node-role.kubernetes.io/edge="":NoSchedule` to the new node. */
+      defaultTaint?: boolean;
+      signal?: AbortSignal;
+    }): Promise<EdgeNodeJoinResult> {
+      /*
+       * The group is proxied per cluster by ks-apiserver, and the old console always
+       * addressed it without a cluster segment. A member cluster is not a supported
+       * target for a join (the edge service runs beside the host's cloudcore), so the
+       * path stays host-only rather than pretending `clusters/<id>` works there.
+       */
+      const body = await client.request<{ status?: string; data?: unknown; message?: string }>(EDGE_JOIN_PATH, {
+        query: {
+          node_name: params.name,
+          node_ip: params.ip,
+          add_default_taint: params.defaultTaint !== false,
+        },
+        ...(params.signal ? { signal: params.signal } : {}),
+      }).catch((error: unknown) => {
+        /*
+         * A refusal is an answer, not a transport failure.
+         *
+         * The service reports "name in use" / "IP in use" as `400` with a body whose
+         * `message` is the only place the field is named. Letting the client turn that
+         * into a thrown error would make the form show one generic failure for the two
+         * cases it can fix inline. Anything that is not a 4xx still throws: a 5xx or a
+         * network failure is not the reader's name to change.
+         */
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+          return { status: 'Failure', message: error.message } as { status?: string; data?: unknown; message?: string };
+        }
+        throw error;
+      });
+      const status = String(body?.status ?? '');
+      return {
+        status,
+        command: typeof body?.data === 'string' ? body.data : '',
+        message: typeof body?.message === 'string' ? body.message : '',
+      };
     },
   };
 }

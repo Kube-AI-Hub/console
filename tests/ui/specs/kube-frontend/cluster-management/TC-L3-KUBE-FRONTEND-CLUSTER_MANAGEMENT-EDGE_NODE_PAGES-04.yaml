@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-04
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: edge-node-pages
+title: 边缘节点列表 · 添加边缘节点与接入命令
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/edgenodes'
+prd: prd/kube-frontend/cluster-management/edge-node-pages.md
+design: design/kube-frontend/cluster-management/edge-node-pages.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-EDGE_NODE_PAGES-04
+
+story:
+- US4
+
+product: 添加边缘节点弹窗校验名称与内网 IP，成功后给出 keadm 命令与复制按钮；重名/重 IP 的错误落在对应字段。
+preconditions:
+- 当前账号对节点有 create 权限
+- 集群里已有一个边缘节点（用于制造重名与重 IP）
+steps:
+- 打开边缘节点列表，点「添加边缘节点」
+- 不填名称提交，核对名称字段出现必填错误
+- 填入非法名称（大写或下划线），核对名称字段出现格式错误
+- 填入已存在的边缘节点名与它的内网 IP，提交
+- 核对名称字段显示服务端的「Node name … in use」，且两个输入值都保留
+- 把名称改为一个未被占用的值，提交
+- 核对出现命令文本域、复制按钮与「命令执行后才会出现」的说明
+- 关闭弹窗，回读节点集合确认数量未变
+steps_expected:
+- 两种本地校验都落在对应字段
+- 服务端拒绝的原文落在名称字段，输入保留
+- 成功时显示以 keadm 开头的命令，节点集合不变
+expected:
+- 不真正执行接入命令，也不在集群里留下节点
+troubleshoot:
+- 提交后没有反应：join 端点 404/405（ks-apiserver 版本），或权限检查失败
+- 错误显示为弹窗级而不是字段级：服务端 message 措辞变了，joinErrorField 没匹配上
+update_automation:
+- 选择器：edgenodes:add / edgenodes:add:name / edgenodes:add:ip / edgenodes:add:submit / edgenodes:add:command

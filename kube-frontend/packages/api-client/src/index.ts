@@ -643,8 +643,8 @@ export type {
   NodePodTrend,
   NodePodUsage,
 } from './node-resources';
-export { nodeListApi, toNodeMetrics, NODE_LIST_METRICS, labelSelectorFor } from './node-list';
-export type { NodeListParams, NodeListStats, NodeMetricValues } from './node-list';
+export { nodeListApi, toNodeMetrics, NODE_LIST_METRICS, labelSelectorFor, edgeNodesWriteApi } from './node-list';
+export type { NodeListParams, NodeListStats, NodeMetricValues, NodeScope, EdgeNodeJoinResult } from './node-list';
 export { nodeInsightsApi, rdmaPortsApi, NODE_INSIGHT_METRICS } from './node-insights';
 export type { RdmaPortRow } from './node-insights';
 export type { NodeInsightValues, RdmaPort } from './node-insights';

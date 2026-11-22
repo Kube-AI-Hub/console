@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { nodeListApi, type NodeListParams, type NodeSummary, type NodeMetricValues } from '@kube-ai-hub/api-client';
+import { nodeListApi, type NodeListParams, type NodeScope, type NodeSummary, type NodeMetricValues } from '@kube-ai-hub/api-client';
 import { api } from '@/api';
 
 export function hasPendingMode(node: NodeSummary, now = Date.now()): boolean {
@@ -12,7 +12,7 @@ export function hasPendingMode(node: NodeSummary, now = Date.now()): boolean {
 export function useNodesList(params: NodeListParams) {
   return useQuery({
     queryKey: ['node-list', params.cluster, params.page, params.pageSize, params.sortBy, params.order,
-      params.keyword, params.status, params.role, params.deviceVendors, params.xpuModel, params.labels],
+      params.scope ?? 'regular', params.keyword, params.status, params.role, params.deviceVendors, params.xpuModel, params.labels],
     queryFn: ({ signal }) => nodeListApi(api).list({ ...params, signal }),
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === params.cluster ? previous : undefined,
     refetchInterval: (query) => query.state.data?.items.some((node) => hasPendingMode(node)) ? 3000 : false,
@@ -20,9 +20,19 @@ export function useNodesList(params: NodeListParams) {
   });
 }
 
-export function useNodesStats(cluster: string) {
-  const stats = useQuery({ queryKey: ['node-list-stats', cluster], queryFn: ({ signal }) => nodeListApi(api).stats({ cluster, signal }), retry: false });
-  const controlPlane = useQuery({ queryKey: ['node-list-control-plane', cluster], queryFn: ({ signal }) => nodeListApi(api).controlPlaneCount({ cluster, signal }), retry: false });
+export function useNodesStats(cluster: string, scope: NodeScope = 'regular') {
+  const stats = useQuery({ queryKey: ['node-list-stats', cluster, scope], queryFn: ({ signal }) => nodeListApi(api).stats({ cluster, scope, signal }), retry: false });
+  /*
+   * The control-plane count only exists for the regular list: every edge node is a
+   * worker by definition, so the query is skipped rather than answered with a
+   * guaranteed zero that a page might render as a real number.
+   */
+  const controlPlane = useQuery({
+    queryKey: ['node-list-control-plane', cluster, scope],
+    queryFn: ({ signal }) => nodeListApi(api).controlPlaneCount({ cluster, signal }),
+    enabled: scope === 'regular',
+    retry: false,
+  });
   return { stats, controlPlane };
 }
 

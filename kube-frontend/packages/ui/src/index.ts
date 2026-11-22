@@ -30,6 +30,13 @@ export {
   Panel,
   ResourceForm,
   Switch,
+  /*
+   * `Checkbox` is re-exported for the same reason as `Switch`: a page that needs one
+   * on/off control (the edge-node join form's "add the default taint") must not hand-roll
+   * a styled box, and a bare `<input type=checkbox>` bypasses the focus ring and the
+   * checked-state tokens every other control draws from ai-kit.
+   */
+  Checkbox,
   Radio,
   RadioGroup,
   type FormSchema,
