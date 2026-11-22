@@ -76,7 +76,22 @@ export interface ProjectUsage {
    */
   cpuUsed: string;
   memoryUsed: string;
-  podCount: number;
+  /**
+   * `undefined` while the project is absent from the metrics response.
+   *
+   * Spelled out rather than left as `number`: with `exactOptionalPropertyTypes` a
+   * missing key and an explicit `undefined` are different types, and the merge below
+   * produces the latter for a project the metrics server does not mention.
+   */
+  podCount: number | undefined;
+  /**
+   * GPU cards and GPU memory, absent when the project reports no series.
+   *
+   * Absent rather than `'0 卡'`: only one project on mlu370 holds a card, and claiming
+   * the other 30 use zero would be a measurement nobody took.
+   */
+  gpuUsed?: string;
+  gpuMemoryUsed?: string;
 }
 
 export function useProjectPods(cluster = 'host', enabled = true) {
@@ -120,27 +135,109 @@ export function withProjectUsage(
    *
    * Without this the rows carried `0` / `0` / `0` before the read finished, which says
    * "this project uses nothing and runs no pods" — a claim the data does not support.
-   * A project with genuinely no pods is absent *within* a loaded map, which is a
-   * different answer and still reports zeros.
    */
   usage: Record<string, { cpuCores: number; memoryBytes: number; podCount: number }> | undefined,
+  /** The reader's word for a CPU core, so the cell reads `0.4 核` and not `0.4`. */
+  coreUnit = '核',
 ): Array<NamespaceSummary & Partial<ProjectUsage>> {
   if (!usage) return rows;
   return rows.map((row) => {
-    const entry = usage[row.name] ?? { cpuCores: 0, memoryBytes: 0, podCount: 0 };
+    /*
+     * A project absent from the metrics map has **no reported usage**, not zero.
+     *
+     * `metrics.k8s.io` lists the pods that exist right now; a project with no pods is
+     * absent from it entirely. Reporting `0 容器组` for an empty project is right, but
+     * reporting `0 核` for a project the metrics server never mentioned is a measurement
+     * nobody took — and on mlu370 the two are indistinguishable in this response. The
+     * old console printed `-` here (`getLastValue` defaults to `-`, not 0), so `-` is
+     * also what a reader of that page expects.
+     */
+    const entry = usage[row.name];
+    if (!entry) return { ...row, cpuUsed: '-', memoryUsed: '-', podCount: undefined };
     return {
       ...row,
-      cpuUsed: formatCores(entry.cpuCores),
+      cpuUsed: formatCores(entry.cpuCores, coreUnit),
       memoryUsed: formatBytes(entry.memoryBytes),
       podCount: entry.podCount,
     };
   });
 }
 
-/** Cores with one decimal: `1.2`, `0.4`. */
-function formatCores(cores: number): string {
+/**
+ * GPU cards and GPU memory per project.
+ *
+ * Read from the **collection** path (`/namespaces`), not `/cluster`: the latter answers
+ * `results: null` for these metrics, which reads like "no project uses a GPU" while the
+ * same node has cards in use (measured on mlu370, 2026-11-22).
+ */
+export function useProjectGpuUsage(cluster = 'host', enabled = true) {
+  return useQuery({
+    queryKey: ['project-gpu-usage', cluster],
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const body = await api.request<{
+        results?: Array<{
+          metric_name?: string;
+          data?: { result?: Array<{ metric?: Record<string, string>; value?: [number, string] }> };
+        }>;
+      }>(clusterScoped('/kapis/monitoring.kubesphere.io/v1alpha3', cluster, 'namespaces'), {
+        query: {
+          metrics_filter: 'namespace_gpu_usage$|namespace_gpu_memory_usage$',
+          last: 'true',
+        },
+        signal,
+      });
+      const out: Record<string, { gpu?: number; gpuMemory?: number }> = {};
+      for (const result of body?.results ?? []) {
+        const metric = result.metric_name;
+        if (metric !== 'namespace_gpu_usage' && metric !== 'namespace_gpu_memory_usage') continue;
+        for (const sample of result.data?.result ?? []) {
+          const namespace = sample.metric?.['namespace'] ?? '';
+          if (!namespace) continue;
+          const parsed = Number.parseFloat(String(sample.value?.[1] ?? ''));
+          if (!Number.isFinite(parsed)) continue;
+          const row = (out[namespace] ??= {});
+          if (metric === 'namespace_gpu_usage') row.gpu = parsed;
+          else row.gpuMemory = parsed;
+        }
+      }
+      return out;
+    },
+  });
+}
+
+/** Attach GPU readings to project rows; an absent series stays absent (rendered `-`). */
+export function withProjectGpu(
+  rows: Array<NamespaceSummary & Partial<ProjectUsage>>,
+  usage: Record<string, { gpu?: number; gpuMemory?: number }> | undefined,
+  labels: { cards: string },
+): Array<NamespaceSummary & Partial<ProjectUsage>> {
+  if (!usage) return rows;
+  return rows.map((row) => {
+    const entry = usage[row.name];
+    return {
+      ...row,
+      ...(entry?.gpu === undefined ? {} : { gpuUsed: `${Number(entry.gpu.toFixed(2))} ${labels.cards}` }),
+      ...(entry?.gpuMemory === undefined ? {} : { gpuMemoryUsed: formatBytes(entry.gpuMemory) }),
+    };
+  });
+}
+
+/**
+ * Cores, in the same shape the node pages print: millicores below one core.
+ *
+ * The list used `toFixed(2)`, so a project idling at 3 millicores printed `0.00` —
+ * indistinguishable from "uses nothing", which is the one thing a usage column must not
+ * say. Measured on mlu370: `argo` reported 0.0037 cores and `cert-manager` 0.0062, both
+ * of which read as zero. `formatCpuCores` in `lib/metrics` is the node side's version of
+ * the same rule; this keeps the project column consistent with it.
+ */
+function formatCores(cores: number, coreUnit: string): string {
   if (cores <= 0) return '0';
-  return cores < 1 ? cores.toFixed(2) : cores.toFixed(1);
+  if (cores < 1) return `${Math.round(cores * 1000)} m`;
+  return `${cores.toFixed(1)} ${coreUnit}`;
 }
 
 /** Binary units, matching how Kubernetes reports memory. */
@@ -185,6 +282,32 @@ export function useClusterList(kind: ClusterKind, params: Omit<ResourceListParam
         total: number;
       };
       return result;
+    },
+  });
+}
+
+/**
+ * How many projects are in each of the two type tabs.
+ *
+ * Two `limit=1` reads and the server's own `totalItems`, not the visible page: the tabs
+ * must say 17 / 15, not 10 / 10. `limit=1` keeps the response to one object per half — a
+ * full read of both halves to count them would be the same data the list already has.
+ *
+ * A failure leaves the counts undefined and the tabs render without a number; a wrong
+ * count would be worse than no count, because the tab is also a filter and the number
+ * reads as "how many rows you will see".
+ */
+export function useProjectTypeCounts(cluster: string) {
+  return useQuery({
+    queryKey: ['project-type-counts', cluster],
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const client = namespacesApi(api);
+      const [user, system] = await Promise.all([
+        client.list({ cluster, namespace: '', page: 1, pageSize: 1, labelSelector: 'kubesphere.io/workspace!=system-workspace,!kubesphere.io/devopsproject', signal }),
+        client.list({ cluster, namespace: '', page: 1, pageSize: 1, labelSelector: 'kubesphere.io/workspace=system-workspace', signal }),
+      ]);
+      return { user: user.total, system: system.total };
     },
   });
 }
