@@ -32,5 +32,8 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_01(cluster_management_page
 
     first = ui.surface("nodes").locator(f'[data-ai-row="{names[0]}"]')
     text = first.inner_text()
-    assert any(status in text for status in ("Ready", "NotReady", "Unknown")), text
+    # The status column shows the localised label, not the API's `Ready`. A raw enum in a
+    # Chinese page is the defect `status-label-contract` guards, so assert the words the
+    # page actually promises: one of the three derived states.
+    assert any(status in text for status in ("运行中", "告警", "无法调度")), text
     screenshot(ui.page, "cluster-nodes")

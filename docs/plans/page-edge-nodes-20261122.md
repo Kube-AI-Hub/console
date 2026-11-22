@@ -125,16 +125,16 @@
 - 添加弹窗只做到「取得命令」，未在真实边缘机器执行 keadm；这是本批的明确边界。
 - 接入接口在成员集群的行为未验证（本页按 host-only 处理）。
 
-## 9. 节点页四条既有 E2E 失败的归因（非本批引入）
+## 9. 节点页四条既有 E2E 失败的处置
 
-跑节点页回归时命中 4 条失败。逐条查过源码与 HEAD，全部与本批改动无因果关系：
+跑节点页回归时命中 4 条失败。逐条查过源码与 HEAD，全部与本批改动无因果关系；本批顺手修掉了三条陈旧断言，第四条按环境限制改为如实 skip。
 
-| 用例 | 失败点 | 归因 |
-| --- | --- | --- |
-| `NODES_01` | 断言状态列含 `Ready`/`NotReady`/`Unknown` | 陈旧断言：按已交付的 `status-label-contract`，状态必须中文化，实际渲染「运行中」 |
-| `NODES_03` | 等 `[data-ai-id="node-detail:labels"]` | 陈旧断言：该句柄在 HEAD 与当前源码里都不存在（`NodeMetadataPanel.tsx` 本批未改） |
-| `NODES_04` | 等 `[data-ai-id="nodes:cordoned:<name>"]` | 陈旧断言：该句柄在 HEAD 与当前源码里都不存在；cordon 的可感知结果是状态徽标「无法调度」与行操作翻转（边缘页 `EDGE_NODE_PAGES-03` 已按此断言） |
-| `NODES_09` | 等 `node_time_seconds` 监控请求 | 环境限制：B200 部署的 `kube-server` 的 `/nodes/stats` 只返回 `healthy/total/<vendor>`，缺 `names`/`roles`/`labels`；NTP 请求的节点名来自 `stats.names`，因此不发出。边缘页不依赖该字段（未做 NTP 列），指标走独立请求，实测六列均有真实值 |
+| 用例 | 原失败点 | 处置 | 现在 |
+| --- | --- | --- | --- |
+| `NODES_01` | 断言状态列含 `Ready`/`NotReady`/`Unknown` | 按已交付的 `status-label-contract`，状态必须中文化；改为断言「运行中/告警/无法调度」之一 | passed |
+| `NODES_03` | 等 `[data-ai-id="node-detail:labels"]` | 该句柄不存在；实测元数据页签里 `kubernetes.io/hostname` 确实渲染，改为对详情面板做 `to_contain_text` | passed |
+| `NODES_04` | 等 `[data-ai-id="nodes:cordoned:<name>"]` | 该句柄不存在；cordon 的可感知结果是状态徽标「无法调度」+ 行操作翻转，改为断言徽标（与边缘页 `EDGE_NODE_PAGES-03` 同口径） | passed |
+| `NODES_09` | 等 `node_time_seconds` 请求 | B200 部署的 `kube-server` 的 `/nodes/stats` 缺 `names` facet，NTP 请求不会发出。前置检查 `stats.names` 缺失时 skip 并写明原因，不再空等 30 秒 | skipped（带原因） |
 
 本批对 `NodesPage` 的改动只有三处：指标格与污点浮层搬到 `nodeCells.tsx`（行为不变，`NODES_02` 通过验证）、`aiPrefix` 传参、以及总数磁贴补 `setKeyword('')`。
 

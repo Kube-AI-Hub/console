@@ -13,6 +13,20 @@ pytestmark = pytest.mark.ui
 def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_09(cluster_management_page, screenshot):
     """TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NODES-09 指标单位、厂商和全局 NTP 口径。"""
     ui = cluster_management_page
+    assert ui.api is not None
+    # The NTP offset is keyed by the names `/nodes/stats` reports. A ks-apiserver older
+    # than the facets change answers only `healthy`/`total`/`<vendor>` and no `names`, so
+    # the page never asks for `node_time_seconds` at all — waiting for that response would
+    # spend 30 seconds proving the backend is old, which is not a statement about the page.
+    status, stats_body = ui.api.request(
+        "GET", "/kapis/resources.kubesphere.io/v1alpha3/nodes/stats?labelSelector=!node-role.kubernetes.io%2Fedge"
+    )
+    assert status == 200, (status, stats_body)
+    if not isinstance(stats_body, dict) or not isinstance(stats_body.get("names"), list):
+        pytest.skip(
+            "部署的 ks-apiserver 的 /nodes/stats 未返回 names facet，NTP 请求不会发出；"
+            "该用例需要在包含 facets 的后端上运行",
+        )
     with ui.page.expect_response(lambda response: "/monitoring.kubesphere.io/v1alpha3/nodes?" in response.url and "node_gpu_usage" in response.url) as response, \
             ui.page.expect_response(lambda response: "/monitoring.kubesphere.io/v1alpha3/nodes?" in response.url and "node_time_seconds" in response.url) as time_response:
         ui.open("nodes")

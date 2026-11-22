@@ -72,7 +72,10 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_03(cluster_management_page
         assert rows.count() == len(conditions), f"条件条目 {rows.count()} 与对象中的 {len(conditions)} 不一致"
 
     ui.page.locator('[data-ai-id="node-detail:tab:metadata"]').click()
-    labels = ui.page.locator('[data-ai-id="node-detail:labels"]').inner_text()
-    assert "kubernetes.io/hostname" in labels, labels[:200]
+    # The labels table has no per-panel handle of its own; the metadata tab's whole body is
+    # the subject, and the raw key is what proves the labels rendered (it is what
+    # `kubectl describe` prints and what the reader copies).
+    metadata = ui.page.locator('[data-ai-id="node-detail:surface"]').last
+    expect(metadata).to_contain_text("kubernetes.io/hostname", timeout=20_000)
 
     screenshot(ui.page, "node-detail")

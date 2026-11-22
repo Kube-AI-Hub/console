@@ -78,7 +78,10 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_NODES_04(cluster_management_page
                 break
             ui.page.wait_for_timeout(1_000)
         assert _unschedulable(ui.api, name), "停止调度后 spec.unschedulable 不是 true"
-        expect(ui.page.locator(f'[data-ai-id="nodes:cordoned:{name}"]')).to_be_visible(timeout=20_000)
+        # The perceivable result is the status badge reading 无法调度 (the server's
+        # `unschedulable` state). The standalone 「已停止调度」 caption lives on the detail
+        # page; the list conveys the cordon through this badge and the action flip below.
+        expect(row.get_by_text("无法调度")).to_be_visible(timeout=30_000)
 
         # The two actions are mutually exclusive entries, not one label that changes:
         # a static label would claim the wrong state for half the rows.
