@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { clusterMetricsApi, rangeMetricsApi, type ClusterUsage, type MetricSeries } from '@kube-ai-hub/api-client';
+import { clusterMetricsApi, clusterStatusApi, rangeMetricsApi, type ClusterUsage, type MetricSeries } from '@kube-ai-hub/api-client';
 import { Icon, MetricCard, MetricRing, Panel, Progress, Skeleton } from '@kube-ai-hub/ui';
 import {
   ChartPanel,
@@ -155,8 +155,8 @@ function NodeReadinessBlock({ entry, data }: {
   const percent = ratio === undefined ? undefined : Math.round(ratio * 100);
   const used = formatOverviewValue(data[entry.used], entry.unit, t('node.list.cards'));
   const total = formatOverviewValue(data[entry.total], entry.unit, t('node.list.cards'));
-  // Full readiness is healthy; anything less is a warning, not a neutral colour. The
-  // ring and the bar share this tone so they cannot disagree.
+  // Full health is healthy; anything less is a warning, not a neutral colour. The ring
+  // and the bar share this tone so they cannot disagree.
   const tone = ratio === undefined ? 'auto' : ratio === 1 ? 'success' : 'warning';
   /*
    * Ring on the left, figures on the right, the pair centred in the block.
@@ -165,33 +165,54 @@ function NodeReadinessBlock({ entry, data }: {
    * middle of a panel that is stretched by its neighbour. Centring one visual unit —
    * ring, counts and rate read together — fills the height without inventing a spacer,
    * and the ratio it displays is the ring's own number rather than a second fact.
+   *
+   * The three figures and their names are 集群监控's node block exactly: 在线节点 /
+   * 全部节点 / 可调度, with the ring labelled 健康率. Two pages answering the same
+   * question must not name the same numbers differently, and a reader comparing them
+   * should be able to read across.
    */
   return <div className="flex min-w-0 flex-1 items-center gap-5" data-ai-id={`overview:usage-${entry.key}`}>
-    <MetricRing value={percent} aria-label={t('cluster.overview.nodeReadyRate')} tone={tone}
+    <MetricRing value={percent} aria-label={t('cluster.overview.nodeHealthRate')} tone={tone}
       className="size-24 shrink-0 sm:size-28">
       <span className="flex flex-col items-center leading-none">
         <span className="text-xl font-semibold tabular-nums" data-ai-field="ratio">
           {percent === undefined ? '-' : `${percent}%`}
         </span>
-        <span className="mt-1 text-[10px] font-normal opacity-80">{t('cluster.overview.nodeReadyRate')}</span>
+        <span className="mt-1 text-[10px] font-normal opacity-80">{t('cluster.overview.nodeHealthRate')}</span>
       </span>
     </MetricRing>
     <div className="flex min-w-0 flex-1 flex-col gap-3">
-      <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-1">
+      <dl className="grid min-w-0 grid-cols-3 gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <dt className="text-[11px] text-ai-fg-muted">{t('cluster.overview.readyNodes')}</dt>
-          <dd className="mt-1 whitespace-nowrap text-4xl font-semibold leading-none tabular-nums text-ai-fg" data-ai-field="used">
+          <dt className="text-[11px] text-ai-fg-muted">{t('cluster.monitor.status.onlineNodes')}</dt>
+          <dd className="mt-1 whitespace-nowrap text-3xl font-semibold leading-none tabular-nums text-ai-fg" data-ai-field="used">
             {used}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[11px] text-ai-fg-muted">{t('cluster.overview.total')}</dt>
-          <dd className="mt-1 whitespace-nowrap text-4xl font-semibold leading-none tabular-nums text-ai-fg-secondary" data-ai-field="total">
+          <dt className="text-[11px] text-ai-fg-muted">{t('cluster.monitor.status.allNodes')}</dt>
+          <dd className="mt-1 whitespace-nowrap text-3xl font-semibold leading-none tabular-nums text-ai-fg-secondary" data-ai-field="total">
             {total}
           </dd>
         </div>
+        {/*
+          * The strict count, printed beside the Ready pair so a cordoned node shows up
+          * as the gap between them instead of counting as healthy here and not on the
+          * node list. `data.nodeReady` already carries `nodes/stats.healthy` when that
+          * read succeeded (see `NodeSummaryPanel`), so this is the same number the ring
+          * is drawing.
+          */}
+        <div className="min-w-0">
+          <dt className="text-[11px] text-ai-fg-muted" title={t('cluster.monitor.status.schedulableHint')}>
+            {t('cluster.monitor.status.schedulableNodes')}
+          </dt>
+          <dd className="mt-1 whitespace-nowrap text-3xl font-semibold leading-none tabular-nums text-ai-fg"
+            data-ai-field="schedulable" data-ai-id="overview:node-summary:schedulable">
+            {data.nodeReady === undefined ? '-' : data.nodeReady}
+          </dd>
+        </div>
       </dl>
-      {percent === undefined ? null : <Progress value={percent} tone={tone} aria-label={t('cluster.overview.nodeReadyRate')} />}
+      {percent === undefined ? null : <Progress value={percent} tone={tone} aria-label={t('cluster.overview.nodeHealthRate')} />}
       {/* Kept for the field-grid contract shared with the resource cards: nodes have no
           allocation concept, so the slot stays empty rather than inventing a value. */}
       <span className="sr-only" data-ai-field="allocated" />
@@ -208,9 +229,39 @@ export function NodeSummaryPanel({ cluster }: {
     refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: ({ signal }) => clusterMetricsApi(api).usage({ cluster, signal }),
   });
+  /*
+   * The strict node-health pair, from the same endpoint the node list's health ratio
+   * reads.
+   *
+   * `clusterMetricsApi.usage` answers `cluster_node_online`, i.e. `Ready=True` only —
+   * a cordoned node counts there and cannot take work. `nodes/stats.healthy` excludes
+   * cordoned nodes and pressure conditions, which is what 健康率 means on the node
+   * list, and the two pages have to agree on it. Sharing the key with the monitoring
+   * page's status band means one request serves both.
+   */
+  const health = useQuery({
+    queryKey: ['cluster-status', cluster, 'node-vendor-stats'],
+    queryFn: ({ signal }) => clusterStatusApi(api).nodeVendorStats({ cluster, signal }),
+    staleTime: 30_000,
+    retry: false,
+  });
   const entry = OVERVIEW_RESOURCES.find((resource) => resource.key === 'nodes')!;
+  /*
+   * The strict count when it is available, the metrics one otherwise.
+   *
+   * Falling back rather than showing `-` keeps the block useful on an installation
+   * whose `nodes/stats` is forbidden for this account; the label still says 健康率, and
+   * on a cluster with no cordoned or pressured nodes the two numbers are identical.
+   * The test is on the values, not on the response: an endpoint that answers 200 with
+   * an unexpected body yields `{}`, and spreading that in would blank the totals.
+   */
+  const strictHealthy = health.data?.['healthy'];
+  const strictTotal = health.data?.['total'];
+  const data = usage.data && strictHealthy !== undefined && strictTotal !== undefined
+    ? { ...usage.data, nodeReady: strictHealthy, nodeTotal: strictTotal }
+    : usage.data;
   return <Panel title={t('cluster.overview.nodeCount')} icon="nodes" titleLevel={2}
-    data-ai-id="overview:node-summary" aria-busy={usage.isFetching}
+    data-ai-id="overview:node-summary" aria-busy={usage.isFetching || health.isFetching}
     className="flex h-full min-w-0 flex-col"
     /*
      * `min-h` matches the ranking header, which is taller because it carries a select
@@ -226,8 +277,8 @@ export function NodeSummaryPanel({ cluster }: {
     {usage.isError ? <p role="alert" data-ai-id="overview:no-node-metrics" className="mb-3 text-sm text-ai-warning">
       {t('cluster.overview.noMetrics')}{usage.data ? ` · ${t('cluster.overview.staleValues')}` : ''}
     </p> : null}
-    {usage.isPending ? <Skeleton className="h-36" /> : usage.data
-      ? <NodeReadinessBlock entry={entry} data={usage.data} />
+    {usage.isPending ? <Skeleton className="h-36" /> : data
+      ? <NodeReadinessBlock entry={entry} data={data} />
       : null}
   </Panel>;
 }

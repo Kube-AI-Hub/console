@@ -1568,6 +1568,8 @@ export const zh = {
   'cluster.overview.resourceOverview': '集群资源总量与用量',
   'cluster.overview.readyNodes': '就绪节点',
   'cluster.overview.nodeReadyRate': '就绪率',
+  // 与集群监控的节点块同名同义：Ready 且未停止调度、无压力条件。
+  'cluster.overview.nodeHealthRate': '健康率',
   'cluster.overview.nodeReadyTrend': '就绪率趋势',
   'cluster.overview.selectTrend': '点击资源查看趋势',
   'cluster.overview.trend': '使用率趋势',
@@ -2475,6 +2477,13 @@ export const zh = {
   'cluster.monitor.status.title': '集群状态',
   'cluster.monitor.status.nodeOnline': '节点在线状态',
   'cluster.monitor.status.nodeOnlineHint': '在线节点占全部节点的比例；点击查看节点列表。',
+  // 与旧 console 的图例一致：两个大数字各自带名字，避免「正常 / 全部」被读成状态词。
+  'cluster.monitor.status.onlineNodes': '在线节点',
+  'cluster.monitor.status.allNodes': '全部节点',
+  // 节点页的健康比例用的是「可调度」口径（排除 cordon 与压力条件），与这里只读 Ready
+  // 的在线数不是同一个问题，所以两个数都显示。
+  'cluster.monitor.status.schedulableNodes': '可调度',
+  'cluster.monitor.status.schedulableHint': '可正常调度新容器组的节点数：Ready 且未被停止调度、且无内存/磁盘/进程/网络压力。与节点页的健康比例同口径。',
   'cluster.monitor.status.nodeUnreportedHint': '本集群未上报节点数，这不代表节点数为 0。',
   'cluster.monitor.status.nodeEmpty': '暂无节点',
   'cluster.monitor.status.nodeEmptyHint': '集群已就绪但尚未加入任何节点；节点加入后这里会显示在线比例。',
@@ -5914,6 +5923,7 @@ export const en: Record<LocaleKey, string> = {
   'cluster.overview.resourceOverview': 'Cluster resource capacity and usage',
   'cluster.overview.readyNodes': 'Ready nodes',
   'cluster.overview.nodeReadyRate': 'Ready rate',
+  'cluster.overview.nodeHealthRate': 'Health rate',
   'cluster.overview.nodeReadyTrend': 'Readiness trend',
   'cluster.overview.selectTrend': 'Select a resource to inspect its trend',
   'cluster.overview.trend': 'Usage trend',
@@ -6788,6 +6798,10 @@ export const en: Record<LocaleKey, string> = {
   'cluster.monitor.status.title': 'Cluster status',
   'cluster.monitor.status.nodeOnline': 'Node online status',
   'cluster.monitor.status.nodeOnlineHint': 'Online nodes as a share of all nodes; click to open the node list.',
+  'cluster.monitor.status.onlineNodes': 'Online nodes',
+  'cluster.monitor.status.allNodes': 'All nodes',
+  'cluster.monitor.status.schedulableNodes': 'Schedulable',
+  'cluster.monitor.status.schedulableHint': 'Nodes that can accept new pods: Ready, not cordoned, and free of memory/disk/PID/network pressure. Same definition as the node list health ratio.',
   'cluster.monitor.status.nodeUnreportedHint': 'This cluster does not report node counts. That is not the same as zero nodes.',
   'cluster.monitor.status.nodeEmpty': 'No nodes yet',
   'cluster.monitor.status.nodeEmptyHint': 'The cluster is ready but no node has joined; the online ratio appears once a node joins.',

@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ApiError, clusterApi, clusterStatusApi, type ClusterModule } from '@kube-ai-hub/api-client';
 import { actionProps } from '@kube-ai-hub/ai-surface';
-import { AiButton, Badge, MetricCard, Panel, Skeleton, TREND_SERIES_COLORS } from '@kube-ai-hub/ui';
+import { AiButton, Badge, MetricCard, MetricRing, Panel, Progress, Skeleton, TREND_SERIES_COLORS } from '@kube-ai-hub/ui';
 /*
  * DonutChart lives on a subpath, not the barrel: it carries recharts, whose React
  * resolves from ai-kit's own install. Re-exporting it from the barrel pulled that
  * second React into every page and test that imports a Button.
  */
-import { PieChart, ProgressRing } from '@kube-ai-hub/ui/charts';
+import { PieChart } from '@kube-ai-hub/ui/charts';
 import type { LocaleKey } from '@kube-ai-hub/locales';
 import { useT } from '@/i18n';
 import { api as apiClient } from '@/api';
@@ -268,9 +268,18 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
           title={t('cluster.monitor.status.nodeOnline')}
           icon="nodes"
           titleLevel={3}
-          className="h-full"
+          /*
+           * `flex flex-col` on the section, not only `h-full`.
+           *
+           * `Panel` puts `bodyClassName` on its inner `<div>`; that div can only
+           * stretch to the card's height if the section itself is a column flex box.
+           * With just `h-full` the body was 128px tall inside a 369px card and the
+           * content sat at the top with ~150px of empty space below it — which is what
+           * "not vertically centred" looked like.
+           */
+          className="flex h-full flex-col"
           headerClassName="min-h-[52px]"
-          bodyClassName="flex flex-1 flex-col gap-3"
+          bodyClassName="flex flex-1 flex-col justify-center gap-3"
           data-ai-id="cluster-monitor:overview:node-ring"
           data-ai-state={surfaceStateOf(nodeState)}
         >
@@ -297,7 +306,20 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
             </div>
           ) : null}
           {nodeState === 'ready' && nodeStatus?.totalNodes !== undefined && nodeStatus.healthyNodes !== undefined ? (
-            <NodeOnlineBody cluster={cluster} healthy={nodeStatus.healthyNodes} total={nodeStatus.totalNodes} />
+            <NodeOnlineBody
+              cluster={cluster}
+              healthy={nodeStatus.healthyNodes}
+              total={nodeStatus.totalNodes}
+              /*
+               * `nodes/stats.healthy` is the stricter count: it excludes cordoned
+               * nodes and nodes with a pressure condition (`getNodeStatus` in
+               * kube-server), while `healthyNodes` above only reads `Ready=True`.
+               * Both are shown so a cordoned node is visible as the gap between them
+               * instead of silently counting as healthy on this card and not on the
+               * node list.
+               */
+              schedulable={vendorStats.data?.['healthy']}
+            />
           ) : null}
         </Panel>
 
@@ -306,9 +328,10 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
           title={t('cluster.monitor.status.vendor')}
           icon="gpu"
           titleLevel={3}
-          className="h-full"
+          /* Same column-flex section as the node card: see the note there. */
+          className="flex h-full flex-col"
           headerClassName="min-h-[52px]"
-          bodyClassName="flex flex-1 flex-col gap-3"
+          bodyClassName="flex flex-1 flex-col justify-center gap-3"
           data-ai-id="cluster-monitor:overview:vendor-donut"
           data-ai-state={surfaceStateOf(vendorState)}
         >
@@ -331,33 +354,18 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
             </div>
           ) : null}
           {vendorState === 'ready' ? (
-            <div className="flex flex-1 flex-col justify-center gap-3">
-              {/*
-                The ring is drawn by the shared PieChart in donut mode; the rows are the
-                host's own because they carry a count and a share as well as a name, and
-                because the agent contract wants one stable handle per vendor. Passing
-                showLegend={false} keeps the chart from printing a second, thinner list.
-                The ring is thin (a band, not a disc) so the total in the hole reads as a
-                caption rather than as a value competing with the ring.
-              */}
-              <PieChart
-                slices={segments}
-                label={t('cluster.monitor.status.vendor')}
-                emptyText={t('cluster.monitor.status.vendorEmpty')}
-                formatValue={(value) => String(value)}
-                showLegend={false}
-                donut
-                thickness={0.22}
-                size={132}
-                centerLabel={
-                  <span className="flex flex-col items-center leading-tight">
-                    <span className="text-base font-semibold tabular-nums text-ai-fg" data-ai-id="cluster-monitor:overview:vendor-donut:total">
-                      {vendorTotal}
-                    </span>
-                  </span>
-                }
-              />
-              <ul className="flex flex-col gap-2" data-ai-id="cluster-monitor:overview:vendor-donut:legend">
+            /*
+             * List on the left, ring on the right — the old console's arrangement
+             * (`.vendorList` beside `.pieChart`).
+             *
+             * Stacked vertically the rows were one 20px line under a 132px ring, so
+             * the block was mostly empty width. Side by side the list uses the card's
+             * height and the ring anchors the right edge. The list takes the flexible
+             * share rather than the old console's fixed 240px: this card is narrower
+             * than the old one, and a fixed list would squeeze the ring under 180px.
+             */
+            <div className="flex flex-1 flex-row items-center gap-4">
+              <ul className="flex min-w-0 flex-1 flex-col gap-2" data-ai-id="cluster-monitor:overview:vendor-donut:legend">
                 {vendors.map((row, index) => (
                   <VendorRow
                     key={row.vendor}
@@ -368,6 +376,32 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
                   />
                 ))}
               </ul>
+              {/*
+                * The ring is drawn by the shared PieChart in donut mode; the rows are the
+                * host's own because they carry a count and a share as well as a name, and
+                * because the agent contract wants one stable handle per vendor. Passing
+                * showLegend={false} keeps the chart from printing a second, thinner list.
+                * The ring is thin (a band, not a disc) so the total in the hole reads as a
+                * caption rather than as a value competing with the ring.
+                */}
+              <PieChart
+                slices={segments}
+                label={t('cluster.monitor.status.vendor')}
+                emptyText={t('cluster.monitor.status.vendorEmpty')}
+                formatValue={(value) => String(value)}
+                showLegend={false}
+                donut
+                thickness={0.22}
+                size={132}
+                className="shrink-0"
+                centerLabel={
+                  <span className="flex flex-col items-center leading-tight">
+                    <span className="text-base font-semibold tabular-nums text-ai-fg" data-ai-id="cluster-monitor:overview:vendor-donut:total">
+                      {vendorTotal}
+                    </span>
+                  </span>
+                }
+              />
             </div>
           ) : null}
         </Panel>
@@ -436,56 +470,119 @@ export function ClusterStatusSection({ cluster, live }: ClusterStatusSectionProp
 }
 
 /** The node ratio as the card body: a ring, the raw counts and the way to the node list. */
+/**
+ * The node ratio as the card body, laid out the way 集群概览 draws 节点数.
+ *
+ * Ring on the left, figures on the right, the pair centred in the block: one visual
+ * unit — ring, counts and rate read together — instead of the vertical stack this
+ * block used to be, which left roughly a third of the card empty on each side once
+ * the panel stretched to its neighbours' height.
+ *
+ * The three figures and their names are 集群概览's block exactly: 在线节点 / 全部节点 /
+ * 可调度, with the ring labelled 健康率. Both pages answer "how many nodes can take
+ * work", so two sets of names for the same three facts would make a reader compare
+ * numbers that looked like different measurements.
+ */
 function NodeOnlineBody({
   cluster,
   healthy,
   total,
+  schedulable,
 }: {
   cluster: string;
   healthy: number;
   total: number;
+  /**
+   * Nodes that can accept new pods, from `nodes/stats`.
+   *
+   * `undefined` means the read failed or is still in flight: the row prints `-` rather
+   * than repeating the Ready count, because "all ready nodes are schedulable" is a
+   * claim this card has not verified.
+   */
+  schedulable?: number | undefined;
 }): React.ReactElement {
   const t = useT();
+  /*
+   * The ring is the **health** rate, not the Ready rate.
+   *
+   * `healthy / total` counts `Ready=True`, which includes cordoned nodes. The number
+   * the ring shows is the strict one — the same count the node list calls 健康率 and
+   * `nodes/stats` computes — so the two pages cannot disagree about "how much of this
+   * cluster can take work". Falling back to the Ready ratio when the strict read is
+   * unavailable keeps the ring populated on an installation where `nodes/stats` is
+   * forbidden for this account.
+   */
+  const healthBase = schedulable ?? healthy;
+  const percent = Math.round((healthBase / total) * 100);
+  const tone = healthBase === total ? 'success' : 'warning';
   return (
     <Link
       to="/kube-frontend/clusters/$cluster/nodes"
       params={{ cluster }}
-      className="flex flex-1 flex-col items-center justify-center gap-3 rounded-ai-md p-2 transition-colors duration-ai-fast hover:bg-ai-surface-2"
+      className="flex min-w-0 flex-1 items-center gap-5 rounded-ai-md p-2 transition-colors duration-ai-fast hover:bg-ai-surface-2"
       {...actionProps('cluster-monitor:overview:node-ring:link')}
     >
-      <ProgressRing
-        used={healthy}
-        total={total}
-        label={t('cluster.monitor.status.nodeOnline')}
-        labels={{ used: t('cluster.monitor.status.healthy'), free: t('cluster.monitor.status.unhealthy') }}
-        tone={healthy === total ? 'success' : 'warning'}
-        size={112}
-        centerLabel={
-          <span className="flex flex-col items-center leading-tight">
-            {/*
-              * The percentage keeps its own handle: it is the number a reader compares
-              * across clusters, and the agent contract already addresses it by this id.
-              */}
-            <span
-              className="text-lg font-semibold tabular-nums text-ai-fg"
-              data-ai-id="cluster-monitor:overview:node-ring:value"
-            >
-              {formatPercent(healthy, total)}
-            </span>
+      <MetricRing value={percent} aria-label={t('cluster.overview.nodeHealthRate')} tone={tone}
+        className="size-24 shrink-0 sm:size-28" data-ai-id="cluster-monitor:overview:node-ring:gauge">
+        <span className="flex flex-col items-center leading-none">
+          {/*
+            * The percentage keeps its own handle: it is the number a reader compares
+            * across clusters, and the agent contract already addresses it by this id.
+            */}
+          <span className="text-xl font-semibold tabular-nums" data-ai-id="cluster-monitor:overview:node-ring:value">
+            {formatPercent(healthBase, total)}
           </span>
-        }
-        data-ai-id="cluster-monitor:overview:node-ring:gauge"
-      />
-      <div className="flex flex-col items-center gap-1">
+          <span className="mt-1 text-[10px] font-normal opacity-80">{t('cluster.overview.nodeHealthRate')}</span>
+        </span>
+      </MetricRing>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <dl className="grid min-w-0 grid-cols-3 gap-x-3 gap-y-1">
+          <div className="min-w-0">
+            <dt className="text-[11px] text-ai-fg-muted">{t('cluster.monitor.status.onlineNodes')}</dt>
+            <dd className="mt-1 whitespace-nowrap text-3xl font-semibold leading-none tabular-nums text-ai-fg" data-ai-field="used">
+              {healthy}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] text-ai-fg-muted">{t('cluster.monitor.status.allNodes')}</dt>
+            <dd className="mt-1 whitespace-nowrap text-3xl font-semibold leading-none tabular-nums text-ai-fg-secondary" data-ai-field="total">
+              {total}
+            </dd>
+          </div>
+          {/*
+            * Ready and schedulable are different questions, so both are shown.
+            *
+            * `healthyNodes` counts `Ready=True` only; a cordoned node or one with a
+            * memory/disk pressure condition is still "online" but cannot take new
+            * pods. The node list's health ratio is the stricter one (`nodes/stats`
+            * counts a node only when it is Ready *and* schedulable *and* pressure-free),
+            * and a reader comparing the two pages would otherwise see two different
+            * "healthy" numbers with no way to tell why. Showing the pair makes the gap
+            * itself the information: 3 在线 / 2 可调度 means one node is cordoned.
+            */}
+          <div className="min-w-0">
+            <dt className="text-[11px] text-ai-fg-muted" title={t('cluster.monitor.status.schedulableHint')}>
+              {t('cluster.monitor.status.schedulableNodes')}
+            </dt>
+            <dd className="mt-1 whitespace-nowrap text-3xl font-semibold leading-none tabular-nums text-ai-fg"
+              data-ai-field="schedulable" data-ai-id="cluster-monitor:overview:node-ring:schedulable">
+              {schedulable ?? '-'}
+            </dd>
+          </div>
+        </dl>
+        <Progress value={percent} tone={tone} aria-label={t('cluster.overview.nodeHealthRate')} />
         {/*
-         * The counts are printed beside the ring, not inside it: the ring answers
-         * "what share" and the pair answers "how many", and a 3/3 inside a 100% ring
-         * would repeat the same fact.
-         */}
-        <span className="text-xl font-semibold tabular-nums text-ai-fg" data-ai-id="cluster-monitor:overview:node-ring:count">
+          * The pair as one string, kept for the agent contract.
+          *
+          * `MONITOR-01` reads `:node-ring:count` expecting `1/1`. The visible figures
+          * are now three large numbers (the layout the overview uses), so the combined
+          * form lives here rather than disappearing: an automation that asks "how many
+          * of how many" still gets one answer, and the card's own `aria-label` carries
+          * the same sentence for a screen reader.
+          */}
+        <span className="sr-only" data-ai-id="cluster-monitor:overview:node-ring:count">
           {healthy}/{total}
         </span>
-        <p className="text-center text-xs text-ai-fg-muted">{t('cluster.monitor.status.nodeOnlineHint')}</p>
       </div>
     </Link>
   );
@@ -517,6 +614,16 @@ function VendorRow({ vendor, count, total, color }: {
       >
         {count}
       </span>
+      {/*
+        * The unit rides beside the count, not inside its handle.
+        *
+        * "1" alone left the reader guessing whether the number counted nodes, cards or
+        * ports — the block is about nodes, but the same row shape exists for GPUs
+        * elsewhere on the page. Keeping `:count` a bare number preserves the
+        * automation contract (`toHaveTextContent('3')` and numeric comparisons); the
+        * visible pair reads "1 节点".
+        */}
+      <span className="shrink-0 text-xs text-ai-fg-muted">{t('cluster.overview.nodes')}</span>
       <span
         className="w-12 text-right text-xs tabular-nums text-ai-fg-muted"
         data-ai-id={'cluster-monitor:overview:vendor:' + vendor + ':percent'}

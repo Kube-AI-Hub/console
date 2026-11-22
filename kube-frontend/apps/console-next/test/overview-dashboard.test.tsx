@@ -158,7 +158,16 @@ describe('overview dashboard', () => {
     expect(screen.getByRole('link', { name: '查看全部节点' })).toHaveAttribute('href', '/kube-frontend/clusters/host/nodes');
     expect(view.container.querySelector('[data-ai-id="overview:node-summary"]')!.querySelectorAll('button')).toHaveLength(0);
     expect(calls.filter((url) => url.searchParams.has('start') && url.searchParams.get('metrics_filter')?.includes('cluster_node_'))).toHaveLength(0);
-    expect(calls.filter((url) => !url.searchParams.has('start'))).toHaveLength(1);
+    /*
+     * Two instant reads, and they answer different questions: the cluster usage
+     * snapshot (cores, memory, pods) and `nodes/stats` (how many nodes can actually take
+     * work). The block used to read only the first and call its `Ready=True` count
+     * "healthy"; a cordoned node is Ready and cannot accept pods, so the strict count is
+     * a second read rather than a duplicate.
+     */
+    const instant = calls.filter((url) => !url.searchParams.has('start'));
+    expect(instant).toHaveLength(2);
+    expect(instant.some((url) => url.pathname.endsWith('/nodes/stats'))).toBe(true);
     expect(screen.queryByRole('button', { name: '节点' })).toBeNull();
   });
   it('polls every 30 seconds, pauses, and does not poll while hidden or after unmount', async () => {

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { rangeMetricsApi, type MetricSeries } from '@kube-ai-hub/api-client';
-import { Icon, MetricCard, Skeleton, TREND_SERIES_COLORS, type IconName } from '@kube-ai-hub/ui';
+import { Icon, MetricCard, MetricRing, Skeleton, TREND_SERIES_COLORS, type IconName } from '@kube-ai-hub/ui';
 import { ChartPanel, type TimeRange } from '@kube-ai-hub/ui/charts';
 import type { LocaleKey } from '@kube-ai-hub/locales';
 import { useT } from '@/i18n';
@@ -327,7 +327,21 @@ export function ClusterOverviewTab({
                   <MetricCard
                     key={spec.key}
                     label={t(spec.labelKey)}
-                    icon={<Icon name={USAGE_ICON[spec.key] ?? 'computing'} size={18} />}
+                    /*
+                     * The leading slot is a percentage ring, not a bare glyph.
+                     *
+                     * The old console drew each of these seven rows as a 40px
+                     * `SimpleCircle` beside the figure; a plain icon said "this row is
+                     * CPU" but not "how full". The ring carries the same icon in its hole
+                     * so the row is still scannable by category, and the arc answers the
+                     * question the row exists for. `MetricRing` renders an unknown value
+                     * as a bare track — a missing metric must not read as 0%.
+                     */
+                    figure={<MetricRing
+                      value={pair && pair.total > 0 ? (pair.used / pair.total) * 100 : undefined}
+                      aria-label={t(spec.labelKey)} className="size-10">
+                      <Icon name={USAGE_ICON[spec.key] ?? 'computing'} size={16} />
+                    </MetricRing>}
                     /*
                      * The `:value` handle stays on the figure itself.
                      *
