@@ -75,6 +75,17 @@ export function expectedConfirmation(names: string[]): string {
  * - `argo` confirms a selection containing `argo`; `arg` does too.
  * - `3` confirms nothing: a number is not part of any name, so the shortcut is closed.
  * - Whitespace and case are ignored, because both are transcription noise, not intent.
+ *
+ * The asymmetry is deliberate and was confirmed with the product owner (2026-11-22):
+ * **one object stays strict**. With a single target there is nothing to disambiguate and
+ * nothing too long to copy, so a prefix buys no convenience and only weakens the check —
+ * `web` would delete `web-config` without the reader ever having read the name. A batch is
+ * different in kind: the names are long enough that verbatim typing is not a real option,
+ * and part of a name still proves the reader looked at the list.
+ *
+ * Do not "unify" the two branches: making a single delete accept a prefix removes the
+ * friction it exists for, and making a batch require every name restores a confirm button
+ * that nobody can reach.
  */
 export function isConfirmationValid(names: string[], typed: string): boolean {
   const text = typed.trim().toLowerCase();

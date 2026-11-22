@@ -35,11 +35,23 @@ describe('expectedConfirmation', () => {
 });
 
 describe('isConfirmationValid', () => {
-  it('keeps one object strict', () => {
+  it('keeps one object strict, deliberately unlike a batch', () => {
+    /*
+     * Confirmed with the product owner (2026-11-22): a single delete is not relaxed to
+     * accept a prefix. There is nothing to disambiguate and nothing too long to copy, so a
+     * prefix buys no convenience and only weakens the check — `web` would delete
+     * `web-config` without the reader ever having read the name.
+     *
+     * The next case shows the batch accepting exactly that same prefix. The asymmetry is
+     * the point; do not "unify" them.
+     */
     expect(isConfirmationValid(['web-config'], 'web-config')).toBe(true);
-    // A prefix is not the name; for a single object there is nothing to disambiguate.
     expect(isConfirmationValid(['web-config'], 'web')).toBe(false);
+    expect(isConfirmationValid(['web-config'], 'web-')).toBe(false);
     expect(isConfirmationValid(['web-config'], '')).toBe(false);
+
+    // Same fragment, same name — accepted only because the selection is a batch.
+    expect(isConfirmationValid(['web-config', 'db-config'], 'web')).toBe(true);
   });
 
   it('lets a batch match part of any selected name', () => {
