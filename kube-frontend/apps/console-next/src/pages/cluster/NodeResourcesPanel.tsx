@@ -11,6 +11,7 @@ import { resolveRange, type TimeRange } from '@kube-ai-hub/ui/charts';
 import { api } from '@/api';
 import { useT } from '@/i18n';
 import { useResourceListState } from '@/components/resource/useResourceListState';
+import { useColumnVisibility } from '@/components/resource/useColumnVisibility';
 import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatAge, formatDuration, formatTimestamp } from '@/lib/time';
 import { eventReasonText, eventTypeLabel, statusLabel } from '@/lib/status';
@@ -385,8 +386,7 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
     refresh: { label: t('common.refresh'), aiId: `node-${kind}:refresh`, busy: query.isFetching },
     // Only the identity column is permanent; the four readings can be hidden, which is
     // how a narrow screen keeps name / project / status.
-    columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: `node-${kind}:columns` },
-    columns: kind === 'pods' ? podColumns : [
+    columnVisibility: { label: t('node.list.columns'), resetLabel: t('node.list.resetColumns'), aiId: `node-${kind}:columns` },    columns: kind === 'pods' ? podColumns : [
       /*
        * The old console's event card, column for column: 类型 / 原因 / 来源 / 消息,
        * plus one time column that carries both facts.
@@ -506,6 +506,17 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
   };
 
   /*
+   * The column chooser needs a host to own the selection.
+   *
+   * The schema declared `columnVisibility` without either half of the wiring, so the
+   * chooser rendered as an empty panel — `column-visibility-contract` caught it. The key
+   * includes `kind` because pods and events have different column sets; sharing one
+   * preference would hide a column the other list does not have.
+   */
+  const columnKeys = React.useMemo(() => schema.columns.map((column) => column.key), [schema]);
+  const columnVisibility = useColumnVisibility(`node-${kind}`, columnKeys);
+
+  /*
    * One notice for both monitoring failures.
    *
    * The current-value read and the trend read are separate requests, but a reader who
@@ -535,6 +546,10 @@ export function NodeResourcesPanel({ cluster, node, kind }: { cluster: string; n
         <ResourceList schema={schema} rows={pageRows}
           loading={query.isPending} searchValue={list.keyword} onSearchChange={list.setKeyword}
           refreshing={query.isFetching && !query.isPending}
+          {...(columnVisibility.visibleColumnKeys
+            ? { visibleColumnKeys: columnVisibility.visibleColumnKeys }
+            : {})}
+          onVisibleColumnsChange={columnVisibility.setVisibleColumnKeys}
           {...(kind === 'pods' ? {
             filters: { project: projectFilter, status: statusFilter },
             onFiltersChange: (next: Record<string, string>) => {

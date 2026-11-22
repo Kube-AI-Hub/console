@@ -145,7 +145,7 @@ export function LabelValueDialog({ cluster, node, labelKey, onClose, onSaved }: 
         {...{ 'data-ai-id': 'node-metadata:value:submit' }}>{t('common.save')}</Button>
     </div>}>
     <div className="flex flex-col gap-3" data-ai-id="node-metadata:value:dialog"
-      data-ai-state={fresh.loading ? 'loading' : fresh.error ? 'error' : 'ready'}>
+      data-ai-state={fresh.loading ? 'loading' : fresh.error ? 'error' : fresh.refreshing ? 'refreshing' : 'ready'}>
       <Alert tone="info">{t('node.labels.warning')}</Alert>
       {fresh.error ? <p role="alert" className="text-sm text-ai-danger" data-ai-id="node-metadata:value:load-error">
         {fresh.error instanceof ApiError ? fresh.error.message : t('error.unknown')}

@@ -324,7 +324,7 @@ function LabelDeleteDialog({ cluster, node, labelKey, onClose, onSaved }: {
         {...actionProps('node-metadata:labels:delete:confirm')} onClick={confirm}>{t('common.delete')}</Button>
     </div>}>
     <div className="flex flex-col gap-2" data-ai-id="node-metadata:labels:delete:dialog"
-      data-ai-state={fresh.loading ? 'loading' : fresh.error ? 'error' : 'ready'}>
+      data-ai-state={fresh.loading ? 'loading' : fresh.error ? 'error' : fresh.refreshing ? 'refreshing' : 'ready'}>
       {fresh.loading ? <Skeleton className="h-12" /> : null}
       {fresh.error ? <p role="alert" className="text-sm text-ai-danger">
         {fresh.error instanceof ApiError ? fresh.error.message : t('error.unknown')}</p> : null}

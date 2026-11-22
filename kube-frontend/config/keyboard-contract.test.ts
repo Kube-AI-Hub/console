@@ -74,24 +74,41 @@ function openingTag(source: string, start: number): string {
   return source.slice(start, start + 400);
 }
 
-/** Every opening tag of a non-interactive element that carries an `onClick`. */
+/**
+ * Every opening tag of a non-interactive element that carries an `onClick` without a
+ * keyboard equivalent.
+ *
+ * A clickable `<tr>` or `<div>` is not wrong by itself — a whole-row target is often the
+ * better affordance, and it is how the node's container list lets a reader open a container
+ * from anywhere in the row. What is wrong is making it reachable by mouse only: without
+ * `tabIndex` the element never takes focus, and without `onKeyDown` Enter and Space do
+ * nothing, so a keyboard user cannot open the row at all.
+ *
+ * So the rule is "clickable implies focusable and operable", not "never click a div".
+ * Elements that also carry `role="button"` are treated the same way — a role does not add
+ * keyboard behaviour, it only announces one that has to exist.
+ */
 function clickableNonInteractive(source: string): string[] {
   const found: string[] = [];
   for (const match of source.matchAll(/<(div|span|li|td|tr)\b/g)) {
     const tag = openingTag(source, match.index ?? 0);
-    if (/\bonClick\b/.test(tag)) found.push(tag.slice(0, 100));
+    if (!/\bonClick\b/.test(tag)) continue;
+    const focusable = /\btabIndex=/.test(tag);
+    const operable = /\bonKeyDown\b/.test(tag);
+    if (focusable && operable) continue;
+    found.push(tag.slice(0, 120));
   }
   return found;
 }
 describe('keyboard and focus', () => {
-  it('never puts a click handler on a non-interactive element', () => {
+  it('makes every clickable non-interactive element focusable and operable', () => {
     const offenders: string[] = [];
     for (const { relative, source } of files) {
       for (const tag of clickableNonInteractive(source)) offenders.push(`${relative}: ${tag}`);
     }
     expect(
       offenders,
-      `以下位置把点击挂在非交互元素上——键盘用户无法触达：\n${offenders.join('\n')}`,
+      `以下位置把点击挂在非交互元素上，却没有键盘等价（需要 tabIndex + onKeyDown）——键盘用户无法触达：\n${offenders.join('\n')}`,
     ).toEqual([]);
   });
 

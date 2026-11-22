@@ -143,8 +143,24 @@ export function NodePodContainersList({
                   const reason = container.state.reason;
                   return (
                     <tr key={container.name}
-                      className="cursor-pointer border-t border-ai-line align-top transition-colors duration-ai-fast hover:bg-ai-surface-2"
+                      className="cursor-pointer border-t border-ai-line align-top transition-colors duration-ai-fast hover:bg-ai-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring focus-visible:ring-inset"
                       data-ai-row={container.name}
+                      /*
+                       * The row is a button in everything but markup: it opens the
+                       * container's page from anywhere in it. `tabIndex` + `onKeyDown`
+                       * are what make that true for a keyboard too — without them the row
+                       * never takes focus and Enter does nothing, so a mouse-free reader
+                       * can only reach the name link. `role` announces the affordance;
+                       * it does not supply the behaviour, which is why both are here.
+                       */
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        // Space would scroll the dialog; Enter/Space both activate.
+                        event.preventDefault();
+                        navigate({ to: detailUrl(container) });
+                      }}
                       onClick={() => navigate({ to: detailUrl(container) })}>
                       {/*
                         * The whole row opens the container's page, not just its name.

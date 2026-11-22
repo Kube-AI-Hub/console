@@ -30,8 +30,21 @@ export interface FreshNode {
   node: NodeDetail | undefined;
   /** The read failed; `error` says why. */
   error: unknown;
-  /** Still reading. The dialog shows a skeleton rather than an editable form. */
+  /**
+   * The first read is still in flight — there is nothing to show yet.
+   *
+   * Only the first read. `isPending || isFetching` folded the first load and a refetch into
+   * one flag, so a surface could not tell "no data yet" from "showing the previous answer
+   * while re-reading", and the two looked identical: a skeleton either replaced the form on
+   * every retry, or never appeared at all. The two are separate flags below.
+   */
   loading: boolean;
+  /**
+   * A refetch is in flight while the previous answer is still on screen.
+   *
+   * What a surface marks as `refreshing`; it keeps its content and dims it.
+   */
+  refreshing: boolean;
   /**
    * Read again, keeping whatever the reader has typed.
    *
@@ -59,7 +72,8 @@ export function useFreshNode({ cluster, name }: { cluster: string; name: string 
   return {
     node: query.data,
     error: query.error,
-    loading: query.isPending || query.isFetching,
+    loading: query.isPending,
+    refreshing: query.isFetching && !query.isPending,
     reload: () => query.refetch().then((result) => result.data, () => undefined),
   };
 }
