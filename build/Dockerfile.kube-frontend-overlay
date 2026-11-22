@@ -27,6 +27,20 @@ FROM ${BASE}
 # The bundled server: `dist/server.js` becomes the file the entrypoint runs.
 COPY dist/server.js /opt/kubesphere/console/server/server.js
 
+# The old console's webpack output: every hashed `*.js` / `*.css` / locale JSON the
+# SPA shell loads. `server/views/index.html` renders `dist/manifest.json`, so the two
+# have to come from the same build.
+#
+# It used to be reused from the base image, on the assumption that `src/` never
+# changed. That assumption broke the deploy twice (2026-11-22): a fix in
+# `src/pages/clusters/containers/Nodes/index.jsx` was committed and the image was
+# rebuilt, but the live page kept throwing the error the fix addressed — the base
+# image still carried the pre-fix bundle and nothing ever overwrote it.
+#
+# Copied as a whole directory rather than file by file: the names are content-hashed
+# and change on every build, so a file list would go stale on the next commit.
+COPY dist/ /opt/kubesphere/console/dist/
+
 # Static assets the server reads from disk: locales, views, the sample app and the
 # config it merges `local_config.yaml` over.
 COPY server/config.yaml /opt/kubesphere/console/server/config.yaml

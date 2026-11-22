@@ -1,14 +1,27 @@
 # Context for `build/Dockerfile.kube-frontend-overlay`.
 #
-# The overlay copies four things and nothing else, so the context is deliberately
+# The overlay copies five things and nothing else, so the context is deliberately
 # tiny: everything below is excluded, and the Dockerfile's COPY lines are the
 # allow-list. Without this file the repo's own `.dockerignore` applies — and it
 # excludes `dist`, which is exactly where the server bundle lives.
+#
+# **`dist/**`, not `dist/`.** A bare `!dist/` re-includes the directory entry but not
+# the files inside it: the leading `*` still matches every file and the last matching
+# pattern wins. Measured 2026-11-22 — an image built with `!dist/` carried the base
+# image's 22 `dist/*.js` byte for byte while the local build had 23 and a new
+# `main.<hash>.js`; `COPY dist/` had matched nothing at all.
+#
+# That is also how a fix in `src/` failed to ship twice: the old console's assets were
+# never in the build context, so the base image's pre-fix bundle kept being served.
+#
+# `dist/kube-frontend` is excluded here because it is copied from `.build/` by its own
+# line; letting the stale copy in the working tree through would shadow the new one.
 *
-!dist/server.js
+!dist/**
+dist/kube-frontend/**
 !server/config.yaml
 !server/locales/
 !server/views/
 !server/sample/
 !server/public/
-!.build/kube-frontend/dist/
+!.build/kube-frontend/dist/**
