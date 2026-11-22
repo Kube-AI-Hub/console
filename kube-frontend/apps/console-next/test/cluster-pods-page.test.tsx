@@ -249,11 +249,15 @@ describe('集群级容器组的资源列', () => {
     await waitFor(() => expect(cell('cluster-pods:requests:accel-0:cambricon.com/mlu370')).not.toBeNull());
 
     const card = cell('cluster-pods:requests:accel-0:cambricon.com/mlu370');
-    // A 140px cell cannot hold `MLU370 - Cambricon/寒武纪`: the short form keeps the model
-    // and the vendor, and the full name stays reachable through `title`.
+    /*
+     * A 140px cell cannot hold `MLU370 - Cambricon/寒武纪`, and appending the vendor as
+     * `MLU370（寒武纪）` is longer than the value it qualifies. The cell shows the model
+     * alone; the vendor lives in `title`, which is the only place it is still spelled out.
+     */
     expect(card?.textContent).toContain('MLU370');
-    expect(card?.textContent).toContain('寒武纪');
+    expect(card?.textContent).not.toContain('寒武纪');
     expect(card?.textContent).toContain('卡');
+    expect(card?.getAttribute('title')).toContain('MLU370 - Cambricon/寒武纪');
     // The vendor prefix must not be shown as a truncated tail on its own.
     expect(card?.textContent).not.toContain('cambricon.com/mlu370');
 
