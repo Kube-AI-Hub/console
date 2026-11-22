@@ -128,16 +128,30 @@ describe('overview completion', () => {
     expect(screen.getByRole('link', { name: '查看更多' })).toHaveAttribute('href', '/kube-frontend/clusters/host/monitor?tab=ranking&metric=node_load1');
   });
   it('filters component groups without changing the cluster', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json([
-      { name: 'api', namespace: 'kube-system', healthyBackends: 1, totalBackends: 1 },
-      { name: 'prometheus', namespace: 'kubesphere-monitoring-system', healthyBackends: 1, totalBackends: 1 },
-    ])));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.pathname.endsWith('/components')) {
+        return Response.json([
+          { name: 'api', namespace: 'kube-system', label: { component: 'kube-apiserver' }, healthyBackends: 1, totalBackends: 1 },
+          { name: 'prometheus', namespace: 'kubesphere-monitoring-system', label: { app: 'prometheus' }, healthyBackends: 1, totalBackends: 1 },
+        ]);
+      }
+      return Response.json({ metadata: { name: 'host' }, status: { configz: { monitoring: true, logging: true, devops: true } } });
+    }));
     mount(<ComponentsPage cluster="host" initialType="monitoring" />);
     await screen.findByText('prometheus');
     expect(screen.queryByText('api')).toBeNull();
-    // The page has two comboboxes (group filter and page size); name the one meant.
-    await userEvent.click(screen.getByRole('combobox', { name: '组件分类' }));
-    await userEvent.click(screen.getByRole('option', { name: '全部组件' }));
+    /*
+     * The group control is the statistics band's tile, not a toolbar dropdown.
+     *
+     * The old page put the modules in a row of buttons as its main navigation; the
+     * band restores that (DEC-04), so the assertion follows the control the reader
+     * actually clicks. The intent is unchanged: a group narrows the list, and
+     * "全部组件" clears it.
+     */
+    const all = document.querySelector<HTMLElement>('[data-stat-key="all"]');
+    expect(all).toBeTruthy();
+    await userEvent.click(all!);
     expect(await screen.findByText('api')).toBeInTheDocument();
   });
   it('does not store kubeconfig after closing and shows no retry for a forbidden response', async () => {

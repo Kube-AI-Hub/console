@@ -57,6 +57,10 @@ const withChooser = files.filter(({ source }) => source.includes('columnVisibili
 const SHARED_COLUMNS: Record<string, string> = {
   'pages/cluster/ProjectsPage.tsx': 'components/projects/projectColumns.tsx',
   'pages/workspace/WorkspaceProjectsPage.tsx': 'components/projects/projectColumns.tsx',
+  // The pod table: the node detail and the component detail draw the same columns, and
+  // the node tab's own schema declares the chooser while `podTableColumns` declares the
+  // hideable ones (one implementation, two consumers).
+  'pages/cluster/NodeResourcesPanel.tsx': 'pages/cluster/PodsTable.tsx',
 };
 
 function declaresHideable(relative: string, source: string): boolean {
