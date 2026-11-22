@@ -12,6 +12,7 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-06
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-07
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-08
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-09
 
 ## 概述
 
@@ -309,3 +310,40 @@ await userStore.create([{ username, roleRef: 'admin' }], {...})   // → POST �
 - 预读所有配额并随列表下发。N 个项目 N 个请求。
 
 **验证**：`test/project-row-actions.test.tsx` 断言点击前没有任何 `resourcequotas` 请求、点击后有、弹窗以现有配额为 placeholder；无配额时打开空表单。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-14 — 批量删除：选择与删除共用同一个谓词
+
+承接 `AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-09`。
+
+**为什么**：旧 console 的 `withList` 给每个列表页都挂了勾选列与「删除」批量操作（`src/components/HOCs/withList.js` 的 `defaultTableActions.selectActions`），本页迁移时漏了这一项。补的时候有一个容易做错的地方：**可勾选范围与可删除范围必须是同一件事**。
+
+如果勾选列对 `system-workspace` 的项目也出现，读者会勾上它、点批量删除、然后在弹窗里发现删不掉（或更糟：真的删掉了集群的 ingress）。所以两者共用一个 `deletable` 谓词：
+
+```ts
+const deletable = React.useCallback(
+  (row: NamespaceSummary) => row.workspace !== 'system-workspace' && !row.federated,
+  [],
+);
+// 行操作：visible: deletable
+// 勾选列：isRowSelectable: deletable
+```
+
+**做法**：
+1. `selection: 'multiple'` + `selectAiId: 'projects:select'`，`isRowSelectable: deletable`。行操作的 `visible` 用同一个函数，两条路径不会分叉。
+2. 批量按钮**常驻**、无选择时禁用——`ResourceList` 已经这么实现，理由写在组件里：缺失的控件与不存在的功能无法区分。
+3. 确认弹窗用 `DeleteDialog` 的批量模式：多选时要求输入**所选名称中的一个（或其一部分）**，不是数量。
+   数量确认的是「选了三个」，不是「选了这三个」——误选进来的第 4 行照样被删掉，而这正是核对名称要防的事。
+   旧 console 要求把 `selectNames.join(', ')` 全部逐字输入（`confirm !== resource` 才禁用），意图对但实际做不到；
+   取「名称的一部分」是同一意图下能真正完成的形式。单条删除仍是全等。
+4. 删除**串行**：`namespacesApi.remove` 逐个调用。批量删除在上游没有事务，并行只会让部分失败更难报。
+5. 选择在**视图变化时清空**：`useResourceListState` 的 `resetOn` 增加 `projectType` 与三个筛选值。分页 / 搜索 / 排序本来就会清（hook 内建），但切页签与改筛选只换行、不动那三项——不清空的话读者会删掉自己已经看不见的项目。
+
+**被否方案**：
+- 勾选列对全部行开放，删除时再过滤。读者会先建一个包含系统项目的选择，然后被弹窗拒绝；「能选但不能删」比「不能选」更糟。
+- 批量删除走一次 `Promise.all`。旧 console 用 `Promise.all`，但它的失败处理只是让整个弹窗报错；串行至少能让错误指向具体的那个项目。
+- 复用单条删除弹窗逐个弹。N 个项目 N 次确认，没人会这么做。
+- 用「数量」确认（本页最初的实现）。数量不是名称，无法证明读者看的是哪几行；`isConfirmationValid` 因此明确拒绝纯数字。
+
+**何时重新考虑**：若 apiserver 提供命名空间的批量删除端点（一次请求、部分失败可报告），改用该端点并保留数量确认。
+
+**验证**：`test/cluster-projects-list.test.tsx` 的 `bulk delete` 三例：`system-workspace` 的行没有勾选框（与行操作一致）、按钮常驻且无选择时禁用、确认要求输入数量且按名称串行发出两次 DELETE。

@@ -10,7 +10,7 @@ import { ensureConfigMapsRegistered, type ConfigMapSummary } from './queries';
 import { useConfigMapListController } from './controller';
 import { useProjectFilter, useProjectOptions } from '@/components/projects/useProjects';
 import { ConfigMapCreateDialog } from './ConfigMapCreateDialog';
-import { ConfigMapDeleteDialog } from './ConfigMapDeleteDialog';
+import { DeleteDialog } from '@/components/resource/DeleteDialog';
 import { formatTimestamp } from './format';
 import { ConfigMapEditInfoDialog, ConfigMapEditSettingsDialog } from './ConfigMapEditDialogs';
 import { toYaml } from './yaml';
@@ -398,10 +398,12 @@ const state = query.isPending ? 'loading' : query.isError ? 'error' : items.leng
       ) : null}
 
       {dialog.kind === 'delete' ? (
-        <ConfigMapDeleteDialog
+        <DeleteDialog
           open
           onOpenChange={(open) => !open && setDialog({ kind: 'none' })}
           names={dialog.names}
+          resource="configmaps"
+          noun={t('configmaps.title')}
           pending={remove.isPending}
           onConfirm={async () => {
             // This list is always scoped to one project, so its namespace is the answer.

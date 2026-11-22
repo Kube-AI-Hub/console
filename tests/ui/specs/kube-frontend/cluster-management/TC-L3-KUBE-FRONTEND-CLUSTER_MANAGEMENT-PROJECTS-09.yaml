@@ -1,0 +1,44 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-09
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: projects
+title: 项目列表 · 批量删除（勾选范围与确认方式）
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces'
+prd: prd/kube-frontend/cluster-management/projects.md
+design: design/kube-frontend/cluster-management/projects.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-PROJECTS-09
+
+story:
+- US2
+
+product: 项目列表提供勾选列与「批量删除」按钮，与旧 console 的 withList 一致。可勾选范围与单条删除完全相同；确认要求输入所选名称中的一个（或其一部分），删除按名称串行执行。
+preconditions:
+- 已登录，且有删除 namespaces 的权限
+- 准备两个未分配的临时项目（带时间戳），以及至少一个 system-workspace 下的项目
+steps:
+- 打开项目列表，读取「批量删除」按钮的可用状态
+- 勾选一个临时项目，再次读取按钮状态
+- 切到「系统项目」页签，检查 system-workspace 的项目行是否有勾选框
+- 切回「用户项目」，勾选两个临时项目，点「批量删除」
+- 读取确认弹窗的提示文案与输入框占位
+- 输入一个数量（如 2），再输入所选项目名称的一部分
+- 确认删除，等待完成后检查列表与两侧页签计数
+- 清理：确保临时项目已删除
+expected:
+- 「批量删除」按钮常驻，无选择时为禁用，不是隐藏
+- 勾选后按钮变为可用
+- system-workspace 下的项目**没有**勾选框（与单条「删除」的显示条件一致），且不被「全选」包含
+- 确认弹窗要求输入**所选项目名称中的一个或其一部分**，并列出待删除的全部名称
+- 输入数量（如 2）时确认按钮保持禁用——数量不是名称，无法证明看的是哪几行；输入名称的一部分后可用
+- 删除按名称串行发出（每个项目一次 DELETE），不是一次批量请求
+- 成功后勾选清空，列表刷新，两侧页签计数减少
+troubleshoot:
+- 能勾选但删不掉：勾选列与行操作的可见条件用了两个不同的谓词
+- 勾选在切换页签后仍保留：resetOn 没有包含页签与筛选值，读者会删掉看不见的行
+- 确认只要求数量：数量确认的是「选了三个」而不是「选了这三个」，误选的行照样被删；`isConfirmationValid` 必须拒绝纯数字
+update_automation:
+- 句柄 projects:select / projects:select:<name> / projects:bulk-delete

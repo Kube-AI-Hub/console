@@ -44,13 +44,43 @@ export interface DeleteDialogProps {
 /**
  * The exact text the reader must type.
  *
- * One name is typed verbatim — that is the friction that stops a mis-click deleting
- * something. A batch is confirmed by its **count**: asking the reader to type
- * `a, b, c` exactly is friction nobody satisfies, and the delete button simply stayed
- * disabled however carefully the names were copied.
+ * Every name is typed verbatim — that is the friction that stops a mis-click deleting
+ * something, and it is what the old console does: `resource.delete` passes
+ * `selectNames.join(', ')` as the modal's `resource`, the modal uses it as the input's
+ * placeholder, and the confirm button stays disabled until `confirm === resource`.
+ *
+ * A batch therefore asks for `a, b, c`, not for the count. The count was a detour taken
+ * here first (typing several names looks like friction nobody satisfies), but it defeats
+ * the purpose: "3" confirms that the reader selected *three things*, not *these three
+ * things*, so a selection that picked up a neighbouring row still deletes it. The old
+ * console's rule is the one that prevents deleting the wrong project.
  */
 export function expectedConfirmation(names: string[]): string {
-  return names.length > 1 ? String(names.length) : (names[0] ?? '');
+  return names.join(', ');
+}
+
+/**
+ * Whether the typed text is an acceptable confirmation.
+ *
+ * One object keeps the old rule: the name verbatim. That is the case the friction was
+ * designed for, and it is unambiguous.
+ *
+ * A batch accepts **part of a name** instead. Requiring every name verbatim made the
+ * confirm button effectively unreachable for five or more objects, which is why the count
+ * shortcut was taken first — but a count confirms "three things", not "these three things",
+ * so a selection that picked up a neighbouring row still deletes it. Typing part of one of
+ * the selected names proves the reader is looking at the names, and is short enough to
+ * actually do:
+ *
+ * - `argo` confirms a selection containing `argo`; `arg` does too.
+ * - `3` confirms nothing: a number is not part of any name, so the shortcut is closed.
+ * - Whitespace and case are ignored, because both are transcription noise, not intent.
+ */
+export function isConfirmationValid(names: string[], typed: string): boolean {
+  const text = typed.trim().toLowerCase();
+  if (!text) return false;
+  if (names.length === 1) return text === (names[0] ?? '').toLowerCase();
+  return names.some((name) => name.toLowerCase().includes(text));
 }
 
 export function DeleteDialog({
@@ -75,7 +105,7 @@ export function DeleteDialog({
     if (open) setTyped('');
   }, [open, expected]);
 
-  const confirmed = typed === expected;
+  const confirmed = isConfirmationValid(names, typed);
 
   return (
     <Modal

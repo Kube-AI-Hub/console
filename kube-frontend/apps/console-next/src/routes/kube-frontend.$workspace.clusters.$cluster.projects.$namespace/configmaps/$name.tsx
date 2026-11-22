@@ -6,7 +6,7 @@ import { ApiError } from '@kube-ai-hub/api-client';
 import { useT } from '@/i18n';
 import { useConfigMap, useDeleteConfigMaps, usePatchConfigMap, useUpdateConfigMap } from '@/pages/configmaps/queries';
 import { formatTimestamp } from '@/pages/configmaps/format';
-import { ConfigMapDeleteDialog } from '@/pages/configmaps/ConfigMapDeleteDialog';
+import { DeleteDialog } from '@/components/resource/DeleteDialog';
 import { ConfigMapEditInfoDialog, ConfigMapEditSettingsDialog } from '@/pages/configmaps/ConfigMapEditDialogs';
 import { ConfigMapYamlDialog, toYaml } from '@/pages/configmaps/ConfigMapYamlDialog';
 import { DefinitionRow as Row } from '@/components/resource/DefinitionRow';
@@ -165,10 +165,12 @@ function ConfigMapDetailRoute() {
               setDialog('none');
             }}
           />
-          <ConfigMapDeleteDialog
+          <DeleteDialog
             open={dialog === 'delete'}
             onOpenChange={(open) => setDialog(open ? 'delete' : 'none')}
             names={[name]}
+            resource="configmaps"
+            noun={t('configmaps.title')}
             pending={remove.isPending}
             onConfirm={async () => {
               await remove.mutateAsync({ names: [name], namespace });

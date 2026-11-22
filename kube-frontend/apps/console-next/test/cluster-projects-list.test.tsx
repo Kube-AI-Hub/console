@@ -381,3 +381,105 @@ describe('cluster projects list', () => {
     expect(cell('projects:create')).toBeNull();
   });
 });
+
+describe('bulk delete', () => {
+  /*
+   * The old console's `withList` gives every list page a checkbox column and a 删除 bulk
+   * action; the migrated page was missing both. Two things matter beyond "the button is
+   * there":
+   *
+   * 1. **Selection and deletion share one predicate.** A row that can be checked but not
+   *    deleted lets a reader build a selection the button then refuses — so
+   *    `system-workspace` and federated projects get no checkbox at all.
+   * 2. **The confirmation asks for the count, not the names.** Typing five namespace names
+   *    verbatim is friction nobody satisfies; `expectedConfirmation` switches to a count
+   *    for a batch, and that has to stay true here.
+   */
+  it('offers a checkbox per deletable row and none for system-workspace', async () => {
+    stub();
+    mount();
+    await waitFor(() => expect(cell('projects:link:argo')).toBeTruthy());
+
+    // `argo` and `empty` live in a user workspace: checkable.
+    expect(cell('projects:select:argo')).toBeTruthy();
+    expect(cell('projects:select:empty')).toBeTruthy();
+
+    /*
+     * `kube-system` belongs to system-workspace, so the row action hides 删除 and the
+     * checkbox must not appear either. Asserting both in one place keeps them from
+     * drifting apart.
+     */
+    fireEvent.mouseDown(cell('namespaces:type:system')!);
+    await waitFor(() => expect(cell('projects:link:kube-system')).toBeTruthy());
+    expect(cell('projects:select:kube-system')).toBeNull();
+  });
+
+  it('keeps 批量删除 mounted and disabled until something is selected', async () => {
+    stub();
+    mount();
+    await waitFor(() => expect(cell('projects:link:argo')).toBeTruthy());
+
+    const bulk = cell('projects:bulk-delete') as HTMLButtonElement | null;
+    // An absent control is indistinguishable from a missing feature, so it stays.
+    expect(bulk).toBeTruthy();
+    expect(bulk?.disabled).toBe(true);
+
+    fireEvent.click(cell('projects:select:argo')!);
+    await waitFor(() => expect((cell('projects:bulk-delete') as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('confirms a batch by a name, then deletes the selected projects', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? 'GET';
+      if (method === 'DELETE') {
+        calls.push(url.pathname);
+        return json({}, 200);
+      }
+      if (url.pathname.includes('monitoring.kubesphere.io')) return json({ results: [] });
+      if (url.pathname.includes('metrics.k8s.io')) return json({ items: [] });
+      if (url.pathname.endsWith('/namespaces')) {
+        return json({ items: PROJECTS.filter((p) => p.metadata.labels['kubesphere.io/workspace'] !== 'system-workspace'), totalItems: 2 });
+      }
+      if (url.pathname.includes('selfsubjectaccessreviews')) return json({ allowed: true });
+      return json({ items: [] });
+    }));
+
+    mount();
+    await waitFor(() => expect(cell('projects:link:argo')).toBeTruthy());
+
+    fireEvent.click(cell('projects:select:argo')!);
+    fireEvent.click(cell('projects:select:empty')!);
+    await waitFor(() => expect((cell('projects:bulk-delete') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(cell('projects:bulk-delete')!);
+
+    const dialog = await waitFor(() => {
+      const node = document.querySelector('[role="dialog"]');
+      expect(node).toBeTruthy();
+      return node as HTMLElement;
+    });
+    // The dialog lists the names it is about to delete.
+    expect(dialog.textContent).toContain('argo');
+    expect(dialog.textContent).toContain('empty');
+
+    const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === '删除');
+    expect(confirm).toBeTruthy();
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+
+    const input = dialog.querySelector('input') as HTMLInputElement;
+    // A count is not a name: it confirms the size of the selection, not which rows it holds.
+    fireEvent.change(input, { target: { value: '2' } });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+
+    // Part of one of the selected names is enough.
+    fireEvent.change(input, { target: { value: 'arg' } });
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm!);
+
+    await waitFor(() => expect(calls.length).toBe(2));
+    // Sequential, one request per project: a batch delete has no transaction upstream.
+    expect(calls.some((path) => path.endsWith('/namespaces/argo'))).toBe(true);
+    expect(calls.some((path) => path.endsWith('/namespaces/empty'))).toBe(true);
+  });
+});

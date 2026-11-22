@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@/i18n';
-import { expectedConfirmation, ConfigMapDeleteDialog } from '@/pages/configmaps/ConfigMapDeleteDialog';
+import { DeleteDialog, isConfirmationValid } from '@/components/resource/DeleteDialog';
 import { ConfigMapDataEditor } from '@/pages/configmaps/ConfigMapDataEditor';
 import { ConfigMapCreateDialog } from '@/pages/configmaps/ConfigMapCreateDialog';
 
@@ -18,39 +18,70 @@ function renderZh(ui: React.ReactElement) {
   return render(<I18nProvider locale="zh">{ui}</I18nProvider>);
 }
 
-describe('ConfigMapDeleteDialog', () => {
+describe('DeleteDialog confirmation', () => {
   it('requires the exact name before enabling delete', async () => {
-    renderZh(<ConfigMapDeleteDialog open onOpenChange={() => undefined} names={['app-config']} onConfirm={() => undefined} />);
+    renderZh(
+      <DeleteDialog open onOpenChange={() => undefined} names={['app-config']} resource="configmaps"
+        noun="配置字典" onConfirm={() => undefined} />,
+    );
 
     const confirm = screen.getByRole('button', { name: '删除' });
     expect(confirm.hasAttribute('disabled')).toBe(true);
 
     const input = screen.getByRole('textbox');
     await userEvent.type(input, 'app-conf');
+    // One object is confirmed by its name verbatim; a prefix is not enough.
     expect(confirm.hasAttribute('disabled')).toBe(true);
 
     await userEvent.type(input, 'ig');
     await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false));
   });
 
-  it('asks for the count when deleting several', () => {
-    // The old console asks for the names joined by ", ", which nobody types correctly:
-    // its bulk confirm button is disabled in practice. This console asks for the count
-    // instead, so the action can actually be completed.
-    expect(expectedConfirmation(['a', 'b', 'c'])).toBe('3');
-  });
-
-  it('rejects a bulk confirmation that names one object instead of the count', async () => {
+  it('accepts part of one name for a batch, never a bare count', async () => {
+    /*
+     * A batch must be confirmed by a **name**, not by how many rows were ticked: "3"
+     * confirms that the reader selected three things, not *these* three, so a selection
+     * that picked up a neighbouring row would still delete it. Typing part of one of the
+     * selected names proves the reader is looking at the names and is short enough to
+     * actually do (the old console wanted every name verbatim, which nobody types).
+     */
     renderZh(
-      <ConfigMapDeleteDialog open onOpenChange={() => undefined} names={['a', 'b']} onConfirm={() => undefined} />,
+      <DeleteDialog open onOpenChange={() => undefined} names={['argo', 'cert-manager']} resource="projects"
+        noun="项目" onConfirm={() => undefined} />,
     );
 
-    await userEvent.type(screen.getByRole('textbox'), 'a');
-    expect(screen.getByRole('button', { name: '删除' }).hasAttribute('disabled')).toBe(true);
+    const confirm = screen.getByRole('button', { name: '删除' });
+    const input = screen.getByRole('textbox');
 
-    await userEvent.clear(screen.getByRole('textbox'));
-    await userEvent.type(screen.getByRole('textbox'), '2');
-    await waitFor(() => expect(screen.getByRole('button', { name: '删除' }).hasAttribute('disabled')).toBe(false));
+    await userEvent.type(input, '2');
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, 'arg');
+    await waitFor(() => expect(confirm.hasAttribute('disabled')).toBe(false));
+  });
+
+  it('does not accept text that matches none of the selected names', async () => {
+    renderZh(
+      <DeleteDialog open onOpenChange={() => undefined} names={['argo', 'cert-manager']} resource="projects"
+        noun="项目" onConfirm={() => undefined} />,
+    );
+
+    await userEvent.type(screen.getByRole('textbox'), 'zzz');
+    expect(screen.getByRole('button', { name: '删除' }).hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('isConfirmationValid', () => {
+  it('keeps a single object strict and lets a batch match a part of any name', () => {
+    expect(isConfirmationValid(['web-config'], 'web-config')).toBe(true);
+    expect(isConfirmationValid(['web-config'], 'web')).toBe(false);
+    expect(isConfirmationValid(['a', 'b'], 'a')).toBe(true);
+    expect(isConfirmationValid(['a', 'b'], '2')).toBe(false);
+    // Whitespace and case are transcription noise, not intent.
+    expect(isConfirmationValid(['Argo'], 'argo')).toBe(true);
+    expect(isConfirmationValid(['argo'], '  argo  ')).toBe(true);
+    expect(isConfirmationValid(['argo'], '')).toBe(false);
   });
 });
 

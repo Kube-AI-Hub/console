@@ -12,7 +12,7 @@ import { ResourceErrorPanel } from '@/components/resource/ResourceErrorPanel';
 import { formatTimestamp } from '@/lib/time';
 import { clusterProjectRowId, projectObjectUrl, useClusterProjectIndex } from './useClusterProjectIndex';
 import { toYaml } from '@/components/resource/yaml';
-import { ConfigMapDeleteDialog } from '@/pages/configmaps/ConfigMapDeleteDialog';
+import { DeleteDialog } from '@/components/resource/DeleteDialog';
 import { ConfigMapEditInfoDialog, ConfigMapEditSettingsDialog } from '@/pages/configmaps/ConfigMapEditDialogs';
 import { DialogSuspense } from '@/components/resource/DialogSuspense';
 import { LoadingDialog } from '@/components/resource/LoadingDialog';
@@ -241,7 +241,8 @@ export function ClusterConfigMapsPage({ cluster }: ClusterConfigMapsPageProps): 
       ) : null}
 
       {dialog.kind === 'delete' ? (
-        <ConfigMapDeleteDialog open names={[dialog.row.name]} pending={remove.isPending}
+        <DeleteDialog open names={[dialog.row.name]} resource="configmaps" noun={t('configmaps.title')}
+          pending={remove.isPending}
           onOpenChange={(open) => !open && setDialog({ kind: 'none' })}
           onConfirm={async () => {
             await remove.mutateAsync({ namespace: dialog.row.namespace, names: [dialog.row.name] });

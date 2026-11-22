@@ -82,20 +82,36 @@ const UNASSIGNED = '__unassigned__';
 export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement {
   const t = useT();
   const queryClient = useQueryClient();
+  const [projectType, setProjectType] = React.useState<ProjectType>('user');
+  const [filters, setFilters] = React.useState<Record<string, string>>({});
   const list = useResourceListState<SortKey>({
     defaultSortBy: 'name',
     defaultOrder: 'asc',
     defaultPageSize: PAGE_SIZE,
-    resetOn: [cluster],
+    /*
+     * A selection belongs to what the reader is looking at.
+     *
+     * `resetOn` clears it. Page / search / sort already do that inside the hook, but the
+     * type tab and the filters change the *rows* without touching any of them: checking
+     * three projects on 用户项目 and switching to 系统项目 used to keep the three checked,
+     * and the bulk delete would then act on names the reader can no longer see.
+     */
+    resetOn: [cluster, projectType, filters.status, filters.workspace, filters.alias],
   });
 
-  const [projectType, setProjectType] = React.useState<ProjectType>('user');
-  const [filters, setFilters] = React.useState<Record<string, string>>({});
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<NamespaceSummary | null>(null);
   const [assigning, setAssigning] = React.useState<NamespaceSummary | null>(null);
   const [deleting, setDeleting] = React.useState<NamespaceSummary | null>(null);
   const [quotaTarget, setQuotaTarget] = React.useState<{ project: NamespaceSummary; quota: ProjectQuota | undefined } | null>(null);
+  /**
+   * Projects selected for the bulk delete.
+   *
+   * Names, because that is what the API takes. Cleared on every successful delete and
+   * whenever the visible set changes (`useResourceListState` resets `list.selected` on a
+   * page / search / sort change), so a reader can never delete a row they can no longer see.
+   */
+  const [bulkDeleting, setBulkDeleting] = React.useState<string[] | null>(null);
 
   // A cluster switch must not carry the previous cluster's tab, filters or open dialogs.
   React.useEffect(() => {
@@ -221,6 +237,25 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
     },
   });
 
+  /**
+   * Delete several projects.
+   *
+   * `namespacesApi.remove` already loops sequentially: a batch delete has no transaction
+   * upstream, and deleting in parallel makes a partial failure harder to report. The
+   * confirmation asks for the **count**, not the names — typing five names verbatim is
+   * friction nobody satisfies, which is why `expectedConfirmation` switches to a count.
+   */
+  const removeMany = useMutation({
+    mutationFn: (names: string[]) => namespacesApi(apiClient).remove({ cluster, namespace: '', names }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['cluster', 'namespaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['project-type-counts'] });
+      // The rows are gone; keeping the checkboxes would offer a second delete of nothing.
+      list.setSelected([]);
+      setBulkDeleting(null);
+    },
+  });
+
   const workspaces = useQuery({
     queryKey: ['workspaces', cluster, 'project-filter'],
     staleTime: 60_000,
@@ -281,6 +316,20 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
     widthClass: 'w-40',
   }), [t]);
 
+  /*
+   * Which projects may be deleted — one predicate for both the row action and the
+   * checkbox.
+   *
+   * `system-workspace` holds the platform's own infrastructure (ingress, cert-manager,
+   * the gateway namespaces), and a federated namespace is a template the federation
+   * control plane owns and would re-create. Both are excluded from the row action **and**
+   * from selection, so a reader cannot build a selection the bulk button then refuses.
+   */
+  const deletable = React.useCallback(
+    (row: NamespaceSummary) => row.workspace !== 'system-workspace' && !row.federated,
+    [],
+  );
+
   const schema = React.useMemo<ListSchema<NamespaceSummary>>(
     () => ({
       rowKey: 'name',
@@ -333,8 +382,22 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
           aiId: 'projects:delete',
           // `system-workspace` holds the platform's own infrastructure; deleting one of
           // its namespaces takes the cluster's ingress or cert-manager with it.
-          visible: (row) => row.workspace !== 'system-workspace' && !row.federated,
+          visible: deletable,
         },
+      ],
+      /*
+       * Bulk delete, as the old console's `withList` offers on every list page.
+       *
+       * Selection and the row action share one predicate (`deletable`): a row that can be
+       * checked but not deleted is the worst of both — the reader builds a selection, then
+       * finds the button refuses it. `isRowSelectable` keeps the undeletable rows out of
+       * the checkboxes and out of select-all.
+       */
+      selection: 'multiple',
+      selectAiId: 'projects:select',
+      isRowSelectable: deletable,
+      actions: [
+        { key: 'delete', label: t('project.action.delete'), tone: 'danger', aiId: 'projects:bulk-delete', aiNeeds: ['projects:select'] },
       ],
       empty: {
         title: t('cluster.projects.emptyTitle'),
@@ -365,7 +428,7 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
     }),
     // `columns` and the filters are rebuilt from the queries above; every one of them
     // has to be a dependency or the schema would keep a stale option list.
-    [aliasFilter, aliasQuery, canCreate.data, columns, filters.status, list, projectType, refresh, statusFilter, t, tenantFilter.selector, total, workspaceFilter],
+    [aliasFilter, aliasQuery, canCreate.data, columns, deletable, filters.status, list, projectType, refresh, statusFilter, t, tenantFilter.selector, total, workspaceFilter],
   );
 
   const columnKeys = React.useMemo(() => schema.columns.map((column) => column.key), [schema]);
@@ -434,6 +497,11 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
             onPageSizeChange={list.setPageSize}
             onRefresh={refresh.onRefresh}
             onSortChange={(next: { key: string; order: SortOrder }) => list.setSort(next)}
+            selectedKeys={list.selected}
+            onSelectionChange={list.setSelected}
+            onBulkAction={(action, keys) => {
+              if (action === 'delete' && keys.length) setBulkDeleting(keys);
+            }}
             {...(columnVisibility.visibleColumnKeys ? { visibleColumnKeys: columnVisibility.visibleColumnKeys } : {})}
             onVisibleColumnsChange={columnVisibility.setVisibleColumnKeys}
             onAction={(action, row) => {
@@ -517,6 +585,24 @@ export function ProjectsPage({ cluster }: ProjectsPageProps): React.ReactElement
               await remove.mutateAsync(deleting.name);
             } catch {
               /* Stays in the confirmation. */
+            }
+          }}
+        />
+      ) : null}
+      {bulkDeleting ? (
+        <DeleteDialog
+          open
+          onOpenChange={(open) => !open && !removeMany.isPending && setBulkDeleting(null)}
+          names={bulkDeleting}
+          resource="projects"
+          noun={t('cluster.projects.title')}
+          pending={removeMany.isPending}
+          {...(removeMany.error ? { error: errorMessage(t, removeMany.error) } : {})}
+          onConfirm={async () => {
+            try {
+              await removeMany.mutateAsync(bulkDeleting);
+            } catch {
+              /* Stays in the confirmation; the selection survives so a retry hits the same rows. */
             }
           }}
         />
