@@ -14,7 +14,7 @@ import { ProjectsPage } from '@/pages/cluster/ProjectsPage';
  * - **编辑配额** must not read a quota per row on load, and must hand the project's
  *   existing quota to the dialog (a second ResourceQuota in one namespace silently
  *   tightens every limit).
- * - **分配企业空间** must write twice. The old console patches the workspace label and
+ * - **分配租户(企业空间)** must write twice. The old console patches the workspace label and
  *   then binds the administrator; writing only the label leaves the project listed under
  *   the workspace while the named account has no access to it.
  */
@@ -181,7 +181,7 @@ describe('assign workspace', () => {
     await waitFor(() => expect(document.querySelector('[data-ai-row="zz-unassigned"]')).toBeTruthy());
 
     await openMenu('zz-unassigned');
-    await clickItem('分配企业空间');
+    await clickItem('分配租户(企业空间)');
 
     /*
      * Both pickers exist, and the administrator one starts disabled until a workspace is
@@ -207,12 +207,12 @@ describe('assign workspace', () => {
     mount();
     await waitFor(() => expect(document.querySelector('[data-ai-row="zz-probe-project"]')).toBeTruthy());
 
-    // The assigned project: no 分配企业空间 in its menu.
+    // The assigned project: no 分配租户(企业空间) in its menu.
     const assigned = await openMenu('zz-probe-project');
-    expect([...assigned.querySelectorAll('[role="menuitem"]')].some((entry) => entry.textContent?.includes('分配企业空间'))).toBe(false);
+    expect([...assigned.querySelectorAll('[role="menuitem"]')].some((entry) => entry.textContent?.includes('分配租户(企业空间)'))).toBe(false);
     fireEvent.keyDown(document.body, { key: 'Escape' });
 
     const unassigned = await openMenu('zz-unassigned');
-    expect([...unassigned.querySelectorAll('[role="menuitem"]')].some((entry) => entry.textContent?.includes('分配企业空间'))).toBe(true);
+    expect([...unassigned.querySelectorAll('[role="menuitem"]')].some((entry) => entry.textContent?.includes('分配租户(企业空间)'))).toBe(true);
   });
 });

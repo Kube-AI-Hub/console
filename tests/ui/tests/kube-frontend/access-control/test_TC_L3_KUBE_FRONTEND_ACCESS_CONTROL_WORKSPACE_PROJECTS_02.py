@@ -58,7 +58,7 @@ def test_TC_L3_KUBE_FRONTEND_ACCESS_CONTROL_WORKSPACE_PROJECTS_02(
         expect(page.get_by_role("menuitem", name=label)).to_be_visible()
     # Assigning is a cluster-page action: a project reached from a workspace already has
     # that workspace's label.
-    expect(page.get_by_role("menuitem", name="分配企业空间")).to_have_count(0)
+    expect(page.get_by_role("menuitem", name="分配租户(企业空间)")).to_have_count(0)
     page.keyboard.press("Escape")
 
     # Create from here pre-fills the workspace label, or the new project would not appear

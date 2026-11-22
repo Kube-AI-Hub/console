@@ -95,11 +95,11 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_08(cluster_management_p
         expect(item("编辑配额")).to_be_visible()
         expect(item("删除")).to_be_visible()
         # Already assigned: assigning again is not offered (old page: `!record.workspace`).
-        expect(item("分配企业空间")).to_have_count(0)
+        expect(item("分配租户(企业空间)")).to_have_count(0)
         ui.page.keyboard.press("Escape")
 
         open_menu(unassigned)
-        expect(item("分配企业空间")).to_be_visible()
+        expect(item("分配租户(企业空间)")).to_be_visible()
         ui.page.keyboard.press("Escape")
 
         # --- 编辑信息: merge-patch of the two annotations --------------------------
@@ -129,7 +129,7 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_PROJECTS_08(cluster_management_p
 
         # --- 分配企业空间: two writes, and the RoleBinding must exist -------------
         open_menu(unassigned)
-        item("分配企业空间").click()
+        item("分配租户(企业空间)").click()
         workspace_field = ui.page.locator("#ai-field-workspace")
         expect(workspace_field).to_be_visible(timeout=15_000)
         # The administrator picker has nothing to offer until a workspace is chosen.
