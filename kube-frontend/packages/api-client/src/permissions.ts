@@ -19,7 +19,7 @@ import { clusterScoped } from './paths';
 export interface AccessQuery {
   /** Which cluster the question is about; a member cluster is answered by that cluster, not the host. */
   cluster?: string;
-  verb: 'create' | 'update' | 'delete' | 'get' | 'list';
+  verb: 'create' | 'update' | 'delete' | 'get' | 'list' | 'patch';
   /** Plural resource name, e.g. `services`. */
   resource: string;
   /** API group; omitted for the core group. */

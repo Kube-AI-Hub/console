@@ -294,3 +294,4 @@
 新开启区域深度能力与产品范围的后续核对已整合到 §0 CHECK-06/09，不再引用已失效的计划 §3.0 待办。
 
 </details>
+| 集群项目详情（2026-11-22） | 由单列只读卡补齐为旧 console 的**信息栏 + 四页签**（概览 / 容器组 / 网关 / 配额，`?tab=` 深链）：概览的应用资源九卡取自 kapis `v1alpha2/quotas` 聚合（非 ResourceQuota 对象）+ 异常负载徽标，物理资源四图共用一套窗口控件；容器组页签复用 `PodsTable`（四列读数 + 行内趋势 + 展开容器）；网关页签只读集群/项目两卡 + 未启用空态；配额页签给出默认容器配额六读数与项目配额用量条（无上限不画条）。补回四个写入口：编辑信息（merge-patch 两注解）、编辑项目配额（PATCH/POST）、编辑默认容器配额（PUT 保留其它 `limits[]` 条目）、删除（输入名称，`system-workspace` 不渲染），按 IAM 自评门控并 fail open。**同批修掉三处共享层缺陷**：`rangeMetricsApi` 的 `scope: 'namespace'` 拼出字面量 `/namespace`（404）、成员集群 `resourcequotas`/`limitranges` 走 kapis 代理 404（新增 `coreReadPath`）、`accessReviewApi` 的 verb 联合类型缺 `patch` | 未提交；[交付记录](page-namespace-detail-20261122.md) | 本页单测 7 passed；串行 UI **7 passed / 73.80s**；契约 1724 passed；api-client 3 条 `node-roles-aggregate` 为既有失败；严格门禁 errors=0；列审计与基线一致。**未验收**：部署环境（ka 上仍是旧构建）、成员集群页面正向数据（读路径已 curl 200）、非 admin 身份、1600 浅色与第二色调、全站串行 E2E |

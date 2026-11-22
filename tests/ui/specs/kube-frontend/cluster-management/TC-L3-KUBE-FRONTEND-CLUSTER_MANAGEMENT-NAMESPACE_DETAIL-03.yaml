@@ -1,0 +1,40 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-03
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: namespace-detail
+title: 集群项目详情 · 概览的物理资源四图与时间窗
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces/spaces?tab=overview'
+prd: prd/kube-frontend/cluster-management/namespace-detail.md
+design: design/kube-frontend/cluster-management/namespace-detail.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-05
+
+story:
+- US1
+
+product: 概览 › 物理资源：GPU 用量 / GPU 显存 / CPU / 内存四张趋势图，共用一套「自动刷新 / 刷新 / 时间范围」控件，纵轴与数值使用同一单位。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 项目的命名空间监控可读（namespace_cpu_usage 有序列）
+steps:
+- 用 API 读 /kapis/monitoring.kubesphere.io/v1alpha3/namespaces/<ns>?metrics_filter=namespace_cpu_usage$，确认有 matrix
+- 打开 ?tab=overview，切到「物理资源」
+- 核对四张图与工具栏
+- 把时间范围改成「最近 6 小时」，核对请求的 start/end/step 变化
+- 读 CPU 图的纵轴刻度文本
+expected:
+- 四张图的 data-ai-id 为 namespace-detail:resources:{gpu,gpuMemory,cpu,memory}，data-ai-state 为 ready
+- 工具栏为 namespace-detail:resources:toolbar，含自动刷新、刷新与时间范围三个控件，默认「最近 1 小时」
+- 请求路径为 /namespaces/<ns>（不是字面量 /namespace），返回 200
+- 改时间窗后发出新请求，step 随窗口变化（1h→60s，6h→2m）
+- CPU 图纵轴带「核」或 GiB 等单位，不出现裸的十位数
+troubleshoot:
+- 面板显示「资源不存在」：rangeMetricsApi 的 namespace 作用域没有拼出 namespaces/<name>
+- 纵轴出现 8000000000：只设了 formatValue，没设 formatAxis
+- 四张图各有一个时间选择器：没有用共享的 MonitorControls，showRangePicker 未关
+- 切换时间窗后曲线不变：queryKey 里没有 start/end/step
+update_automation:
+- 选择器：namespace-detail:resources:physical、namespace-detail:resources:toolbar、namespace-detail:resources:{gpu,gpuMemory,cpu,memory}

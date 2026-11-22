@@ -1,4 +1,4 @@
-# TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-01 集群项目详情 · 基本信息、配额与限额
+# TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-01 集群项目详情 · 信息栏、四个页签与缺失项目
 
 - **用例 ID**: `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-01`
 - **级别**: L3  **套件**: `point`
@@ -8,7 +8,7 @@
 
 ## 产品功能
 
-集群项目列表行下钻的只读项目详情：基本信息（名称/状态/创建时间/标签）+ ResourceQuota used/hard + LimitRange 默认 request/limit；缺失项目有 :not-found 说明。
+集群项目详情：左侧信息栏（别名(名称)、描述、状态、集群、租户、创建者、创建时间、全部标签）+ 四个页签（概览/容器组/网关/配额），页签写进 ?tab=；缺失项目显示 not-found 且无重试。
 
 ### 关联需求
 
@@ -18,7 +18,8 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/namespace-detail.md`](../../../../prd/kube-frontend/cluster-management/namespace-detail.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-01** — 已知集群存在项目 `<name>`（命名空间对象可读），当从集群项目列表点击该项目名，则打开项目详情页并显示基本信息（名称/状态/创建时间/标签）；配额区块按 ResourceQuota 的 used/hard 逐资源显示，无配额时显示明确空态；限额范围区块显示 LimitRange 的默认 request/limit，无 LimitRange 时显示明确空态；读取命名空间失败时显示错误面板 + 重试；**项目不存在时显示 `namespace-detail:not-found` 说明**（resources 代理对缺失命名空间返回 500 且消息为 `namespace "<name>" not found`，不能当普通错误重试）；页面只读。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-01** — 已知集群存在项目 `<name>`（命名空间对象可读），当从集群项目列表点击该项目名，则打开项目详情页；左侧信息栏显示 `别名(名称)`（别名缺失时只显示名称）、描述、状态徽标、集群、租户(企业空间)、创建者、创建时间与**全部**标签；读取命名空间失败时显示错误面板 + 重试；**项目不存在时显示 `namespace-detail:not-found` 说明且不提供重试**（resources 代理对缺失命名空间返回 500 且消息为 `namespace "<name>" not found`）。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-02** — 已知项目详情页有四个页签（概览 / 容器组 / 网关 / 配额），当打开页面，则默认显示「概览」；页签以 ai-kit `Tabs` 呈现（选中态为 `data-state=active`）；切换页签把选择写进 URL 的 `?tab=`，`replace` 不新增历史记录；`?tab=` 的非法值被忽略并回落到概览；深链 `?tab=pods` 直接打开容器组页签。
 
 ### 关联设计
 
@@ -30,40 +31,41 @@
 
 ### US1 - 集群管理员从项目列表下钻一个项目 (Priority: P1)
 
-作为 **集群管理员**，我希望 **在集群的项目列表里点开一个项目，看到它的状态、标签、配额与限额**，以便 **不切换控制台就能判断这个项目是否异常、配额是否接近上限**。
+作为 **集群管理员**，我希望 **在集群的项目列表里点开一个项目，一次看清它是什么、在跑什么、用量多少、流量从哪出去、额度还剩多少**，以便 **不切换控制台就能判断这个项目是否正常**。
 
-**Independent Test**：从集群项目列表点击一个项目名进入详情，核对名称/状态/创建时间/标签与命名空间对象一致；配额区块显示空态或 used/hard 表；限额区块显示空态或默认 request/limit 表；点返回回到列表。
+**Independent Test**：从集群项目列表点击一个项目名进入详情，四个页签各打开一次，核对名称/状态/租户/创建时间/标签与命名空间对象一致，概览的应用资源计数与 `kubectl get deploy,sts,ds,job,cronjob,pod,svc,ingress,pvc -n <ns>` 的条数一致，配额页签的用量条与 `kubectl get resourcequota -o yaml` 的 `status.used/hard` 一致。
 
 ## 前置与配置
 
-- 已登录，且集群里至少有一个可读项目（带 kubesphere.io/workspace 标签的命名空间）
-- 集群级 projects/namespaces 列表与详情接口可读（只读，不依赖 webhook）
+- 已登录，且对 host 集群有读取权限
+- 集群里至少有一个可读项目（带 kubesphere.io/workspace 标签的命名空间）
 
 ## 测试步骤
 
-1. 用 API 读集群命名空间列表，选一个项目（优先 default）
-2. 用 API 读该项目 ResourceQuota（期望配额行数 = 各对象 spec.hard 键数之和）与 LimitRange（期望行数 = 条目按 type/resource 展开数）
-3. 打开 /kube-frontend/clusters/<cluster>/namespaces 列表，点击项目名链接
-4. 核对基本信息、配额区块（表格或空态）、限额区块（表格或空态）
-5. 点击返回，确认回到列表
-6. 再打开一个不存在的项目名，核对 not-found 句柄
+1. 用 API 读集群命名空间列表，选一个项目（优先带别名者）
+2. 打开 /kube-frontend/clusters/<cluster>/namespaces 列表，点击项目名链接
+3. 核对信息栏：标题为「别名(名称)」或名称、状态徽标、集群、租户、创建者、创建时间、标签 chips
+4. 依次点击四个页签，核对 URL 的 ?tab= 与选中态
+5. 直接打开 ?tab=pods 深链，核对落在容器组页签
+6. 打开 ?tab=bogus，核对回落到概览
+7. 打开一个不存在的项目名，核对 not-found 句柄且无重试按钮
 
 ## 期望结果
 
 - 详情 surface 可见且 data-ai-state 为 ready
-- 名称等于项目名；状态、标签、创建时间句柄可见
-- 有配额时配额表行数等于 hard 键数，否则显示「该项目没有设置资源配额。」
-- 有 LimitRange 时限额表行数等于展开数，否则显示「该项目没有限额范围。」
-- 返回链接回到 /namespaces 列表
-- 不存在的项目显示 namespace-detail:not-found（resources 代理对缺失命名空间返回 500，页面按消息识别），不显示重试
+- 标题等于「别名(名称)」（别名缺失时等于名称）
+- 四个页签的 data-ai-id 为 namespace-detail:tab:{overview,pods,gateway,quota}，默认概览为 active
+- 切换页签后 URL 含对应的 ?tab=，且浏览器历史不因页签切换增长
+- ?tab=pods 直接显示容器组页签；?tab=bogus 回落到概览
+- 不存在的项目显示 namespace-detail:not-found，且 namespace-detail:retry 数量为 0
 
 ## 失败排查
 
 - 详情整页错误：命名空间路径写错（应为 /kube-frontend/clusters/<c>/namespaces/<name>）
 - 缺失项目显示错误面板而非 not-found：只判断了 ApiError.isNotFound，未匹配 500 + not found 消息
+- 页签切换后刷新回到概览：页签没写进 URL（只在组件 state 里）
 - 列表点击无跳转：ClusterListPage namespaces 名称列没有 Link 到 namespace-detail 路由
-- 配额/限额空态缺失：B200 两集合都为空，空态是主路径
 
 ## 产品改版后如何更新自动化
 
-- 选择器：projects:link:<name>、namespace-detail:surface/name/status/labels/quota/quota-empty/quota-table/limits/limits-empty/limits-table/not-found/back
+- 选择器：projects:link:<name>、namespace-detail:surface/heading/title/status/labels/cluster/workspace/creator/created-at/tab:*/not-found/back

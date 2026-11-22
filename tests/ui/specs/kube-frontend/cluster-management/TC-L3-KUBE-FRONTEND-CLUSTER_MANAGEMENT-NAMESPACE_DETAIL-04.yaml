@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-04
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: namespace-detail
+title: 集群项目详情 · 容器组页签
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces/spaces?tab=pods'
+prd: prd/kube-frontend/cluster-management/namespace-detail.md
+design: design/kube-frontend/cluster-management/namespace-detail.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-06
+
+story:
+- US1
+
+product: 容器组页签：该项目的容器组，每行含名称（链到容器组详情）、状态与原因、创建时间、就绪计数、项目/IP、GPU/显存/CPU/内存四列当前值与行内趋势；行可展开容器列表。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 项目里至少有一个容器组（例如 spaces）
+steps:
+- 用 API 读 /kapis/resources.kubesphere.io/v1alpha3/namespaces/<ns>/pods?limit=-1，记下容器组名集合
+- 用 API 读 /kapis/monitoring.kubesphere.io/v1alpha3/namespaces/<ns>/pods?last=true，记下 pod_cpu_usage 的读数
+- 打开 ?tab=pods
+- 核对行数、名称集合与四列读数
+- 点一行展开容器列表，核对容器行
+- 搜索一个不存在的名字，核对「无匹配」文案
+expected:
+- 表行数等于 API 返回的容器组数（一页内）
+- 名称链接包含 workspace/clusters/<c>/projects/<ns>/pods/<name> 段
+- CPU 列显示与 pod_cpu_usage 一致的值（核或毫核），未上报的显示 `-`
+- 每行四个读数下有 40px 趋势，无序列的行不画空框
+- 展开后出现容器行，含日志与终端入口
+- 搜索无结果显示「无匹配」而不是「暂无容器组」
+troubleshoot:
+- 四列全是 `-`：namespacePodMetrics 按 pod 名 keyed，而表按 namespace/pod 查找，未在调用点重映射
+- 行数为 0：读了节点级 /nodes/<n>/pods 或用了 fieldSelector（kapis 代理忽略它）
+- 展开无内容：容器数来自 status.containerStatuses，未含 init 容器
+update_automation:
+- 选择器：namespace-detail:tab:pods、namespace-detail:pods 前缀下的 :link:/:status:/:gpu:/:cpu:/:memory:/:trend:*

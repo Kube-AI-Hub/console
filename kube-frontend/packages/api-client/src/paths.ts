@@ -47,6 +47,29 @@ export function corePath(cluster: string | undefined, rest: string): string {
 }
 
 /**
+ * A core-group (`/api/v1/...`) read for the resources the kapis proxy does **not** serve.
+ *
+ * `corePath` routes a member read through the generic kapis proxy, which answers 200 for
+ * pods, secrets and configmaps — but **404 `resource is not supported`** for
+ * `resourcequotas` and `limitranges` (measured on `agent`, 2026-11-22). The core group
+ * does have a member form, and it is the same shape `coreWritePath` uses:
+ *
+ *   /api/clusters/agent/v1/namespaces/default/resourcequotas   200
+ *   /api/clusters/agent/v1/namespaces/default/limitranges      200
+ *   /kapis/clusters/agent/resources.kubesphere.io/v1alpha3/namespaces/default/resourcequotas  404
+ *
+ * Using `corePath` for those two made a member cluster's quota and limit-range blocks
+ * report "unavailable" for objects that were readable all along — and on the project
+ * detail that reads as "this project has no quota", which is a different fact.
+ *
+ * Host reads keep `/api/v1/...`: the cluster segment is only meaningful for a member.
+ */
+export function coreReadPath(cluster: string | undefined, rest: string): string {
+  if (!cluster || cluster === 'host') return `/api/v1/${rest}`;
+  return `/api/clusters/${encodeURIComponent(cluster)}/v1/${rest}`;
+}
+
+/**
  * A core-group (`/api/v1/...`) **write**, routed to the right cluster.
  *
  * The member form is `/api/clusters/<c>/v1/...`, not `/api/v1/clusters/<c>/...`.

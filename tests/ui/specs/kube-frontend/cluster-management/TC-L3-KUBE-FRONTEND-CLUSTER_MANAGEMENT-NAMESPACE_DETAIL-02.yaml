@@ -1,0 +1,41 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-02
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: namespace-detail
+title: 集群项目详情 · 概览的应用资源计数与异常负载
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces/spaces?tab=overview'
+prd: prd/kube-frontend/cluster-management/namespace-detail.md
+design: design/kube-frontend/cluster-management/namespace-detail.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-03
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-04
+
+story:
+- US1
+
+product: 概览 › 应用资源：九张计数卡（容器组/部署/有状态副本集/守护进程集/任务/定时任务/存储卷/服务/应用路由），数值取自 kapis 聚合 data.used；被配额限制的资源显示 / 上限；异常负载数 > 0 时显示徽标，集群不上报时整块说明。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 选一个正在运行负载的项目（容器组数 > 0），例如 spaces
+steps:
+- 用 API 读 /kapis/resources.kubesphere.io/v1alpha2/namespaces/<ns>/quotas，记下 data.used 与 data.hard
+- 用 API 读同前缀 /abnormalworkloads，记下各键
+- 打开 ?tab=overview，切到「应用资源」
+- 逐张核对九个计数卡的数值与副行
+- 若 abnormalworkloads 有非零值，核对该卡的异常徽标与 tooltip
+expected:
+- 九张卡的 data-ai-id 为 namespace-detail:resources:card:{pods,deployments,statefulsets,daemonsets,jobs,cronjobs,volumes,services,routes}
+- 每张卡的数值等于 API 的 data.used 对应键；聚合里缺失的键显示 `-`，不是 `0`
+- 有 data.hard 的资源，卡片副行为「/ <上限>」
+- 异常负载非零的卡片显示 namespace-detail:resources:abnormal:<key>，tooltip 含数量
+- 集群不上报异常负载时（成员集群 404）显示 namespace-detail:resources:abnormal-unavailable，且没有任何 abnormal 徽标
+troubleshoot:
+- 全部显示 `-`：读了 v1alpha3（该版本对 quotas/abnormalworkloads 返回 404），应为 v1alpha2
+- 全部显示 0：读了 ResourceQuota 对象的 spec.hard（没配额的项目对象为空）
+- 有配额的资源没显示上限：只读了 used，没读 hard
+- 成员集群显示绿色 0：把 404 当成了「没有异常」
+update_automation:
+- 选择器：namespace-detail:resources:{application,physical}、namespace-detail:resources:card:<key>、namespace-detail:resources:abnormal:<key>、namespace-detail:resources:abnormal-unavailable

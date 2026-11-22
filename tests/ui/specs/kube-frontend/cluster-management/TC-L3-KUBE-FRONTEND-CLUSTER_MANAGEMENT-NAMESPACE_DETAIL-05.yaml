@@ -1,0 +1,39 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-05
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: namespace-detail
+title: 集群项目详情 · 网关页签（只读两卡）
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces/spaces?tab=gateway'
+prd: prd/kube-frontend/cluster-management/namespace-detail.md
+design: design/kube-frontend/cluster-management/namespace-detail.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-07
+
+story:
+- US1
+
+product: 网关页签：集群网关卡（名称/访问方式/地址 + 查看详情）在上，项目网关卡（名称/访问方式/地址/节点端口/副本/链路追踪/创建者/创建时间 + 就绪徽标）在下；项目无网关时显示「项目网关未启用」与前往项目设置的链接；两卡都只读。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 集群已安装集群网关（kubesphere-router-kubesphere-system）
+steps:
+- 用 API 读 /kapis/gateway.kubesphere.io/v1alpha1/namespaces/kubesphere-controls-system/gateways，确认集群网关存在
+- 用 API 读项目网关（同 group 的 namespaces/<ns>/gateways）
+- 打开 ?tab=gateway
+- 核对两张卡与字段
+- 若项目无网关，核对空态与设置链接
+- 核对页签内没有创建/编辑/删除按钮
+expected:
+- 集群网关卡 data-ai-id 为 namespace-detail:gateway:cluster，含 name/type/address 与「查看详情」链接
+- 项目网关卡 data-ai-id 为 namespace-detail:gateway:project，含 name/type/address/node-ports/replicas/tracing/creator/created-at
+- 项目无网关时显示 namespace-detail:gateway:empty 与 namespace-detail:gateway:settings-link
+- 两卡都没有写按钮（写留在项目设置页）
+troubleshoot:
+- 集群网关卡不出现：按 namespace 过滤而非固定名 kubesphere-router-kubesphere-system
+- 项目网关卡把项目路由当成集群网关：没按安装器固定名挑选
+- 出现创建按钮：把项目设置页的写路径复制了一份
+update_automation:
+- 选择器：namespace-detail:gateway:{cluster,project,empty,settings-link,retry}、namespace-detail:tab:gateway

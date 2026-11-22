@@ -1,0 +1,48 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-07
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: namespace-detail
+title: 集群项目详情 · 四个写入口（编辑信息/项目配额/默认配额/删除）
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/namespaces/tc-e2e-nsdetail'
+prd: prd/kube-frontend/cluster-management/namespace-detail.md
+design: design/kube-frontend/cluster-management/namespace-detail.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-09
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-10
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-11
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-12
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-13
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-NAMESPACE_DETAIL-14
+
+story:
+- US2
+
+product: 写入口：编辑信息（merge-patch 两个注解）、编辑项目配额（PATCH/POST spec.hard）、编辑默认容器配额（PUT 保留其它 limits 条目）、删除（输入名称确认，system-workspace 不渲染）；写入口按 IAM 自评门控并 fail open。
+preconditions:
+- 已登录为可创建命名空间的账号
+- 用例自建唯一临时命名空间 tc-e2e-nsdetail-<随机>，并预置一个含 Pod 条目的 LimitRange
+steps:
+- 用 API 创建临时命名空间（带 alias/description 注解）与一个含 Pod 条目的 LimitRange
+- 打开详情，点「编辑信息」，改别名后提交，回读注解
+- 点「编辑项目配额」，填 requests.cpu=2 后提交，回读 ResourceQuota 的 spec.hard
+- 点「编辑默认容器配额」，填 CPU 上限与内存上限后提交，回读 LimitRange
+- 点「删除」，输入项目名确认，回读命名空间 404
+- 打开一个 system-workspace 下的项目，核对没有删除入口
+expected:
+- 改别名后命名空间注解 kubesphere.io/alias-name 等于新值，description 未变
+- 项目配额保存后 spec.hard 含 requests.cpu=2；再次编辑时预填该值
+- 默认容器配额保存后 Container 条目的 default 含新值，且原 Pod 条目仍在
+- 删除后 GET 命名空间返回 404，页面回到项目列表
+- system-workspace 的项目不渲染 namespace-detail:delete
+troubleshoot:
+- 别名保存后描述被清空：发了整对象 PUT 而不是只发两个注解的 merge-patch
+- 项目配额出现两个对象：没有复用已存在的 ResourceQuota 名
+- 保存默认配额后 Pod 条目消失：用了 merge-patch（列表被整体替换）而不是 PUT
+- 删除入口对 system-workspace 也出现：只按权限判断，漏了租户判断
+- 写入口在网络抖动时消失：权限检查失败时没 fail open
+update_automation:
+- 选择器：namespace-detail:edit-info、:delete、:no-write、:quota:edit-project、:quota:edit-default
+- 表单提交按钮为 form 内 button[type=submit]；字段句柄为 form [data-field-key=<key>] input

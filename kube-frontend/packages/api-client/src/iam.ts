@@ -1,5 +1,5 @@
 import type { Client } from './client';
-import { clusterScoped, corePath } from './paths';
+import { clusterScoped, coreReadPath } from './paths';
 import { baseOf, resourceApi, type KubeObject, type ResourceBase } from './resources';
 import { collectionPath } from './resources';
 
@@ -529,18 +529,86 @@ export function projectQuotaApi(client: Client) {
     /**
      * The project's quota objects; the page edits the first one.
      *
-     * A member cluster has no readable quota path (core group has no member form, and the kapis
-     * proxy does not serve `resourcequotas` -- both measured on A100), so the read fails there and
-     * the page shows an empty quota section instead of the host's numbers.
+     * Read through `coreReadPath` so a member cluster works too: the core group's member
+     * form (`/api/clusters/<c>/v1/...`) answers 200, while the kapis proxy the older
+     * `corePath` used answers 404 `resource is not supported` for `resourcequotas`.
      */
     async list(params: { cluster?: string; namespace: string }): Promise<ProjectQuota[]> {
       const body = await client
-        .request<{ items?: KubeQuota[] }>(corePath(params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/resourcequotas`))
+        .request<{ items?: KubeQuota[] }>(coreReadPath(params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/resourcequotas`))
         .catch(() => undefined);
       return (body?.items ?? []).map((item) => ({
         name: item.metadata?.name ?? '',
         hard: item.spec?.hard ?? {},
       }));
+    },
+  };
+}
+
+/**
+ * One project's quota, as a **usage table** rather than a list of objects.
+ *
+ * The old console's 项目配额 block is not the ResourceQuota object: it is the kapis
+ * aggregate `…/v1alpha2/namespaces/<ns>/quotas`, which answers `{data: {used, hard, left}}`
+ * keyed by resource. That shape is what lets the block print 已使用 / 配额 / 用量条 for the
+ * resources a project actually runs — including the count keys (`count/deployments.apps`),
+ * which have no `spec.hard` entry and therefore never appear in a ResourceQuota object at
+ * all. Reading the object instead made a project with nine deployments show 「无上限」 and
+ * nothing else.
+ *
+ * `used` is always present for a live project; `hard` only for resources an administrator
+ * capped, which is why a missing key means 「无上限」 and not zero.
+ */
+export interface ProjectQuotaUsage {
+  /** Resource key as the aggregate spells it (`count/pods`, `requests.cpu`, …). */
+  used: Record<string, string>;
+  /** Only the capped resources; absent means no limit. */
+  hard: Record<string, string>;
+  /** `hard - used`, as the aggregate computes it; absent for uncapped resources. */
+  left: Record<string, string>;
+}
+
+interface QuotaUsageEnvelope {
+  data?: { used?: Record<string, string>; hard?: Record<string, string>; left?: Record<string, string> };
+}
+
+export function projectQuotaUsageApi(client: Client) {
+  return {
+    /**
+     * `cluster` is required because the aggregate exists per cluster.
+     *
+     * Measured on mlu370: the host answers at
+     * `/kapis/resources.kubesphere.io/v1alpha2/namespaces/<ns>/quotas`, a member at
+     * `/kapis/clusters/<c>/resources.kubesphere.io/v1alpha2/namespaces/<ns>/quotas`.
+     * Note the **`v1alpha2`**: `v1alpha3` answers `404 resource is not supported` for
+     * both `quotas` and `abnormalworkloads`.
+     */
+    async get(params: { cluster: string; namespace: string; signal?: AbortSignal }): Promise<ProjectQuotaUsage> {
+      const body = await client.request<QuotaUsageEnvelope>(
+        clusterScoped('/kapis/resources.kubesphere.io/v1alpha2', params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/quotas`),
+        { ...(params.signal ? { signal: params.signal } : {}) },
+      );
+      return { used: body?.data?.used ?? {}, hard: body?.data?.hard ?? {}, left: body?.data?.left ?? {} };
+    },
+
+    /**
+     * Abnormal workload counts — the old console's badge on a resource card.
+     *
+     * Returns `undefined` when the endpoint is absent (a member cluster answers 404 with
+     * an HTML body, measured on `agent`): "this cluster does not report it" is a different
+     * fact from "zero workloads are unhealthy", and the block says so rather than printing
+     * a green zero.
+     */
+    async abnormal(params: { cluster: string; namespace: string; signal?: AbortSignal }): Promise<Record<string, number> | undefined> {
+      try {
+        const body = await client.request<{ data?: Record<string, number> }>(
+          clusterScoped('/kapis/resources.kubesphere.io/v1alpha2', params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/abnormalworkloads`),
+          { ...(params.signal ? { signal: params.signal } : {}) },
+        );
+        return body?.data ?? {};
+      } catch {
+        return undefined;
+      }
     },
   };
 }
@@ -831,7 +899,7 @@ export function projectInfoApi(client: Client) {
          * Distinguishing the two is a follow-up: the page needs a third state.
          */
         client
-          .request<{ items?: KubeIam[] }>(corePath(params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/resourcequotas`), signal)
+          .request<{ items?: KubeIam[] }>(coreReadPath(params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/resourcequotas`), signal)
           .then((body) => ({ items: body?.items ?? [], failed: false }))
           .catch(() => ({ items: [] as KubeIam[], failed: true })),
       ]);
@@ -860,6 +928,22 @@ export interface LimitRangeSummary {
   name: string;
   /** One entry per `spec.limits[]` item: type plus the resources it constrains. */
   limits: Array<{ type: string; resource: string; min: string; max: string; defaultLimit: string; defaultRequest: string }>;
+  /**
+   * `metadata.resourceVersion`, needed by the editor's whole-object PUT.
+   *
+   * The update is a PUT rather than a patch because `spec.limits` is a list: a merge
+   * patch on a list replaces it wholesale, so a `Pod` entry or a vendor GPU entry the
+   * editor does not show would be dropped. A PUT with the version also makes a
+   * concurrent edit a 409 instead of a silent overwrite.
+   */
+  resourceVersion: string;
+  /**
+   * `spec.limits` as stored, so an editor can preserve entries it does not display.
+   *
+   * Typed loosely on purpose: this is the raw Kubernetes shape, and re-modelling every
+   * possible bucket here would be a second schema to keep in step.
+   */
+  rawLimits: Array<Record<string, unknown>>;
 }
 
 /**
@@ -976,7 +1060,12 @@ export function limitRangesApi(client: Client) {
   return {
     async list(params: { cluster?: string; namespace: string; signal?: AbortSignal }): Promise<LimitRangeSummary[]> {
       const body = await client.request<{ items?: Array<Record<string, unknown>> }>(
-        corePath(params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/limitranges`),
+        /*
+         * `coreReadPath`, not `corePath`: the kapis resources proxy does not serve
+         * `limitranges`, so a member read through it answered 404 and the block said
+         * "unavailable" for an object that `/api/clusters/<c>/v1/...` returns fine.
+         */
+        coreReadPath(params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/limitranges`),
         { ...(params.signal ? { signal: params.signal } : {}) },
       );
       return (body?.items ?? []).map((item) => {
@@ -1002,7 +1091,7 @@ export function limitRangesApi(client: Client) {
           }
           return out;
         });
-        return { name: String(metadata['name'] ?? ''), limits };
+        return { name: String(metadata['name'] ?? ''), limits, resourceVersion: String(metadata['resourceVersion'] ?? ''), rawLimits: (spec['limits'] ?? []) as Array<Record<string, unknown>> };
       });
     },
   };

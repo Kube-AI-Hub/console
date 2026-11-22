@@ -673,7 +673,20 @@ export function rangeMetricsApi(client: Client) {
         namespace?: string;
       },
     ): Promise<MetricSeries[]> {
-      const scope = params.scope === 'node' && params.node ? `nodes/${encodeURIComponent(params.node)}` : (params.scope ?? 'cluster');
+      /*
+       * The namespace scope names the object it is scoped to.
+       *
+       * `scope: 'namespace'` used to emit the literal segment `namespace`, which is not a
+       * resource — the request answered 404 and the panel said 「资源不存在」. The path is
+       * `namespaces/<name>`: the segment and the name are two halves of one scope, so they
+       * are built together and a namespace scope without a name falls back to the cluster
+       * read rather than to a path that cannot resolve.
+       */
+      const scope = params.scope === 'node' && params.node
+        ? `nodes/${encodeURIComponent(params.node)}`
+        : params.scope === 'namespace' && params.namespace
+          ? `namespaces/${encodeURIComponent(params.namespace)}`
+          : 'cluster';
       return query(scope, params, {
         ...(params.node ? { node: params.node } : {}),
         ...(params.namespace ? { namespace: params.namespace } : {}),
