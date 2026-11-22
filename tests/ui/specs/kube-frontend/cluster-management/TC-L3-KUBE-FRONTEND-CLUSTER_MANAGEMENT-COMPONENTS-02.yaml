@@ -1,0 +1,34 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-COMPONENTS-02
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: components
+title: 系统组件 · 后端按 Service 选择器读取
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/components'
+prd: prd/kube-frontend/cluster-management/components.md
+design: design/kube-frontend/cluster-management/components.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-COMPONENTS-02
+
+story:
+- US2
+
+product: 名称与后端容器组名不同的组件（如 ks-minio-svc → ks-minio-0）也能在详情里列出其全部后端。
+preconditions:
+- 已登录且可读取集群组件与容器组
+- 组件列表里存在一个 label 与名称不一致的组件
+steps:
+- 用 API 读取组件列表，挑出 label 与 name 不一致的组件
+- 对每个组件按其 label 读取 pods，记录数量
+- 打开其中一个组件的详情，读取容器组行数
+expected:
+- 每个组件按 label 读到的 Pod 数与 totalBackends 一致
+- 详情页列出的容器组名称不必以组件名开头（如 ks-minio-svc 列出 ks-minio-0）
+- 属性区显示该组件的选择器
+troubleshoot:
+- 容器组为空说明仍按名称前缀匹配，或 label 没有透传到 summary
+- 选择器为空时页面显示「没有后端容器组」而不是列出整个命名空间
+update_automation:
+- 选择器：component-detail:selector / component-pods
