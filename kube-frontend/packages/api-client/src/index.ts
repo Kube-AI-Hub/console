@@ -145,8 +145,12 @@ export {
   podContainersOf,
   podResourceLines,
   podStatusReason,
+  podStatusType,
   resolvePodEnv,
   toPodScheduling,
+  POD_STATUS_FILTER_VALUES,
+  POD_STATUS_ORDER,
+  POD_STATUS_TYPES,
   type ContainerEnvGroup,
   type EnvEntry,
   type GpuAllocation,
@@ -154,6 +158,7 @@ export {
   type PodCondition,
   type PodLike,
   type PodScheduling,
+  type PodStatusType,
   type ResourceLine,
   type ResolvePodEnvParams,
 } from './pods';
@@ -253,6 +258,7 @@ export {
   toNetworkPolicyDetail,
   toNetworkPolicySummary,
   projectQuotaApi,
+  projectQuotaUsageApi,
   QUOTA_RESOURCES,
   rolesApi,
   toMemberDetail,
@@ -266,6 +272,7 @@ export type {
   MemberDetail,
   ClusterMemberSummary,
   ClusterRoleOption,
+  LimitRangeSummary,
   MemberSummary,
   MembersApi,
   NetworkPolicyDetail,
@@ -273,6 +280,7 @@ export type {
   PolicyDirection,
   ProjectInfo,
   ProjectQuota,
+  ProjectQuotaUsage,
   QuotaResource,
   RoleDetail,
   RoleRule,
@@ -347,8 +355,10 @@ export {
   toPersistentVolumeSummary,
   persistentVolumesApi,
   toProjectGateway,
+  componentStatus,
+  labelSelectorOf,
 } from './storage';
-export type { ComponentSummary, NamespaceSummary, NodeCondition, NodeDetail, NodeSummary, NodeTaint, PersistentVolumeDetail, PersistentVolumeSummary, ProjectGateway } from './storage';
+export type { ComponentStatus, ComponentSummary, NamespaceSummary, NodeCondition, NodeDetail, NodeSummary, NodeTaint, PersistentVolumeDetail, PersistentVolumeSummary, ProjectGateway } from './storage';
 export {
   accessModeLabel,
   claimStatus,

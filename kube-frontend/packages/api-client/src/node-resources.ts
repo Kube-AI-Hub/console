@@ -1,8 +1,9 @@
 import type { Client } from './client';
 import { clusterScoped, corePath } from './paths';
+import { collectionPath, type KubeObject } from './resources';
+import { labelSelectorOf } from './storage';
 import { toWorkloadSummary, type WorkloadSummary } from './workloads';
 import { podContainersOf, type PodLike } from './pods';
-import type { KubeObject } from './resources';
 import type { MetricSeries } from './cluster';
 
 /**
@@ -495,6 +496,143 @@ export function nodeResourcesApi(client: Client) {
       return out;
     },
 
+    /**
+     * The pods behind a **label selector** inside one namespace.
+     *
+     * This is how a platform component's backends are found: the components endpoint
+     * carries the backing Service's `spec.selector` as `label`, and that is the relation
+     * the backend counted when it filled `totalBackends`. Matching by pod name prefix
+     * instead found nothing for 20 of 47 components on mlu370 (`ks-minio-svc` →
+     * `ks-minio-0`, `mc-agent` → `tower-…`) and claimed a sibling component's pods for
+     * `devops-jenkins-agent`.
+     *
+     * `labelSelector` is honoured on the kapis proxy for member clusters as well
+     * (measured: `clusters/agent/…/namespaces/kube-system/pods?labelSelector=k8s-app=kube-dns`
+     * → 200 with two pods), so one path serves both scopes.
+     */
+    async podsBySelector(params: {
+      cluster: string;
+      namespace: string;
+      /** `{k:v}` pairs; an empty selector is refused rather than listing the namespace. */
+      selector: Record<string, string>;
+      signal?: AbortSignal;
+    }): Promise<NodePodRow[]> {
+      const selector = labelSelectorOf(params.selector);
+      /*
+       * An empty selector matches *everything* in Kubernetes' own semantics, so listing
+       * the namespace would look like "this component has 40 backends". The caller shows
+       * "no backends" instead; refusing here keeps that decision in one place.
+       */
+      if (!selector) return [];
+      const body = await client.request<{ items?: KubeObject[] }>(
+        collectionPath(params.cluster, params.namespace, 'pods'),
+        { query: { labelSelector: selector, limit: -1 }, ...(params.signal ? { signal: params.signal } : {}) },
+      );
+      return (body.items ?? []).map((pod) => {
+        const { containers, ready } = containersOf(pod);
+        return {
+          ...toWorkloadSummary('pods', pod),
+          containers,
+          readyContainers: ready,
+          totalContainers: containers.length,
+          podIPs: podIPsOf(pod),
+        };
+      });
+    },
+
+    /**
+     * Every pod of one namespace, as the pod table needs them.
+     *
+     * The namespace form of `pods`, and the read behind the project detail's 容器组 tab.
+     * It goes through the kapis collection (`collectionPath`) rather than the core group
+     * so a member cluster works with the same call — the same reason `podsBySelector`
+     * does.
+     *
+     * `limit=-1` asks for the whole namespace in one response. That is deliberate here
+     * and not for a node: a project's pod count is bounded by its quota (tens, not
+     * hundreds), and the tab pages **in the browser** because the monitoring read for the
+     * sparklines has to know the visible page anyway. Paging server-side would make the
+     * two disagree about which rows are on screen.
+     */
+
+    /**
+     * Current values of the four readings for pods in one namespace.
+     *
+     * The node-scoped read (`podMetrics`) is `/nodes/<node>/pods`; a component's backends
+     * are scattered across nodes, so this goes through the namespace-scoped form.
+     * `resources_filter` narrows it to the pods on screen — the same four metrics for a
+     * whole monitoring namespace would be a needlessly large response.
+     *
+     * The result is keyed by **pod name alone**: there is one project in scope, and the
+     * pod table accepts either key shape.
+     */
+    async namespacePodMetrics(params: {
+      cluster: string;
+      namespace: string;
+      /** Pod names to read; an empty list skips the request. */
+      pods: readonly string[];
+      signal?: AbortSignal;
+    }): Promise<Record<string, NodePodUsage>> {
+      if (params.pods.length === 0) return {};
+      const body = await client.request<{ results?: MetricResults }>(
+        clusterScoped('/kapis/monitoring.kubesphere.io/v1alpha3', params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/pods`), {
+        query: {
+          metrics_filter: 'pod_cpu_usage$|pod_memory_usage_wo_cache$|pod_gpu_usage$|pod_gpu_memory_usage$',
+          /*
+           * `$` anchors each name; without it `web` also matches `web-canary`.
+           *
+           * Only the pod name survives the `/`: the table passes `namespace/pod` keys
+           * (its identity shape), and sending `ns/pod` would match nothing.
+           */
+          resources_filter: `${[...new Set(params.pods.map((pod) => pod.slice(pod.indexOf('/') + 1)))].join('|')}$`,
+          last: 'true',
+        },
+        ...(params.signal ? { signal: params.signal } : {}),
+      });
+      return usageOfResults(body?.results, 'name');
+    },
+
+    /** The same four readings over a window, for the pods on the current page. */
+    async namespacePodTrends(params: {
+      cluster: string;
+      namespace: string;
+      pods: readonly string[];
+      metrics: readonly string[];
+      start: number;
+      end: number;
+      step: string;
+      signal?: AbortSignal;
+    }): Promise<NodePodTrend[]> {
+      if (params.pods.length === 0 || params.metrics.length === 0) return [];
+      const body = await client.request<{ results?: MetricResults }>(
+        clusterScoped('/kapis/monitoring.kubesphere.io/v1alpha3', params.cluster, `namespaces/${encodeURIComponent(params.namespace)}/pods`), {
+        query: {
+          metrics_filter: params.metrics.map((metric) => `${metric}$`).join('|'),
+          resources_filter: `${[...new Set(params.pods.map((pod) => pod.slice(pod.indexOf('/') + 1)))].join('|')}$`,
+          start: Math.round(params.start / 1000),
+          end: Math.round(params.end / 1000),
+          step: params.step,
+        },
+        ...(params.signal ? { signal: params.signal } : {}),
+      });
+      return trendsOfResults(body?.results, 'name');
+    },
+    async namespacePods(params: { cluster: string; namespace: string; signal?: AbortSignal }): Promise<NodePodRow[]> {
+      const body = await client.request<{ items?: KubeObject[] }>(
+        collectionPath(params.cluster, params.namespace, 'pods'),
+        { query: { limit: -1 }, ...(params.signal ? { signal: params.signal } : {}) },
+      );
+      return (body.items ?? []).map((pod) => {
+        const { containers, ready } = containersOf(pod);
+        return {
+          ...toWorkloadSummary('pods', pod),
+          containers,
+          readyContainers: ready,
+          totalContainers: containers.length,
+          podIPs: podIPsOf(pod),
+        };
+      });
+    },
     async events(params: { cluster: string; node: string; signal?: AbortSignal }) {
       /*
        * Events come from the `events.k8s.io/v1` group, not the core group.
@@ -563,4 +701,85 @@ function sampleValue(sample: { value?: [number, string]; values?: Array<[number,
   if (raw === undefined) return undefined;
   const parsed = Number.parseFloat(String(raw));
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** The four pod metrics this client reads, in the order the console shows them. */
+export const POD_METRIC_NAMES = [
+  'pod_cpu_usage',
+  'pod_memory_usage_wo_cache',
+  'pod_gpu_usage',
+  'pod_gpu_memory_usage',
+] as const;
+
+type MetricResults = Array<{
+  metric_name?: string;
+  data?: {
+    result?: Array<{
+      metric?: Record<string, string>;
+      value?: [number, string];
+      values?: Array<[number, string]>;
+    }>;
+  };
+}>;
+
+/**
+ * `namespace/pod` → the four readings.
+ *
+ * Shared by the node-scoped and namespace-scoped reads: the two endpoints answer the
+ * same payload, and two copies of this loop had already started to drift (one read the
+ * instant field, the other the range field).
+ *
+ * `key` decides the result's identity: the node-scoped read must use `namespace/pod`
+ * (a node runs pods from several projects and pod names are not unique across them),
+ * the namespace-scoped read uses `name` (one project in scope). Getting this wrong
+ * silently merges two projects' same-named pods into one row.
+ */
+function usageOfResults(
+  results: MetricResults | undefined,
+  key: 'qualified' | 'name' = 'qualified',
+): Record<string, NodePodUsage> {
+  const usage: Record<string, NodePodUsage> = {};
+  for (const result of results ?? []) {
+    const metric = result.metric_name;
+    if (metric === undefined || !(POD_METRIC_NAMES as readonly string[]).includes(metric)) continue;
+    for (const sample of result.data?.result ?? []) {
+      const labels = sample.metric ?? {};
+      const namespace = labels['namespace'] ?? '';
+      const pod = labels['pod'] ?? '';
+      if (!namespace || !pod) continue;
+      const parsed = sampleValue(sample);
+      if (parsed === undefined) continue;
+      const row = (usage[key === 'qualified' ? `${namespace}/${pod}` : pod] ??= {});
+      if (metric === 'pod_cpu_usage') row.cpu = parsed;
+      else if (metric === 'pod_memory_usage_wo_cache') row.memory = parsed;
+      else if (metric === 'pod_gpu_usage') row.gpu = parsed;
+      else row.gpuMemory = parsed;
+    }
+  }
+  return usage;
+}
+
+/** `namespace/pod` + metric → one curve. Shared for the same reason as `usageOfResults`. */
+function trendsOfResults(
+  results: MetricResults | undefined,
+  key: 'qualified' | 'name' = 'qualified',
+): NodePodTrend[] {
+  const out: NodePodTrend[] = [];
+  for (const result of results ?? []) {
+    const metric = result.metric_name;
+    if (!metric) continue;
+    for (const sample of result.data?.result ?? []) {
+      const labels = sample.metric ?? {};
+      const namespace = labels['namespace'] ?? '';
+      const pod = labels['pod'] ?? '';
+      if (!namespace || !pod) continue;
+      const points = (sample.values ?? [])
+        .map(([at, value]) => ({ at: at * 1000, value: Number.parseFloat(value) }))
+        .filter((point) => Number.isFinite(point.value))
+        .sort((a, b) => a.at - b.at);
+      if (points.length === 0) continue;
+      out.push({ key: key === 'qualified' ? `${namespace}/${pod}` : pod, metric, points });
+    }
+  }
+  return out;
 }

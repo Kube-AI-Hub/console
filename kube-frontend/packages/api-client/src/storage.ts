@@ -1075,6 +1075,18 @@ export interface ComponentSummary extends ResourceBase {
   startedAt: string;
   /** True when every backend is healthy; a component with no backends is not. */
   up: boolean;
+  /**
+   * The backing Service's `spec.selector`, which is how its pods are found.
+   *
+   * `kube-server` copies `service.Spec.Selector` into `label` for every component
+   * (`pkg/models/components/components.go`), so this is the same relation the backend
+   * counted when it filled `totalBackends`. It is **not** the same thing as the
+   * component's name: `ks-minio-svc` selects `app=minio,release=ks-minio`, whose pods
+   * are `ks-minio-0`, and `mc-agent` selects `app=tower`. Matching pods by name prefix
+   * therefore found nothing for 20 of the 47 components on mlu370 and additionally
+   * claimed `devops-jenkins`'s pods for `devops-jenkins-agent`.
+   */
+  selector: Record<string, string>;
 }
 
 interface KubeComponent extends KubeObject {
@@ -1082,6 +1094,42 @@ interface KubeComponent extends KubeObject {
   totalBackends?: number;
   startedAt?: string;
   namespace?: string;
+  /** `spec.selector` of the backing Service; see `ComponentSummary.selector`. */
+  label?: Record<string, string>;
+}
+
+/**
+ * A component's health, in the three values the old console's `getComponentStatus`
+ * produced (`utils/status.js`).
+ *
+ * Three, not two: a component whose backends all run is `healthy`; one with fewer
+ * healthy than total is `warning`; and one with **no** backends is `stopped` — the
+ * component exists but nothing is serving it. The old page labelled these 健康 / 异常 /
+ * 已停止, and collapsing `stopped` into `warning` (or into "no backends") loses the
+ * difference between "degraded" and "never came up".
+ *
+ * Named `ComponentStatus` rather than `ComponentHealth`: `cluster.ts` already exports a
+ * `ComponentHealth` for the monitoring API's control-plane health, which is a different
+ * measurement of a different thing.
+ */
+export type ComponentStatus = 'healthy' | 'warning' | 'stopped';
+
+export function componentStatus(item: { healthy: number; total: number }): ComponentStatus {
+  if (item.healthy !== item.total) return 'warning';
+  if (item.total === 0) return 'stopped';
+  return 'healthy';
+}
+
+/**
+ * `{k:v,…}` for a label selector, sorted so the same selector always renders the same
+ * query string (it is part of a query key).
+ */
+export function labelSelectorOf(selector: Record<string, string>): string {
+  return Object.entries(selector)
+    .filter(([, value]) => value !== '')
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}=${value}`)
+    .join(',');
 }
 
 /**
@@ -1109,6 +1157,7 @@ export function toComponentSummary(item: KubeComponent): ComponentSummary {
     // A component with zero backends has nothing to be healthy: reporting it as "up"
     // would hide a component that never started.
     up: total > 0 && healthy === total,
+    selector: item.label ?? {},
   };
 }
 
