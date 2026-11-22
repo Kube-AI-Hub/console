@@ -43,6 +43,33 @@ const files = sourceFiles(join(root, 'apps/console-next/src/pages')).map((file) 
 
 const withChooser = files.filter(({ source }) => source.includes('columnVisibility: {'));
 
+/**
+ * Pages whose columns are declared in a shared module.
+ *
+ * Two lists can share one column definition (`useProjectColumns`), which is the right shape —
+ * the alternative was two copies that drift. The chooser is still declared in the page, so the
+ * `hideable` flag lives in the shared file and a source-text scan of the page alone would
+ * report "no hideable column" for a list that has several.
+ *
+ * Each entry names the module that actually declares the columns, so the check follows the
+ * definition instead of being waived.
+ */
+const SHARED_COLUMNS: Record<string, string> = {
+  'pages/cluster/ProjectsPage.tsx': 'components/projects/projectColumns.tsx',
+  'pages/workspace/WorkspaceProjectsPage.tsx': 'components/projects/projectColumns.tsx',
+};
+
+function declaresHideable(relative: string, source: string): boolean {
+  if (source.includes('hideable: true')) return true;
+  const shared = Object.entries(SHARED_COLUMNS).find(([page]) => relative.endsWith(page))?.[1];
+  if (!shared) return false;
+  try {
+    return readFileSync(join(root, 'apps/console-next/src', shared), 'utf8').includes('hideable: true');
+  } catch {
+    return false;
+  }
+}
+
 describe('column visibility', () => {
   it('covers enough pages to be worth guarding', () => {
     expect(withChooser.length).toBeGreaterThan(30);
@@ -50,7 +77,7 @@ describe('column visibility', () => {
 
   it('marks at least one column hideable wherever the chooser is declared', () => {
     const offenders = withChooser
-      .filter(({ source }) => !source.includes('hideable: true'))
+      .filter(({ file, source }) => !declaresHideable(file, source))
       .map(({ file }) => file);
     expect(offenders, `声明了 columnVisibility 但没有 hideable 列（选择器只剩「重置」）：${offenders.join(', ')}`).toEqual([]);
   });
