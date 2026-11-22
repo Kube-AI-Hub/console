@@ -233,8 +233,15 @@ describe('bulk taint editing', () => {
      */
     const shared = { key: 'shared', value: '', effect: 'NoSchedule' };
     let reads = 0;
-    let release: (() => void) | null = null;
-    const gate = () => new Promise<void>((resolve) => { release = resolve; });
+    /*
+     * Resolvers are queued rather than held in one `let`: TypeScript narrows a variable
+     * assigned only `null` in the enclosing scope to `null` at the call site (it does not
+     * track the assignment inside the fetch stub), so `release?.()` failed to typecheck
+     * with "Type 'never' has no call signatures". A queue also says what the test means —
+     * one release per open.
+     */
+    const pending: Array<() => void> = [];
+    const gate = () => new Promise<void>((resolve) => { pending.push(resolve); });
 
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
@@ -259,7 +266,7 @@ describe('bulk taint editing', () => {
     await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
       .toHaveAttribute('data-ai-state', 'loading'));
     expect(reads).toBe(1);
-    release?.();
+    pending.shift()?.();
     await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
       .toHaveAttribute('data-ai-state', 'ready'));
     await userEvent.click(screen.getByRole('button', { name: '取消' }));
@@ -270,7 +277,7 @@ describe('bulk taint editing', () => {
     await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
       .toHaveAttribute('data-ai-state', 'loading'));
     expect(reads).toBe(2);
-    release?.();
+    pending.shift()?.();
     await waitFor(() => expect(document.querySelector('[data-ai-id="node-taints-bulk:surface"]'))
       .toHaveAttribute('data-ai-state', 'ready'));
   });

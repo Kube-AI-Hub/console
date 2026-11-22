@@ -43,10 +43,12 @@ describe('toCronJobRun', () => {
     expect(run.durationSeconds).toBe(120);
     expect(run.succeeded).toBe(1);
     expect(run.requests).toEqual([
-      { resource: 'cpu', value: '0.1' },
-      { resource: 'memory', value: '128Mi' },
+      // `key` is the raw resource name; `resource` is its display form. The run detail
+      // prints the latter, and the page needs the former to look up a card in `gpu.kinds`.
+      { resource: 'cpu', value: '0.1', key: 'cpu' },
+      { resource: 'memory', value: '128Mi', key: 'memory' },
     ]);
-    expect(run.limits).toEqual([{ resource: 'cpu', value: '1' }]);
+    expect(run.limits).toEqual([{ resource: 'cpu', value: '1', key: 'cpu' }]);
   });
 
   it('takes the end time from the failed condition when there is no completionTime', () => {
@@ -142,7 +144,12 @@ describe('cronJobRunsApi.list', () => {
     const calls: Array<{ path: string; method?: string; body?: unknown }> = [];
     const client = {
       request: async (path: string, init?: { method?: string; body?: unknown }) => {
-        calls.push({ path, method: init?.method, body: init?.body });
+        /*
+         * Spread the optionals rather than assigning them as `undefined`: the harness
+         * declares `method?` / `body?`, and `exactOptionalPropertyTypes` rejects an
+         * explicit `undefined` where the key may be absent.
+         */
+        calls.push({ path, ...(init?.method ? { method: init.method } : {}), ...(init?.body !== undefined ? { body: init.body } : {}) });
         if (init?.method === 'POST') {
           return { metadata: { name: 'nightly-manual-abc', namespace: 'default' }, spec: {}, status: {} };
         }

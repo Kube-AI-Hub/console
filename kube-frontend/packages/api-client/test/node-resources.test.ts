@@ -105,7 +105,7 @@ describe('node scoped resources and writes', () => {
      */
     const calls: Array<{ url: string; method?: string }> = [];
     const client = createClient({ fetchImpl: (async (input, init) => {
-      calls.push({ url: String(input), method: init?.method });
+      calls.push({ url: String(input), ...(init?.method ? { method: init.method } : {}) });
       return Response.json({});
     }) as typeof fetch });
     await nodesWriteApi(client).setUnschedulable({ cluster: 'agent', name: 'a100-04', unschedulable: false });

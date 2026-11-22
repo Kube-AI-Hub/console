@@ -3,23 +3,19 @@ import { createClient } from '../src/client';
 import { nodeListApi } from '../src/node-list';
 
 /**
- * The role filter discovers roles from the cluster.
+ * The role filter's options come from `GET /nodes/stats`.
  *
- * A cluster administrator can label nodes with any `node-role.kubernetes.io/<value>`
- * and the server filters on it, so a hard-coded list would leave their nodes
- * unreachable from the dropdown. `roles()` is the one read that finds them.
+ * They used to be aggregated in the browser from a `limit=-1` read of every node. On a
+ * large cluster that is hundreds of MiB of JSON parsed on the main thread, so the server
+ * now walks the same informer objects and returns the aggregate: `stats()` hands back
+ * whatever `roles` the endpoint reported.
  *
- * Two exclusions are deliberate and are what these pin: `worker` is the default role
- * and is already an explicit filter value, and `control-plane` is covered by the
- * `master` filter (the server accepts both names) — listing it again would put
- * 「控制平面节点」and「控制平面」side by side, filtering identically.
+ * Two exclusions are the server's, and the values below pin the shape this side must not
+ * undo: `worker` is the default role (an explicit filter value meaning "not
+ * control-plane"), and `control-plane` / its pre-1.20 alias `master` is what the `master`
+ * filter already matches — listing either again would put 「控制平面节点」and「控制平面」
+ * side by side, filtering identically.
  */
-function node(name: string, roles: string[]) {
-  const labels: Record<string, string> = {};
-  for (const role of roles) labels[`node-role.kubernetes.io/${role}`] = '';
-  return { metadata: { name, labels }, spec: {}, status: {} };
-}
-
 function harness(body: unknown) {
   const calls: Array<{ url: URL }> = [];
   const client = createClient({ fetchImpl: (async (input: RequestInfo | URL) => {
@@ -30,34 +26,43 @@ function harness(body: unknown) {
 }
 
 describe('node roles aggregate', () => {
-  it('counts every role in use, skipping the default and the control-plane alias', async () => {
-    const { api, calls } = harness({ items: [
-      node('a100-04', ['storage', 'worker']),
-      node('a100-64', ['storage', 'worker']),
-      node('sagesuite-demo', ['control-plane', 'storage', 'worker']),
-      node('gpu-01', ['gpu-admin', 'worker']),
-    ], totalItems: 4 });
+  it('passes the endpoint\'s roles through, sorted for a stable dropdown', async () => {
+    const { api, calls } = harness({
+      total: 4, healthy: 4,
+      roles: [{ role: 'storage', count: 3 }, { role: 'gpu-admin', count: 1 }],
+    });
 
-    expect(await api.roles({ cluster: 'agent' })).toEqual([
-      // Sorted by role name so the dropdown order is stable between refreshes.
+    /*
+     * Sorted by role name so the dropdown order does not move between refreshes. The
+     * endpoint returns them in whatever order its map iterates.
+     */
+    expect((await api.stats({ cluster: 'agent' })).roles).toEqual([
       { role: 'gpu-admin', count: 1 },
       { role: 'storage', count: 3 },
     ]);
-    // One unfiltered read: the API has no role aggregate, and the alternative is a
-    // request per candidate role.
+    // One read, and it is the stats endpoint — not a `limit=-1` walk of every node.
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url.searchParams.get('limit')).toBe('-1');
+    expect(calls[0]!.url.pathname.endsWith('/nodes/stats')).toBe(true);
+    expect(calls[0]!.url.searchParams.get('limit')).toBeNull();
   });
 
   it('returns nothing when no node carries an extra role', async () => {
-    const { api } = harness({ items: [node('plain-1', ['worker']), node('plain-2', ['worker'])], totalItems: 2 });
-    expect(await api.roles({ cluster: 'agent' })).toEqual([]);
+    const { api } = harness({ total: 2, healthy: 2, roles: [] });
+    expect((await api.stats({ cluster: 'agent' })).roles).toEqual([]);
   });
 
-  it('ignores labels that are not roles', async () => {
-    const { api } = harness({ items: [
-      { metadata: { name: 'n1', labels: { 'kubernetes.io/hostname': 'n1', 'node-role.kubernetes.io/storage': '' } }, spec: {}, status: {} },
-    ], totalItems: 1 });
-    expect(await api.roles({ cluster: 'host' })).toEqual([{ role: 'storage', count: 1 }]);
+  it('treats a missing roles field as no extra roles, not as a failure', async () => {
+    /*
+     * An older kube-server answers the same endpoint without `roles`. That is "the
+     * cluster has no extra roles to offer", not an error: the filter falls back to its
+     * built-in options, which is exactly what an empty list does.
+     */
+    const { api } = harness({ total: 2, healthy: 2 });
+    expect((await api.stats({ cluster: 'host' })).roles).toEqual([]);
+  });
+
+  it('ignores a roles field that is not an array', async () => {
+    const { api } = harness({ total: 1, healthy: 1, roles: { storage: 1 } });
+    expect((await api.stats({ cluster: 'host' })).roles).toEqual([]);
   });
 });

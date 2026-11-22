@@ -195,7 +195,17 @@ export function nodeListApi(client: Client) {
           .filter(([key, value]) => !['total', 'healthy', 'roles', 'labels'].includes(key) && Number.isFinite(value))
           .map(([vendor, count]) => ({ vendor, count: count as number }))
           .sort((a, b) => a.vendor.localeCompare(b.vendor)),
-        roles: Array.isArray(body.roles) ? (body.roles as Array<{ role: string; count: number }>) : [],
+        roles: Array.isArray(body.roles)
+          /*
+           * Sorted here, like `vendors`: the endpoint returns the aggregate in whatever
+           * order its map iterates, and the dropdown must not reshuffle between
+           * refreshes. The page renders these in order, between its fixed `master` and
+           * `worker` options.
+           */
+          ? (body.roles as Array<{ role: string; count: number }>)
+            .filter((entry) => entry && typeof entry.role === 'string')
+            .sort((a, b) => a.role.localeCompare(b.role))
+          : [],
         labels: Array.isArray(body.labels) ? (body.labels as Array<{ key: string; value: string; count: number }>) : [],
         names: Array.isArray(body.names) ? (body.names as string[]) : [],
       };

@@ -37,7 +37,13 @@ describe('toComponentSummary', () => {
   });
 
   it('defaults a missing selector to empty rather than throwing', () => {
-    expect(toComponentSummary({ ...COMPONENT, label: undefined }).selector).toEqual({});
+    /*
+     * `label` is an optional property, so a missing one is absent — not `undefined`.
+     * Assigning it explicitly is what `exactOptionalPropertyTypes` rejects, hence the
+     * destructure-and-drop rather than `{ ...COMPONENT, label: undefined }`.
+     */
+    const { label: _label, ...withoutLabel } = COMPONENT;
+    expect(toComponentSummary(withoutLabel).selector).toEqual({});
   });
 
   it('is not "up" when it has no backends', () => {

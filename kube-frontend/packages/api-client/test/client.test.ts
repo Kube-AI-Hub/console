@@ -106,10 +106,17 @@ describe('createClient', () => {
  * the reader changing tabs.
  */
 describe('createClient request timeout', () => {
-  /** A fetch that never settles until aborted. */
-  const hangingFetch = () => vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+  /**
+   * A fetch that never settles until aborted.
+   *
+   * Typed against `typeof fetch` rather than `(_url: string, ...)`: the client calls it
+   * with whatever the platform passes (a string, a `URL`, or a `Request`), and a
+   * string-only signature is not assignable to the global one.
+   */
+  const hangingFetch = () => vi.fn(((input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    void input;
     init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-  }));
+  })) as typeof fetch);
 
   it('aborts after timeoutMs and reports a retryable timeout', async () => {
     const client = createClient({ baseUrl: '/api', fetchImpl: hangingFetch(), timeoutMs: 20 });

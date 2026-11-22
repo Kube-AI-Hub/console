@@ -244,7 +244,7 @@ describe('clusterAgentApi', () => {
   it('asks for the manifest as text so the client does not JSON.parse it', async () => {
     const { client, calls } = recordingClient('---\nkind: Deployment\n');
     await clusterAgentApi(client).deployment({ cluster: 'member' });
-    expect(calls[0].responseType).toBe('text');
+    expect(calls[0]?.responseType).toBe('text');
   });
 
   it('stringifies an object response instead of rendering [object Object]', async () => {
