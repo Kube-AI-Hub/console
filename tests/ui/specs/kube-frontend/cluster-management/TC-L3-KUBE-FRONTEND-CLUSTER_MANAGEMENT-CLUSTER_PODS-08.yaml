@@ -1,0 +1,39 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-08
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: cluster-pods
+title: 集群级容器组 · 行内编辑 YAML 与删除
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/pods'
+prd: prd/kube-frontend/cluster-management/cluster-pods.md
+design: design/kube-frontend/cluster-management/cluster-pods.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-08
+
+story:
+- US3
+
+product: 集群级容器组列表的行操作提供编辑 YAML 与删除，两者都写入该行自己的命名空间。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 在测试命名空间里创建一个临时容器组（唯一命名，失败也清理）
+steps:
+- 用 API 在 default 命名空间创建一个唯一的临时容器组
+- 打开集群级容器组页，按创建时间排序（默认）找到它
+- 打开行菜单，核对两项动作
+- 打开编辑 YAML，核对名称被锁定且内容是该对象的文档
+- 删除该行，输入对象名确认
+- 用 API 回读该对象
+expected:
+- 行菜单只有「编辑 YAML」与「删除」两项
+- 删除请求路径含该行的 namespaces/<ns> 段
+- 回读返回 404，列表与统计带都重新读取
+- 联邦化对象（kubefed.io/managed=true）不提供这两项
+troubleshoot:
+- 删除 404/405：写请求用了页面的空 namespace，路径成了集合端点
+- 删除后行仍在：kapis informer 缓存约 1 秒才翻转，需要延迟重取
+- 删除按钮一直置灰：确认文本规则是单对象必须输入完整对象名
+update_automation:
+- 选择器见 pages/cluster_management.py 与 ClusterPodsPage.tsx

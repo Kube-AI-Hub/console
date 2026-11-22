@@ -1,0 +1,42 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-06
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: cluster-pods
+title: 集群级容器组 · 资源上限与资源预留（含加速卡）
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/pods'
+prd: prd/kube-frontend/cluster-management/cluster-pods.md
+design: design/kube-frontend/cluster-management/cluster-pods.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-06
+
+story:
+- US1
+
+product: 资源上限与资源预留两列按容器组内全部容器（含初始化容器）求和，CPU/内存/加速卡各按其真实单位显示。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 集群里至少有一个声明了资源的容器组；若集群有加速卡，还需有一个声明了加速卡的容器组
+steps:
+- 读集群的 configs/gpu/kinds，记录每个加速卡资源键的 displayName、memoryUnit 与子资源键
+- 用 API 读跨项目容器组，找出声明了 limits/requests 的行（以及声明了加速卡的行，若有）
+- 打开集群级容器组页
+- 读该行两列的每个资源单元格文本
+expected:
+- 资源列逐资源一行；CPU 带「核」，内存为能整除的最大单位（1Gi 而不是 1024Mi）
+- 加速卡显示为「型号（厂商）」并带「卡」，不显示原始键（cambricon.com/mlu370）也不显示截断后的尾段
+- 加速卡的显存子资源归属到该卡并按其 memoryUnit 显示（% 就带 %，Mi/Gi 就是容量）
+- 集群表里没有的厂商键保留完整键名
+- 未声明资源的容器组两列显示 -
+- 求和包含初始化容器
+troubleshoot:
+- 内存显示 1024Mi：formatQuantity 固定用 Mi 而不是提升到 Gi
+- 加速卡显示 mlu370：用了 displayResourceName 截断而不是查 gpu.kinds
+- 加速卡显示整段 displayName 被截成 "MLU370 - Camb…"：列宽放不下，应改用短名
+- 显存 50 被当成 50 MiB：没读 memoryUnit，把占比当成了容量
+- 加载中先闪原始键：ResourceCell 没在 gpu.kinds 加载期渲染骨架
+update_automation:
+- 选择器见 pages/cluster_management.py 与 ClusterPodsPage.tsx；单元格句柄形如
+  cluster-pods:requests:<pod>:<原始资源键>

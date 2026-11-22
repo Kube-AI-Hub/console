@@ -108,21 +108,42 @@ def _app_token(ui_config) -> str:
     # straight to the backend returns in a second. Retrying here keeps a slow proxy from
     # failing every case in the run with a login error that says nothing about the page
     # under test.
+    #
+    # **`urllib` is not interchangeable with `curl` against the Vite proxy.** It sends
+    # `Accept-Encoding: identity` and `Connection: close` on a POST with a body, and the
+    # dev/preview proxy answers exactly that combination with a bare 502 (no body) —
+    # measured on 5174 and 5178 on 2026-11-22: the same request through `http.client`
+    # (or curl) answers 200 every time, while every urllib attempt answers 502. That is
+    # why this helper talks to the endpoint over `http.client` instead of `urllib`:
+    # the failure is in the header shape, not in the credentials or the backend.
+    from http.client import HTTPConnection
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    path = parts.path + (f"?{parts.query}" if parts.query else "")
     for attempt in range(3):
-        request = urllib.request.Request(
-            url,
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        connection = None
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                session = json.loads(response.read().decode("utf-8"))
+            connection = HTTPConnection(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80), timeout=30)
+            connection.request(
+                "POST",
+                path,
+                body=body,
+                headers={"Content-Type": "application/json", "Content-Length": str(len(body)), "Accept": "*/*"},
+            )
+            response = connection.getresponse()
+            payload = response.read()
+            if response.status != 200:
+                raise RuntimeError(f"HTTP {response.status}: {payload[:200]!r}")
+            session = json.loads(payload.decode("utf-8"))
             break
         except Exception as error:  # noqa: BLE001 - retried, then re-raised with context
             last_error = error
             if attempt < 2:
                 time.sleep(2 * (attempt + 1))
+        finally:
+            if connection is not None:
+                connection.close()
     else:
         raise RuntimeError(f"could not sign in through {url}: {last_error}") from last_error
     token = str(session.get("token") or "")
@@ -203,28 +224,36 @@ class ApiClient:
         timeout: float,
         json_module,
     ) -> tuple[int, dict]:
-        """One attempt, split out so `request` can retry a stall without duplicating this."""
-        import urllib.error
-        import urllib.request
+        """One attempt, split out so `request` can retry a stall without duplicating this.
 
-        request = urllib.request.Request(
-            f"{self.base}{path}",
-            data=data,
-            method=method,
-            headers={"Authorization": f"Bearer {self.token}", "Content-Type": content_type, "Accept": "application/json"},
-        )
+        `http.client`, not `urllib`, for the same reason as the login helper: on a POST
+        with a body, urllib adds `Accept-Encoding: identity` and `Connection: close`, and
+        the Vite dev/preview proxy answers that combination with a bare 502 (measured on
+        5174 and 5178, 2026-11-22 — the identical request through `http.client` answers
+        200). A write test that creates its own object would otherwise fail with a 502
+        that says nothing about the page.
+        """
+        from http.client import HTTPConnection
+        from urllib.parse import urlsplit
+
         json = json_module
+        parts = urlsplit(f"{self.base}{path}")
+        request_path = parts.path + (f"?{parts.query}" if parts.query else "")
+        connection = HTTPConnection(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80), timeout=timeout)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                text = response.read().decode("utf-8")
-                return response.status, (json.loads(text) if text else {})
-        except urllib.error.HTTPError as error:
-            text = error.read().decode("utf-8")
+            headers = {"Authorization": f"Bearer {self.token}", "Content-Type": content_type, "Accept": "application/json"}
+            if data is not None:
+                headers["Content-Length"] = str(len(data))
+            connection.request(method, request_path, body=data, headers=headers)
+            response = connection.getresponse()
+            text = response.read().decode("utf-8")
             try:
                 parsed = json.loads(text) if text else {}
             except ValueError:
                 parsed = {"raw": text[:300]}
-            return error.code, parsed
+            return response.status, parsed
+        finally:
+            connection.close()
 
     def get(self, kind: str, name: str, namespace: str = "default") -> dict:
         status, body = self.request("GET", f"/api/v1/namespaces/{namespace}/{kind}/{name}")

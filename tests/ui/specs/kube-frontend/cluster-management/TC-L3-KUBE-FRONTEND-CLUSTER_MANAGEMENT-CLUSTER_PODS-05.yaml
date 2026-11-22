@@ -1,0 +1,37 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-05
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: cluster-pods
+title: 集群级容器组 · 状态词表与原因
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/pods'
+prd: prd/kube-frontend/cluster-management/cluster-pods.md
+design: design/kube-frontend/cluster-management/cluster-pods.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-05
+
+story:
+- US1
+
+product: 状态列与筛选同词表；原因按需出现；等待中的行可查看条件列表。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 集群里至少有一个已完成的容器组
+steps:
+- 用 API 读 status=Completed 的首页，取其中一个容器组
+- 打开集群级容器组页，把列表收窄到「已完成」
+- 读该行状态列文本
+- 若有等待中的容器组，读其状态列与条件入口
+expected:
+- 阶段为 Succeeded 的容器组状态列显示「已完成」，不显示「已终止」或 Succeeded
+- 状态词只可能是 等待中 / 运行中 / 已完成 / 错误 四者之一
+- 原因只在比阶段多说一件事时出现在名称下方（如 CrashLoopBackOff）
+- 等待中的行有信息图标，可查看该容器组的条件列表
+troubleshoot:
+- 状态列显示英文：单元格直接输出 API 枚举，没走共享 statusLabel
+- 已完成的行被「已完成」筛选选中但徽标写「已终止」：状态列用了客户端三态
+- 条件列表为空：按 PodReady 匹配条件，而类型实际是 Ready
+update_automation:
+- 选择器见 pages/cluster_management.py 与 ClusterPodsPage.tsx

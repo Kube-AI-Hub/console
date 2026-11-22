@@ -78,6 +78,42 @@ class ClusterManagementPage:
     def pod_refresh(self) -> Locator:
         return self.page.locator('[data-ai-id="cluster-pods:refresh"]')
 
+    def open_pods(self) -> None:
+        """Open the cluster pods page and wait for its surface.
+
+        The URL segment is `pods` but the surface handle is `cluster-pods:surface`, so
+        `open("pods")` would wait for a handle that never exists — the page renders fine
+        and the test times out 30 seconds later. One helper, so every case navigates the
+        same way.
+        """
+        url = self.url("pods")
+        self.page.goto(url)
+        try:
+            expect(self.surface("cluster-pods")).to_be_visible(timeout=30_000)
+        except AssertionError:
+            # One reload: the first paint occasionally loses the race with a slow
+            # cluster-wide list. Never retried for an error page.
+            self.page.goto(url)
+            expect(self.surface("cluster-pods")).to_be_visible(timeout=60_000)
+
+    def pod_band(self) -> Locator:
+        return self.page.locator('[data-ai-id="cluster-pods:stats"]')
+
+    def pod_band_tile(self, status: str) -> Locator:
+        """One tile of the four-state band (`waiting` / `running` / `completed` / `error`).
+
+        The whole `MetricCard`, not the value span: `data-stat-key` is written twice (the
+        card and its value), and the value span carries only the number — an assertion
+        against it cannot see the tile's label, and a click on it is not the control.
+        """
+        return self.page.locator(f'[data-ai-id="cluster-pods:stats"] button:has([data-stat-key="{status}"])').last
+
+    def pod_status_cell(self, name: str) -> Locator:
+        return self.page.locator(f'[data-ai-id="cluster-pods:status:{name}"]')
+
+    def pod_project_filter(self) -> Locator:
+        return self.page.locator('[data-ai-id="cluster-pods:filter:project"]')
+
     def workload_surface(self, kind: str) -> Locator:
         return self.surface(f"cluster-{kind}")
 

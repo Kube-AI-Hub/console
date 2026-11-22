@@ -1,7 +1,19 @@
 import type { Client } from './client';
 import { clusterScoped, corePath } from './paths';
-import { isInformativeReason, podStatusReason } from './pods';
-import { annotationKeys, baseOf, kubePrefix, resourceApi, type KubeObject, type ResourceBase } from './resources';
+import {
+  isInformativeReason,
+  podConditions,
+  podResourceLines,
+  podStatusReason,
+  podStatusType,
+  POD_STATUS_FILTER_VALUES,
+  POD_STATUS_ORDER,
+  type PodCondition,
+  type PodLike,
+  type PodStatusType,
+  type ResourceLine,
+} from './pods';
+import { annotationKeys, baseOf, collectionPath, kubePrefix, resourceApi, type KubeObject, type ResourceBase } from './resources';
 
 /**
  * Application workloads: the resources the old console groups under 应用负载.
@@ -225,6 +237,34 @@ export interface WorkloadSummary extends ResourceBase {
   nodeIP?: string;
   /** Pod only: its IP (`status.podIP`). */
   podIP?: string;
+  /**
+   * Pod only: the `status.conditions` the old list's status tooltip shows.
+   *
+   * The old cluster pods list renders the phase behind an information icon and the
+   * tooltip is that pod's condition list (`StatusReason`), which is how a reader tells
+   * 「等待中」 from 「等待中，因为调度器拒绝了它」. Empty for every other kind.
+   */
+  podConditions?: PodCondition[];
+  /**
+   * Pod only: the four-state classification the server's `status=` filter uses
+   * (`waiting` / `running` / `completed` / `error`).
+   *
+   * The column and the filter must speak the same vocabulary, or choosing 「已完成」
+   * lists rows whose badge says 「已终止」. `status` keeps the kind's own derived value
+   * (a Deployment's `running|updating|stopped`) so existing consumers are unchanged.
+   */
+  statusType?: PodStatusType;
+  /**
+   * Pod only: summed `resources.requests` / `resources.limits` of every container,
+   * init containers included.
+   *
+   * The old cluster list has a 资源上限 and a 资源预留 column, and they are what tells a
+   * reader whether a pod is sized at all — an empty pair is a very different pod from
+   * `CPU: 1 核 / 内存: 1Gi`. Both are computed by `podResourceLines`, so the list and the
+   * detail page cannot disagree about the arithmetic.
+   */
+  requests?: ResourceLine[];
+  limits?: ResourceLine[];
   /** Container images, for the pods and workloads that have them. */
   images: string[];
   /**
@@ -393,7 +433,20 @@ export function toWorkloadSummary(kind: WorkloadKind, item: KubeWorkload): Workl
       ? (() => {
           const reason = podStatusReason(item);
           const phase = String(((item.status ?? {}) as Record<string, unknown>)['phase'] ?? '');
-          return isInformativeReason(reason, phase) ? { statusReason: reason } : {};
+          const pod = item as PodLike;
+          return {
+            ...(isInformativeReason(reason, phase) ? { statusReason: reason } : {}),
+            /*
+             * The condition list and the two aggregated resource lists are read here,
+             * not on the page: the cluster pods list and the pod detail page both show
+             * them, and two copies of `podResourceLines` is exactly how the list ends up
+             * summing init containers while the detail page does not.
+             */
+            statusType: podStatusType(pod),
+            podConditions: podConditions(pod),
+            requests: podResourceLines(pod, 'requests'),
+            limits: podResourceLines(pod, 'limits'),
+          };
         })()
       : {}),
     app: appOf(item),
@@ -766,6 +819,41 @@ export function workloadsApi(client: Client, kind: WorkloadKind) {
           },
         },
       });
+    },
+
+    /**
+     * 集群里每种状态的容器组各有多少。
+     *
+     * The count comes from `totalItems` of a one-row page, not from a `limit=-1` read:
+     * a cluster with 10 000 pods answers the full read with 100+ MiB of JSON that the
+     * main thread has to parse, while four bounded reads return the same four numbers.
+     * Measured on mlu370: 0.25–0.49 s per state on the host, 2.5–7.8 s on the member
+     * cluster `agent`, which is why the band loads in the background and never blocks
+     * the table (the rows have their own request).
+     *
+     * A failed state is `undefined`, not 0: "the cluster has no completed pods" and
+     * "we could not count them" are different answers, and a tile that shows 0 for a
+     * failed read is a lie the reader cannot see through.
+     */
+    async statusCounts(params: { cluster: string; namespace?: string; signal?: AbortSignal }): Promise<Record<PodStatusType, number | undefined>> {
+      const entries = await Promise.all(
+        POD_STATUS_ORDER.map(async (status) => {
+          try {
+            const body = await client.request<{ totalItems?: number; total_count?: number }>(
+              collectionPath(params.cluster, params.namespace ?? '', kind),
+              {
+                query: { page: 1, limit: 1, status: POD_STATUS_FILTER_VALUES[status] },
+                ...(params.signal ? { signal: params.signal } : {}),
+              },
+            );
+            const total = body?.totalItems ?? body?.total_count;
+            return [status, typeof total === 'number' ? total : undefined] as const;
+          } catch {
+            return [status, undefined] as const;
+          }
+        }),
+      );
+      return Object.fromEntries(entries) as Record<PodStatusType, number | undefined>;
     },
   };
 }

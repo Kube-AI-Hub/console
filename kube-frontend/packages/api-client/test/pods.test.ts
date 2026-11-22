@@ -7,6 +7,7 @@ import {
   parseGpuAllocations,
   podResourceLines,
   podStatusReason,
+  podStatusType,
   resolvePodEnv,
   toPodScheduling,
   type PodLike,
@@ -90,17 +91,88 @@ describe('podStatusReason', () => {
   });
 });
 
+describe('podStatusType', () => {
+  /*
+   * The four-state classification the server's `status=` filter compares.
+   *
+   * Each case is one branch of `kube-server`'s `getPodStatus`/`statusType` switch, so a
+   * drift between the column and the filter fails here rather than showing an empty list
+   * under a non-zero tile.
+   */
+  it('maps a running pod with a True Ready condition to running', () => {
+    expect(podStatusType(pod({ status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] } }))).toBe('running');
+  });
+
+  it('maps a running pod whose Ready condition is False to waiting', () => {
+    // The server folds the reason into `NotReady` and reports Waiting; the column has to
+    // agree, or the row reads 运行中 while the 等待中 filter selects it.
+    expect(podStatusType(pod({
+      status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'False', reason: 'ContainersNotReady' }] },
+    }))).toBe('waiting');
+  });
+
+  it('maps Succeeded to completed unless a Ready condition disagrees', () => {
+    expect(podStatusType(pod({
+      status: { phase: 'Succeeded', conditions: [{ type: 'Ready', status: 'False', reason: 'PodCompleted' }] },
+    }))).toBe('completed');
+    /*
+     * No conditions at all: the server's `isPodReadyConditionReason` returns true when it
+     * finds no matching condition, so a Succeeded pod with nothing reported is completed.
+     */
+    expect(podStatusType(pod({ status: { phase: 'Succeeded' } }))).toBe('completed');
+    // A Ready condition whose reason is something else has not settled: still waiting.
+    expect(podStatusType(pod({
+      status: { phase: 'Succeeded', conditions: [{ type: 'Ready', status: 'False', reason: 'ContainersNotReady' }] },
+    }))).toBe('waiting');
+  });
+
+  it('matches the condition type `Ready`, not `PodReady`', () => {
+    /*
+     * `corev1.PodReady` is the string `"Ready"`. Reading `PodReady` finds nothing, so a
+     * Succeeded pod was classified as waiting and a Running-but-unready pod as running.
+     */
+    const unready = pod({ status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'False', reason: 'ContainersNotReady' }] } });
+    expect(podStatusType(unready)).toBe('waiting');
+  });
+
+  it('maps Failed, Error and OutOf* to error', () => {
+    expect(podStatusType(pod({ status: { phase: 'Failed' } }))).toBe('error');
+    expect(podStatusType(pod({ status: { phase: 'Running', reason: 'Error' } }))).toBe('error');
+    expect(podStatusType(pod({ status: { phase: 'Running', reason: 'OutOfcpu' } }))).toBe('error');
+  });
+
+  it('maps a crash-looping container to waiting, with the reason kept for the list', () => {
+    const crashing = pod({
+      status: {
+        phase: 'Running',
+        containerStatuses: [{ name: 'app', ready: false, restartCount: 7, state: { waiting: { reason: 'CrashLoopBackOff' } } }],
+      },
+    });
+    expect(podStatusType(crashing)).toBe('waiting');
+    expect(podStatusReason(crashing)).toBe('CrashLoopBackOff');
+  });
+
+  it('maps Pending and init-container failures to waiting', () => {
+    expect(podStatusType(pod({ status: { phase: 'Pending' } }))).toBe('waiting');
+    expect(podStatusType(pod({
+      status: { phase: 'Pending', initContainerStatuses: [{ name: 'init', state: { waiting: { reason: 'ImagePullBackOff' } } }] },
+    }))).toBe('waiting');
+  });
+});
+
 describe('podResourceLines', () => {
   it('sums every container, init containers included, with units per resource', () => {
     const requests = podResourceLines(pod(), 'requests');
     expect(requests).toEqual([
-      { resource: 'cpu', value: '0.75' },
-      { resource: 'memory', value: '768Mi' },
-      { resource: 'gpu', value: '1' },
+      { resource: 'cpu', value: '0.75', key: 'cpu' },
+      { resource: 'memory', value: '768Mi', key: 'memory' },
+      { resource: 'gpu', value: '1', key: 'nvidia.com/gpu' },
     ]);
     expect(podResourceLines(pod(), 'limits')).toEqual([
-      { resource: 'cpu', value: '1' },
-      { resource: 'memory', value: '1024Mi' },
+      { resource: 'cpu', value: '1', key: 'cpu' },
+      // Summed into bytes, then printed in the largest unit that divides evenly — the
+      // old console's `1Gi`, not `1024Mi` (the manifest's own spelling).
+      { resource: 'memory', value: '1Gi', key: 'memory' },
     ]);
   });
 
@@ -114,7 +186,29 @@ describe('podResourceLines', () => {
     const odd = pod({
       spec: { containers: [{ name: 'app', resources: { requests: { 'example.com/thing': 'a lot' } } }] },
     });
-    expect(podResourceLines(odd, 'requests')).toEqual([{ resource: 'thing', value: 'a lot' }]);
+    expect(podResourceLines(odd, 'requests')).toEqual([{ resource: 'thing', value: 'a lot', key: 'example.com/thing' }]);
+  });
+
+  it('keeps the vendor prefix in `key` so the page can look the card up by name', () => {
+    /*
+     * `cambricon.com/mlu370` must not be flattened to `mlu370` alone: the page resolves
+     * the display name and unit from the cluster's `gpu.kinds`, which is keyed by the
+     * full resource name. Flattening left a bare `mlu370: 2` on screen.
+     */
+    const accel = pod({
+      spec: {
+        containers: [{
+          name: 'app',
+          resources: { requests: { 'cambricon.com/mlu370': '2', 'cambricon.com/mlu.smlu.vmemory': '4Gi' } },
+        }],
+      },
+    });
+    const lines = podResourceLines(accel, 'requests');
+    expect(lines).toEqual([
+      { resource: 'mlu370', value: '2', key: 'cambricon.com/mlu370' },
+      // A memory sub-resource is a size, not a card count: it parses Mi/Gi and prints bytes.
+      { resource: 'mlu.smlu.vmemory', value: '4Gi', key: 'cambricon.com/mlu.smlu.vmemory' },
+    ]);
   });
 });
 

@@ -18,7 +18,7 @@
 
 文案来自需求 [`prd/kube-frontend/cluster-management/cluster-pods.md`](../../../../prd/kube-frontend/cluster-management/cluster-pods.md)，与用例的 `covers` 对应；改需求即改这里。
 
-- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-01** — 已知集群有容器组，当打开集群级容器组页，则列出名称、项目、状态、所在节点、容器组 IP 与创建时间；每页行数等于 `min(20, total)`；名称链接指向该容器组所属项目内的 Pod 详情（URL 含 workspace 段）；按名称搜索时结果收窄。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-01** — 已知集群有容器组，当打开集群级容器组页，则列出名称、项目、状态、所在节点、容器组 IP、资源限制、资源请求与创建时间；每页行数等于 `min(20, total)`；名称链接指向该容器组所属项目内的 Pod 详情（URL 含 workspace 段）；按名称搜索时结果收窄。
 
 ### 关联设计
 

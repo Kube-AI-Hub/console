@@ -1,0 +1,38 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-04
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: cluster-pods
+title: 集群级容器组 · 四态统计带
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/pods'
+prd: prd/kube-frontend/cluster-management/cluster-pods.md
+design: design/kube-frontend/cluster-management/cluster-pods.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-04
+
+story:
+- US2
+
+product: 统计带给出等待中 / 运行中 / 已完成 / 错误四项计数，点击某一项把列表收窄到该状态。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 集群里至少有一个容器组
+steps:
+- 用 API 分别读 status=Waiting/Running/Completed/Error 的 totalItems
+- 打开集群级容器组页，等待统计带出现数字
+- 核对四项计数与接口总数一致
+- 点击「已完成」，核对请求携带 status=Completed，且每行状态都是已完成
+- 再点一次同一格，核对恢复全集
+expected:
+- 四项计数等于对应 status 的服务端总数
+- 点击后请求带 status=Completed（大写开头的服务端词表），列表只剩该状态
+- 再次点击取消筛选，行数回到 min(20, total)
+- 某个状态读失败时该格显示 -，不是 0
+troubleshoot:
+- 计数恒为 0：读的是列表响应而不是独立计数请求（服务端只回当前页）
+- 筛选后空列表：发送了小写 completed 而不是服务端的 Completed
+- 成员集群上整页等十秒：统计带被串在列表前面
+update_automation:
+- 选择器见 pages/cluster_management.py 与 ClusterPodsPage.tsx

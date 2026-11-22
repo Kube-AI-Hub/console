@@ -268,6 +268,7 @@ describe('容器组详情', () => {
     expect(requests.textContent).toContain('cpu: 0.75');
     expect(requests.textContent).toContain('memory: 256Mi');
     const limits = document.querySelector('[data-ai-id="pods-detail:limits"]')!;
-    expect(limits.textContent).toContain('memory: 1024Mi');
+    // The aggregate prints the largest unit that divides evenly: `1Gi`, not `1024Mi`.
+    expect(limits.textContent).toContain('memory: 1Gi');
   });
 });

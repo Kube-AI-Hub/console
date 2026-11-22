@@ -1,0 +1,38 @@
+id: TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-07
+level: 3
+suite: point
+module: kube-frontend
+submodule: cluster-management
+feature: cluster-pods
+title: 集群级容器组 · 项目范围筛选
+entry_url: '{BASE_URL}/kube-frontend/clusters/host/pods'
+prd: prd/kube-frontend/cluster-management/cluster-pods.md
+design: design/kube-frontend/cluster-management/cluster-pods.md
+
+covers:
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_PODS-07
+
+story:
+- US1
+
+product: 工具栏的「全部项目」筛选把列表与统计带一起收窄到一个项目。
+preconditions:
+- 已登录，且对 host 集群有读取权限
+- 集群里至少有一个带容器组的项目
+steps:
+- 用 API 读某个项目的容器组总数、四态计数与跨项目总数
+- 打开集群级容器组页
+- 在「全部项目」里选中该项目，捕获列表请求
+- 核对行数与统计带
+- 清空筛选
+expected:
+- 选中后请求路径含 namespaces/<project> 段，行数等于 min(20, 该项目总数)
+- 统计带四项随之收窄（四项之和等于该项目总数）
+- 清空后恢复跨项目行数
+- 单独使用项目筛选造成的空列表显示「没有容器组」，不是「没有匹配」
+troubleshoot:
+- 统计带仍是集群总数：计数查询键没带项目
+- 选中后行数不变：请求仍读跨项目集合（namespace 为空）
+- 空项目显示「没有匹配」：把范围筛选当成了收窄
+update_automation:
+- 选择器见 pages/cluster_management.py 与 ClusterPodsPage.tsx
