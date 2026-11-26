@@ -41,39 +41,59 @@ def test_TC_L3_KUBE_FRONTEND_CLUSTER_MANAGEMENT_CLUSTER_SWITCH_02(cluster_fleet_
     ui.page.goto(f"{ui.base_url}/kube-frontend/clusters/{cluster}/nodes")
     expect(ui.page.locator('[data-ai-id="nodes:surface"]').last).to_be_visible(timeout=30_000)
     cluster_nav = ui.side_nav()
-    # 顶部不归组：概览是入口。其余按老 console 分组折叠。
-    for label in ("集群概览", "节点", "项目", "系统组件"):
+    # 顶部不归组：概览是入口。其余按 2026-11-26 的菜单树分组折叠。
+    for label in ("集群概览", "节点", "项目 Namespace", "系统组件"):
         assert label in cluster_nav, cluster_nav
-    assert "工作负载" not in cluster_nav, cluster_nav
     assert ui.active_nav() == "nodes", ui.active_nav()
     # The switcher scopes everything the menu lists, so it sits above it.
     expect(ui.page.locator('[data-ai-id="shell:cluster-switcher"]').first).to_be_visible()
 
-    # ---- 集群菜单分组：11 项平铺读不过来，按老 console 分组 ----
+    # ---- 集群菜单分组：四十页平铺读不过来，按产品分组折叠 ----
     # 分组标题是折叠触发器（button），不是链接，所以单独取。
     group_labels = [
         text.strip() for text in ui.page.locator("aside button").all_inner_texts() if text.strip()
     ]
-    for label in ("资源", "工作负载", "配置", "存储", "监控告警", "集群设置", "扩展"):
+    for label in ("算力资源", "监控告警", "日志与审计", "项目与负载", "配置", "存储", "网络与入口", "集群管理"):
         assert label in group_labels, f"集群菜单缺少分组 {label}: {group_labels}"
+    # kubectl 只从概览快捷入口和头部工具箱进入，不是常驻菜单项。
+    assert "Kubectl 终端" not in cluster_nav, cluster_nav
+    # DevOps 工程已从集群菜单移除（路由保留）。
+    assert "DevOps 工程" not in cluster_nav, cluster_nav
     # 集群级配置三页（保密字典/配置字典/服务账号）只读、带「项目」列并跳回项目页：
     # 决策在 design/kube-frontend/cluster-management/_index.md 的 DEC-04，此处按现状断言。
-    assert "配置字典" not in cluster_nav, "未展开的分组却渲染了子项"
+    assert "配置字典 ConfigMap" not in cluster_nav, "未展开的分组却渲染了子项"
     # 概览是入口，不归入任何分组，始终可见。
     assert "集群概览" in cluster_nav, cluster_nav
-    # 当前页在「资源」组里，所以该组默认展开、同组兄弟可见。
-    for sibling in ("节点", "项目", "系统组件"):
+    # 当前页在「算力资源」组里，所以该组默认展开、同组兄弟可见。
+    for sibling in ("节点", "算力卡", "边缘节点"):
         assert sibling in cluster_nav, f"当前页所在分组未展开，缺少 {sibling}: {cluster_nav}"
     # 其它组默认折叠：展开「存储」后才出现该组的页。这也证明分组确实可折叠。
-    assert "存储类型" not in cluster_nav, f"未展开的分组却渲染了子项: {cluster_nav}"
+    assert "存储类" not in cluster_nav, f"未展开的分组却渲染了子项: {cluster_nav}"
     ui.page.locator("aside button", has_text="存储").first.click()
     ui.page.wait_for_timeout(500)
-    assert "存储类型" in ui.side_nav(), ui.side_nav()
+    assert "存储类" in ui.side_nav(), ui.side_nav()
 
     # 配置组同样可展开，且三个集群级配置页都在（DEC-04 推翻了「集群不做配置页」的旧决策）。
     ui.page.locator("aside button", has_text="配置").first.click()
     ui.page.wait_for_timeout(500)
-    for page_label in ("保密字典", "配置字典", "服务账号"):
+    for page_label in ("保密字典 Secret", "配置字典 ConfigMap", "服务账号"):
         assert page_label in ui.side_nav(), f"配置组缺少 {page_label}: {ui.side_nav()}"
+
+    # ---- 三个页签组：侧栏一行，页内页签条 ----
+    # 应用负载 / 任务 / 卷快照 各占一行；点进去后页签条切换组内的页面。
+    for path, group, tabs in (
+        ("deployments", "应用负载", ("部署", "有状态副本集", "守护进程集")),
+        ("jobs", "任务", ("任务", "定时任务")),
+        ("volume-snapshots", "卷快照", ("快照", "快照类", "快照内容")),
+    ):
+        ui.page.goto(f"{ui.base_url}/kube-frontend/clusters/{cluster}/{path}")
+        ui.page.wait_for_timeout(1000)
+        assert group in ui.side_nav(), f"{group} 不在侧栏: {ui.side_nav()}"
+        strip = ui.page.locator('[data-ai-id^="cluster-tabs:"]').first
+        expect(strip).to_be_visible()
+        for tab in tabs:
+            expect(strip.get_by_role("link", name=tab, exact=True)).to_be_visible()
+        # 组内任一页签高亮同一个侧栏行（入口就是组内第一页）。
+        assert ui.active_nav() == path, ui.active_nav()
 
     screenshot(ui.page, "cluster-sidebar-scope")

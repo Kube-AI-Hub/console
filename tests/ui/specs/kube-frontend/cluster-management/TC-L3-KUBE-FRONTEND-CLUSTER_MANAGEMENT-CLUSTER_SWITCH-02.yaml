@@ -11,23 +11,32 @@ design: design/kube-frontend/cluster-management/cluster-switch.md
 
 covers:
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-02
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-06
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-07
 
 story:
 - US2
 
-product: 平台页侧栏是平台导航且高亮当前项；集群页侧栏是集群菜单并显示切换器；两处都不出现项目区条目。
+product: 平台页侧栏是平台导航且高亮当前项；集群页侧栏是集群菜单并显示切换器；两处都不出现项目区条目。集群菜单按「算力资源 / 监控告警 / 日志与审计 / 项目与负载 / 配置 / 存储 / 网络与入口 / 集群管理」分组，概览与 CRD 不归组；应用负载、任务、卷快照各占一行，进入后由页内页签条切换。
 preconditions:
 - 已登录，且有平台管理权限
 steps:
 - 访问 /clusters，读取侧栏条目与高亮项
 - 访问 /access/users，读取高亮项
 - 访问 /clusters/<集群>/nodes，读取侧栏条目、高亮项与切换器
+- 展开「存储」「配置」两组，读取子项
+- 依次打开 deployments、jobs、volume-snapshots，读取页签条与高亮项
 expected:
 - 平台页侧栏含 集群管理/访问控制/平台设置，不含 工作负载/存储/项目设置
 - /access/users 高亮「访问控制」
-- 集群页侧栏含 集群概览/节点/项目，高亮「节点」，切换器可见
-- 集群菜单分组含 资源/工作负载/配置/存储/监控告警/集群设置/扩展；展开「配置」后出现 保密字典/配置字典/服务账号
+- 集群页侧栏含 集群概览/节点/项目 Namespace/系统组件，高亮「节点」，切换器可见
+- 集群菜单分组含 算力资源/监控告警/日志与审计/项目与负载/配置/存储/网络与入口/集群管理
+- 侧栏不含 Kubectl 终端与 DevOps 工程
+- 展开「配置」后出现 保密字典 Secret/配置字典 ConfigMap/服务账号；展开「存储」后出现 存储类
+- 应用负载/任务/卷快照各只有一个侧栏行；各自页面顶部页签条含组内三个（或两个）页签，且当前页签可点
 troubleshoot:
 - 高亮错位：Menu 只认 activeKey，条目上的 checked 不生效
+- 页签组高亮错位：registry 的 tabGroupKey 与 AppShell 的 clusterActiveKey 生成的行 key 必须一致
+- 分组缺失：分组来自 AreaPage.groupKey，新增页面忘了写就不会出现在任何组里
 update_automation:
-- 侧栏结构变化时改 pages/cluster_fleet.py 的 side_nav / active_nav
+- 侧栏结构变化时改 pages/cluster_fleet.py 的 side_nav / active_nav，以及单测 test/cluster-menu.test.tsx

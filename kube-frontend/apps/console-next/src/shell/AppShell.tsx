@@ -8,7 +8,7 @@ import { useLocale, useT } from '@/i18n';
 import { api as apiClient } from '@/api';
 import { useAuth } from '@/shell/AuthProvider';
 import { SharedChunkWarmer } from '@/shell/preload';
-import { areasFor, areaPages, areaOfPage, type Area } from '@/areas/registry';
+import { areasFor, areaPages, areaOfPage, findPage, menuEntryOf, type Area } from '@/areas/registry';
 import { projectPageSegment } from '@/areas/scope';
 import { ClusterSwitcher } from '@/shell/ClusterSwitcher';
 import { UserSettingsDialog } from '@/shell/UserSettingsDialog';
@@ -88,6 +88,119 @@ function areaEntry(area: Area, scope: Scope): NavEntry {
 
 function projectPageHref({ workspace, cluster, namespace }: Scope, path: string): string {
   return `/kube-frontend/${encodeURIComponent(workspace)}/clusters/${encodeURIComponent(cluster)}/projects/${encodeURIComponent(namespace)}/${path}`;
+}
+
+/**
+ * The sidebar key for a cluster page: its tab group's entry, or its own segment.
+ *
+ * A tab group renders **one** row (应用负载) and the page renders the strip, so
+ * `daemonsets` has to highlight the `deployments` row. The key format matches the
+ * one the menu builder assigns, so the two cannot drift.
+ */
+function clusterActiveKey(area: Area | undefined, segment: string): string | undefined {
+  if (!area) return segment || undefined;
+  const page = findPage(area, segment);
+  if (!page) return segment || undefined;
+  if (page.hidden) return page.key;
+  const entry = menuEntryOf(area, page);
+  return entry.tabGroupKey ? `cluster:tabgroup:${entry.tabGroupKey}` : entry.key;
+}
+
+/**
+ * The cluster sidebar, built from the registry.
+ *
+ * Grouped, as the old console's is: forty flat entries is past the point where a
+ * reader can find one without reading all of them. A group is a collapsible node
+ * whose children are the pages (ai-kit's Menu opens the group that contains the
+ * active page, so a refresh does not lose your place). Pages without a `groupKey`
+ * stay at the top level — that is where 概览 and CRD belong.
+ *
+ * Three rules make the menu shorter than the page list, and each of them is a
+ * decision rather than a filter:
+ *
+ * - a `hidden` page gets no row (`kubectl`, reachable from 概览 and the toolbox);
+ * - a tab group gets **one** row pointing at its first tab (应用负载, 任务, 卷快照),
+ *   because its pages are views of one collection;
+ * - a group is emitted at the position of its **first** page, so the registry's
+ *   order is the menu's order and regrouping is an edit in one file.
+ *
+ * Exported for the menu test: the tree is the thing worth pinning, and rendering
+ * the whole shell to read it would drag the router and every query along.
+ */
+export function buildClusterMenu({
+  cluster,
+  notReady,
+  notReadyReason,
+  t,
+  onNavigate,
+}: {
+  cluster: string;
+  notReady: boolean;
+  notReadyReason?: string | undefined;
+  t: (key: Parameters<ReturnType<typeof useT>>[0]) => string;
+  onNavigate: () => void;
+}): MenuNode[] {
+  const root = `/kube-frontend/clusters/${encodeURIComponent(cluster)}`;
+  const nodes: MenuNode[] = [];
+  const groups = new Map<string, MenuNode>();
+  /*
+   * A cluster that has not joined cannot answer any of these pages: they all read
+   * through its agent. 概览 stays enabled because that is the page that explains the
+   * state and carries the join instructions; the rest are disabled with the reason
+   * as their title, so the row says why instead of the page failing after a click.
+   */
+  for (const area of areasFor('cluster')) {
+    for (const page of areaPages(area)) {
+      if (page.hidden) continue;
+      const entry = menuEntryOf(area, page);
+      if (entry.key !== page.key) continue;
+      const locked = notReady && entry.key !== 'overview';
+      /*
+       * A tab group's row is named by the group (应用负载), not by its first tab
+       * (部署): the row stands for all three tabs, and naming it after one of them
+       * would claim the other two are elsewhere.
+       */
+      const labelKey = entry.tabGroupKey ?? entry.navKey ?? entry.titleKey;
+      const leaf: MenuNode = {
+        // A tab group's row is keyed by the group, not by its first tab: every tab of
+        // the group has to light the same row, and `clusterActiveKey` computes the
+        // same string from the other side.
+        key: entry.tabGroupKey ? `cluster:tabgroup:${entry.tabGroupKey}` : entry.key,
+        label: t(labelKey),
+        icon: <Icon name={area.icon} size={14} />,
+        href: `${root}/${entry.path}`,
+        onClick: onNavigate,
+        ...(locked
+          ? {
+              disabled: true,
+              // `exactOptionalPropertyTypes` rejects writing an explicit `undefined`
+              // into an optional prop, so the value is only spread when there is one.
+              ...(notReadyReason ? { title: notReadyReason } : {}),
+              badge: <Icon name="lock" size={12} />,
+            }
+          : {}),
+      };
+      if (!page.groupKey) {
+        nodes.push(leaf);
+        continue;
+      }
+      const existing = groups.get(page.groupKey);
+      if (existing) {
+        existing.children?.push(leaf);
+        continue;
+      }
+      const group: MenuNode = {
+        // A distinct key: the page keys are leaves and the shell looks one of them up
+        // to highlight, so a group may not reuse one.
+        key: `cluster:group:${page.groupKey}`,
+        label: t(page.groupKey),
+        children: [leaf],
+      };
+      groups.set(page.groupKey, group);
+      nodes.push(group);
+    }
+  }
+  return nodes;
 }
 
 const SIDEBAR_KEY = 'kube-frontend-sidebar';
@@ -563,7 +676,7 @@ export function AppShell({ children }: { children: React.ReactNode }): React.Rea
       ? areaOfPage('workspace', workspacePath.segment)
       : areaOfPage('project', projectPageSegment(location));
   const activeKey = clusterPath
-    ? (clusterPath.segment || activeArea?.defaultPage || '')
+    ? (clusterActiveKey(activeArea, clusterPath.segment) ?? activeArea?.defaultPage ?? '')
     : workspacePath
       ? (workspacePath.segment || activeArea?.defaultPage || '')
       : platformScope
@@ -578,66 +691,13 @@ export function AppShell({ children }: { children: React.ReactNode }): React.Rea
    */
   const sidebarItems = React.useMemo<MenuNode[]>(() => {
     if (clusterPath) {
-      const root = `/kube-frontend/clusters/${encodeURIComponent(clusterPath.cluster)}`;
-      /*
-       * The cluster menu is grouped, as the old console's is: eleven flat entries is
-       * past the point where a reader can find one without reading all of them.
-       *
-       * A group is a collapsible node whose children are the pages (ai-kit's Menu opens
-       * the group that contains the active page, so a refresh does not lose your place).
-       * Pages without a `groupKey` stay at the top level — that is where 概览 belongs.
-       */
-      const nodes: MenuNode[] = [];
-      const groups = new Map<string, MenuNode>();
-      /*
-       * A cluster that has not joined cannot answer any of these pages: they all read
-       * through its agent. 概览 stays enabled because that is the page that explains the
-       * state and carries the join instructions; the rest are disabled with the reason
-       * as their title, so the row says why instead of the page failing after a click.
-       */
-      const lockedReason = clusterNotReady ? t('cluster.overview.notReady') : undefined;
-      for (const area of areasFor('cluster')) {
-        for (const page of areaPages(area)) {
-          const locked = clusterNotReady && page.key !== 'overview';
-          const leaf: MenuNode = {
-            key: page.key,
-            label: t(page.titleKey),
-            icon: <Icon name={area.icon} size={14} />,
-            href: `${root}/${page.path}`,
-            onClick: () => setDrawerOpen(false),
-            ...(locked
-              ? {
-                  disabled: true,
-                  // `lockedReason` is `string | undefined`; `exactOptionalPropertyTypes`
-                  // rejects writing an explicit `undefined` into an optional prop, so
-                  // the value is only spread when there really is a reason to show.
-                  ...(lockedReason ? { title: lockedReason } : {}),
-                  // The row dims when disabled; the lock says why at a glance.
-                  badge: <Icon name="lock" size={12} />,
-                }
-              : {}),
-          };
-          if (!page.groupKey) {
-            nodes.push(leaf);
-            continue;
-          }
-          const existing = groups.get(page.groupKey);
-          if (existing) {
-            existing.children?.push(leaf);
-            continue;
-          }
-          const group: MenuNode = {
-            // A distinct key: the page keys are leaves and the shell looks one of them up
-            // to highlight, so a group may not reuse one.
-            key: `cluster:group:${page.groupKey}`,
-            label: t(page.groupKey),
-            children: [leaf],
-          };
-          groups.set(page.groupKey, group);
-          nodes.push(group);
-        }
-      }
-      return nodes;
+      return buildClusterMenu({
+        cluster: clusterPath.cluster,
+        notReady: clusterNotReady,
+        notReadyReason: clusterNotReady ? t('cluster.overview.notReady') : undefined,
+        t,
+        onNavigate: () => setDrawerOpen(false),
+      });
     }
     if (workspacePath) {
       /*

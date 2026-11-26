@@ -49,19 +49,25 @@
 
 ## UI 交互设计
 
-左侧是**集群菜单**：顶部为当前集群卡片（点击可切换集群），下面按组折叠（资源 / 配置 / 存储 / 监控告警 / 集群设置 / 扩展），概览不归组、始终在顶部；没有项目切换器。节点复用 ai-kit 工具栏、表格与分页，列可选择显隐，窄屏横向滚动而不隐藏核心指标。
+左侧是**集群菜单**：顶部为当前集群卡片（点击可切换集群），下面按组折叠（算力资源 / 监控告警 / 日志与审计 / 项目与负载 / 配置 / 存储 / 网络与入口 / 集群管理），概览与 CRD 不归组、概览始终在顶部；没有项目切换器。应用负载 / 任务 / 卷快照各占一行，组内页面由页内页签条切换。节点复用 ai-kit 工具栏、表格与分页，列可选择显隐，窄屏横向滚动而不隐藏核心指标。
 
 ## 页面结构
 
 | 菜单项 | 路由 |
 |---|---|
 | 集群概览 | `/kube-frontend/clusters/<id>/overview` |
-| 节点 | `/kube-frontend/clusters/<id>/nodes` |
-| 项目 | `/kube-frontend/clusters/<id>/namespaces` |
-| 集群设置 | `/kube-frontend/clusters/<id>/settings` |
-| 集群监控 | `/kube-frontend/clusters/<id>/monitor` |
-| 节点用量 | `/kube-frontend/clusters/<id>/node-usage` |
-| 自定义资源 | `/kube-frontend/clusters/<id>/custom-resources` |
+| 算力资源 › 集群节点 | `/kube-frontend/clusters/<id>/nodes` |
+| 算力资源 › 算力卡 | `/kube-frontend/clusters/<id>/gpus` |
+| 算力资源 › 边缘节点 | `/kube-frontend/clusters/<id>/edgenodes` |
+| 项目与负载 › 项目 Namespace | `/kube-frontend/clusters/<id>/namespaces` |
+| 项目与负载 › 容器组 Pod | `/kube-frontend/clusters/<id>/pods` |
+| 项目与负载 › 应用负载（页签） | `/kube-frontend/clusters/<id>/{deployments,statefulsets,daemonsets}` |
+| 项目与负载 › 任务（页签） | `/kube-frontend/clusters/<id>/{jobs,cronjobs}` |
+| 自定义资源定义 CRD | `/kube-frontend/clusters/<id>/custom-resources` |
+| 存储 › 卷快照（页签） | `/kube-frontend/clusters/<id>/{volume-snapshots,volume-snapshot-classes,volume-snapshot-content}` |
+| 集群管理 › 基本信息 | `/kube-frontend/clusters/<id>/settings` |
+| 集群管理 › 日志采集配置 | `/kube-frontend/clusters/<id>/log-collections` |
+| 监控告警 › 集群监控 | `/kube-frontend/clusters/<id>/monitor` |
 
 ## 文案与校验
 

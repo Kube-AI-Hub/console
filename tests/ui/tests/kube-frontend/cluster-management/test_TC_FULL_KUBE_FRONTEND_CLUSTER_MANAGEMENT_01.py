@@ -28,7 +28,7 @@ def test_TC_FULL_KUBE_FRONTEND_CLUSTER_MANAGEMENT_01(cluster_management_page, sc
     documents: list[str] = []
     ui.page.on("request", lambda r: documents.append(r.url) if r.resource_type == "document" else None)
 
-    ui.nav("项目")
+    ui.nav("项目 Namespace")
     expect(ui.surface("namespaces")).to_be_visible()
     ui.wait_ready("namespaces")
     assert ui.active_nav() == "namespaces", ui.active_nav()

@@ -1,9 +1,12 @@
 import * as React from 'react';
-import { createFileRoute, Outlet, useRouterState } from '@tanstack/react-router';
+import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { clustersApi } from '@kube-ai-hub/api-client';
 import { api as apiClient } from '@/api';
 import { NotReadyBody } from '@/pages/cluster/ClusterNotReadyPanel';
+import { areaOfPage, findPage, tabPages } from '@/areas/registry';
+import { TabStrip } from '@/shell/AreaTabs';
+import { useT } from '@/i18n';
 
 /**
  * `/kube-frontend/clusters/$cluster`
@@ -23,7 +26,22 @@ export const Route = createFileRoute('/kube-frontend/clusters/$cluster')({
 function ClusterWorkspace(): React.ReactElement {
   const { cluster } = Route.useParams();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useNavigate();
   const page = /^\/kube-frontend\/clusters\/[^/]+\/([^/?#]+)/.exec(pathname)?.[1] ?? 'overview';
+  /*
+   * A plain left click becomes a client-side transition; everything else keeps the
+   * browser's behaviour (open in new tab, …). Same rule as the sidebar's and the
+   * project area tabs'.
+   */
+  const onNavigate = React.useCallback(
+    (href: string, event: React.MouseEvent<HTMLAnchorElement>): boolean => {
+      if (event.defaultPrevented) return false;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return false;
+      void navigate({ href });
+      return true;
+    },
+    [navigate],
+  );
 
   /*
    * The sidebar disables these rows for a cluster that has not joined, but a bookmark,
@@ -58,7 +76,44 @@ function ClusterWorkspace(): React.ReactElement {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      <ClusterTabStrip cluster={cluster} segment={page} onNavigate={onNavigate} />
       <Outlet />
     </div>
+  );
+}
+
+/**
+ * The strip above a cluster page whose menu entry is a **tab group**.
+ *
+ * 应用负载 / 任务 / 卷快照 are one sidebar row each, because the three pages in a
+ * group are views of the same collection, not separate destinations. The row has to
+ * lead somewhere, so it opens the first tab and this strip switches the rest.
+ *
+ * Pages outside a group render no strip: the sidebar already says where the reader
+ * is, and a one-item strip would be a heading with nothing to switch.
+ */
+function ClusterTabStrip({
+  cluster,
+  segment,
+  onNavigate,
+}: {
+  cluster: string;
+  segment: string;
+  onNavigate: (href: string, event: React.MouseEvent<HTMLAnchorElement>) => boolean;
+}): React.ReactElement | null {
+  const t = useT();
+  const area = areaOfPage('cluster', segment);
+  const current = area ? findPage(area, segment) : undefined;
+  const tabs = area && current ? tabPages(area, current) : [];
+  if (!area || !current?.tabGroupKey || tabs.length === 0) return null;
+  return (
+    <TabStrip
+      label={t(current.tabGroupKey)}
+      pages={tabs}
+      activeKey={current.key}
+      scopeRoot={`/kube-frontend/clusters/${encodeURIComponent(cluster)}`}
+      onNavigate={onNavigate}
+      aiId={`cluster-tabs:${current.tabGroupKey}`}
+    />
   );
 }

@@ -92,7 +92,7 @@ export function ClusterVolumeSnapshotsPage({ cluster }: ClusterVolumeSnapshotsPa
 
   const schema = React.useMemo<ListSchema<VolumeSnapshotRow>>(
     () => ({
-      title: t('storage.snapshots.title'),
+      title: t('cluster.snapshots.title'),
       refresh: listRefresh.refresh,
       description: t('storage.snapshots.clusterDescription'),
       rowKey: (row) => row.namespace + '/' + row.name,

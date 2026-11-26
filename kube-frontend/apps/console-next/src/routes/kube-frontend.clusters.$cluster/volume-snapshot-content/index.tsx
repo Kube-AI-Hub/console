@@ -1,16 +1,13 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import * as React from 'react';
+import { createFileRoute } from '@tanstack/react-router';
+import { ClusterVolumeSnapshotContentsPage } from '@/pages/cluster/ClusterVolumeSnapshotContentsPage';
 
-/**
- * A snapshot list points at a content object by name; there is no content collection page of
- * its own. The bare path therefore redirects to the snapshot list rather than rendering a
- * table with a single narrow column.
- */
+/** `…/clusters/$cluster/volume-snapshot-content` — 集群级快照内容（跨项目）。 */
 export const Route = createFileRoute('/kube-frontend/clusters/$cluster/volume-snapshot-content/')({
-  beforeLoad: ({ params }) => {
-    throw redirect({
-      to: '/kube-frontend/clusters/$cluster/volume-snapshots',
-      params: { cluster: params.cluster },
-      replace: true,
-    });
-  },
+  component: snapshotContentsRoute,
 });
+
+function snapshotContentsRoute(): React.ReactElement {
+  const { cluster } = Route.useParams();
+  return <ClusterVolumeSnapshotContentsPage cluster={cluster} />;
+}

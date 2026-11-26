@@ -92,10 +92,11 @@ describe('GPU pages', () => {
     await waitFor(() => expect(lastListCall(calls)?.searchParams.has('type')).toBe(false));
     expect(b200).toHaveAttribute('aria-pressed', 'false');
 
-    // And the total clears whatever is applied.
+    // And the total clears whatever is applied. The tile is labelled with the page
+    // name (算力卡), which is what the reader sees above the table.
     await userEvent.click(await screen.findByRole('button', { name: /英伟达 B200/ }));
     await waitFor(() => expect(lastListCall(calls)?.searchParams.get('type')).toBe('B200'));
-    await userEvent.click(screen.getByRole('button', { name: /^显卡: 3$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^算力卡: 3$/ }));
     await waitFor(() => expect(lastListCall(calls)?.searchParams.has('type')).toBe(false));
   });
 

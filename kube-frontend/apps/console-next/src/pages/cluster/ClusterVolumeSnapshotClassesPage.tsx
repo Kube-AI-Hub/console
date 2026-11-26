@@ -71,7 +71,7 @@ export function ClusterVolumeSnapshotClassesPage({
 
   const schema = React.useMemo<ListSchema<VolumeSnapshotClassRow>>(
     () => ({
-      title: t('storage.snapshotClasses.title'),
+      title: t('cluster.snapshotClasses.title'),
       refresh: listRefresh.refresh,
       description: t('storage.snapshotClasses.description'),
       rowKey: 'name',

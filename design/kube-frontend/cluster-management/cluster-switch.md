@@ -9,6 +9,8 @@
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-03
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-04
 - AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-05
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-06
+- AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-07
 
 ## 概述
 
@@ -106,6 +108,50 @@
 
 **何时重新考虑**：集群模块信息可提前获知并在切换器里过滤。
 
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-SWITCH-08 — 菜单分组是 registry 的属性，分组顺序是数组顺序
+
+**为什么**：2026-11-26 的产品重排把 11 个平铺页面改成 8 个语义组，并把「资源」拆成「算力资源」与「项目与负载」、把日志/事件/消费/审计从「监控告警」里拆出来。如果分组表写在 Shell 里，新增一个页面就要在两处登记，而漏掉的那一处不会报错——页面只是从菜单里消失。因此分组、组内顺序、菜单文字全部是 `AreaPage` 的属性（`groupKey` / `navKey` / `tabGroupKey` / `hidden`），Shell 只按数组顺序发出节点，组在**其第一个页面出现的位置**创建。
+
+**被否方案**：在 Shell 里维护 `GROUPS: Array<{key, pages}>`。代价是页面清单有两个来源；这也是老 console 的 `server/config.yaml` 与路由表长期不同步的原因。
+
+**被否方案**：按字母或按页面数量排序。分组名是产品语言（算力资源、项目与负载），顺序本身就是「先看什么」的建议，排序算法无法表达它。
+
+**何时重新考虑**：菜单需要按权限或按模块安装情况动态隐藏整组时——那时分组需要一份独立的元数据，但仍应从 registry 派生而不是复制。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-SWITCH-09 — 页签组占一个侧栏行，行指向组内第一页
+
+**为什么**：应用负载的 3 个控制器、任务的 2 种、卷快照的 3 种是**同一集合的视图**，不是 8 个目的地。平铺成 8 行会让「项目与负载」有 6 行、「存储」有 7 行，读者要在近义名称里挑（部署 / 有状态副本集 / 守护进程集），而它们本可以是同一个页面上的三个页签。侧栏加第三层则会缩进到只剩 120px 文字宽度。
+
+行的落点必须是**真实链接**而不是分组标题：`<button>` 无法中键新开、无法复制地址，而侧栏的每一行都应当可以。所以这一行指向组内第一页（`/deployments`），页面顶部的页签条切换其余两个。`/workloads` 保留为重定向，供外部链接与产品文档使用。
+
+高亮用同一个 key：`AppShell` 的 `clusterActiveKey()` 与 `buildClusterMenu()` 都从 `tabGroupKey` 生成 `cluster:tabgroup:<group>`，两侧不会各写一份字符串比较。
+
+**被否方案**：侧栏三层嵌套（ai-kit 的 `Menu` 支持任意深度）。代价是第三层的文字宽度，且组内只有 2–3 项时，多一层缩进换来的信息量小于它占的空间。
+
+**被否方案**：把三个控制器拆成三个侧栏行、不做页签。这正是重排前的样子，也是这次要修的问题。
+
+**何时重新考虑**：某个组内页面多到自己需要页签条以外的导航（例如按项目分栏）时，那时它已经是独立区域，不再是页签组。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-SWITCH-10 — 菜单写「产品词 + 类型名」，页面标题只写产品词
+
+**为什么**：集群管理员与只读过 `kubectl` 的读者是两批人，同一个对象他们叫不同的名字。侧栏是两批人唯一交汇的地方，所以写成「配置字典 ConfigMap」「持久卷声明 PVC」「自定义资源定义 CRD」；页面标题保留产品词（「配置字典」），因为标题后面还跟着说明文字与表头，再缀一个类型名会让它读起来像表头而不是页面标题。
+
+**被否方案**：两处都写全。标题变长，中文标题里夹英文类型名尤其难看。
+
+**被否方案**：只写类型名（ConfigMap）。产品文档与老 console 都用「配置字典」，只写类型名会让从老 console 过来的读者找不到熟悉的名字。
+
+**何时重新考虑**：产品决定全面改用 Kubernetes 原生术语时。
+
+### DEC-L3-KUBE-FRONTEND-CLUSTER-MANAGEMENT-SWITCH-11 — Kubectl 与 DevOps 不进侧栏
+
+**为什么**：`kubectl` 是**动作**而不是页面：它从集群概览的快捷入口与头部工具箱进入，侧栏常驻一行等于为一个偶发动作留一个永久位置。DevOps 工程属于项目/租户侧的交付流水线，不是集群自身的资源或运维页面，2026-11-26 的重排把它从集群菜单移除。
+
+两者都保留路由：`/kubectl` 与 `/devops` 仍可直达，书签与组件页跳转不受影响。registry 里 `kubectl` 标 `hidden: true`（有路由无菜单行），`devops` 区域整条不登记（连页签归属都不需要）。
+
+**被否方案**：删除路由。组件页与文档里已经有指向它们的链接，删除会把「没有菜单入口」变成 404。
+
+**何时重新考虑**：DevOps 重新划入集群作用域时（那时登记一条 `scope: 'cluster'` 的 area 即可）。
+
 ## 不变量
 
 1. 切换后侧栏的当前项就是「集群概览」。
@@ -138,3 +184,4 @@ E2E 见 `tests/kube-frontend/cluster-management/`：切换往返、三处作用�
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-03`
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-04`
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-05`
+- `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-06`

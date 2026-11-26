@@ -41,6 +41,26 @@ export interface VolumeSnapshotClassRow {
   createdAt: string;
 }
 
+/**
+ * One row of the cluster snapshot **content** list.
+ *
+ * A content object is the CSI side of a snapshot: it holds the driver's real handle and
+ * the restore size. The old console lists it as its own page under 存储, which is the
+ * only way to answer "the snapshot object exists — did the storage side actually take
+ * it?".
+ */
+export interface VolumeSnapshotContentRow {
+  name: string;
+  /** `spec.volumeSnapshotRef`, the `namespace/name` of the snapshot that owns it. */
+  snapshotRef: string;
+  status: string;
+  /** `status.restoreSize`, the size of the restored claim. */
+  capacity: string;
+  snapshotClass: string;
+  deletionPolicy: string;
+  createdAt: string;
+}
+
 interface RawSnapshot {
   metadata?: { name?: string; namespace?: string; creationTimestamp?: string };
   spec?: Record<string, unknown>;
@@ -52,6 +72,12 @@ interface RawSnapshotClass {
   driver?: string;
   deletionPolicy?: string;
   parameters?: Record<string, unknown>;
+}
+
+interface RawSnapshotContent {
+  metadata?: { name?: string; creationTimestamp?: string };
+  spec?: Record<string, unknown>;
+  status?: Record<string, unknown>;
 }
 
 /**
@@ -102,6 +128,29 @@ export function toVolumeSnapshotClassRow(item: RawSnapshotClass): VolumeSnapshot
     // is not a well-formed VolumeSnapshotClass, so it stays visible as empty.
     deletionPolicy: String(item.deletionPolicy ?? ''),
     parameterCount: Object.keys(item.parameters ?? {}).length,
+    createdAt: item.metadata?.creationTimestamp ?? '',
+  };
+}
+
+/**
+ * Snapshot content readiness.
+ *
+ * `readyToUse` on the content object means the CSI driver finished writing the
+ * snapshot; an `error` means it never will. Same two bits the snapshot list reads,
+ * and the same wording, so a row cannot say 「就绪」 in one list and 「Pending」 in
+ * the other.
+ */
+export function toVolumeSnapshotContentRow(item: RawSnapshotContent): VolumeSnapshotContentRow {
+  const ref = (item.spec?.['volumeSnapshotRef'] ?? {}) as Record<string, unknown>;
+  const namespace = String(ref['namespace'] ?? '');
+  const name = String(ref['name'] ?? '');
+  return {
+    name: item.metadata?.name ?? '',
+    snapshotRef: [namespace, name].filter(Boolean).join('/'),
+    status: snapshotStatusOf(item as RawSnapshot),
+    capacity: String(item.status?.['restoreSize'] ?? ''),
+    snapshotClass: String(item.spec?.['volumeSnapshotClassName'] ?? ''),
+    deletionPolicy: String(item.spec?.['deletionPolicy'] ?? ''),
     createdAt: item.metadata?.creationTimestamp ?? '',
   };
 }
@@ -184,5 +233,17 @@ export function useVolumeSnapshotClasses(
     queryKey: ['volume-snapshot-classes', params.cluster, params.page, params.pageSize, params.sortBy, params.order, params.keyword],
     enabled,
     queryFn: ({ signal }) => listCollection<RawSnapshotClass, VolumeSnapshotClassRow>(params, 'volumesnapshotclasses', toVolumeSnapshotClassRow, signal),
+  });
+}
+
+/** One page of the cluster's VolumeSnapshotContent collection. */
+export function useVolumeSnapshotContents(
+  params: Omit<ResourceListParams, 'signal'>,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['volume-snapshot-contents', params.cluster, params.page, params.pageSize, params.sortBy, params.order, params.keyword],
+    enabled,
+    queryFn: ({ signal }) => listCollection<RawSnapshotContent, VolumeSnapshotContentRow>(params, 'volumesnapshotcontents', toVolumeSnapshotContentRow, signal),
   });
 }

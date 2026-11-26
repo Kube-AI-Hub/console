@@ -28,6 +28,8 @@
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-03** — 切换器弹窗中搜索框与刷新按钮位于同一行：刷新按钮紧贴搜索框右侧，二者顶边对齐，刷新按钮右缘与下方集群列表右缘对齐；刷新按钮带可访问名称「刷新」，请求进行中时禁用并显示旋转。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-04** — 切换器触发按钮的文字在整页刷新后保持刷新前的展示：有别名时为「别名」+ 下一行「集群名 · 当前集群」，无别名时为集群名；不因刷新而从别名退回集群名。别名按用户与集群分别记忆，别名被修改后下一次加载使用新值。
 - **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-05** — 切换到状态未就绪的集群后，概览各区块不显示上一个集群的数据：资源用量、节点数、Top5 排行、Kubernetes 状态、系统组件、基本信息全部按目标集群重新读取；读取失败时区块显示失败与原因（如「cluster &lt;name&gt; is not ready」），不留旧值、不显示 0 冒充数据。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-06** — 集群菜单按产品树分组：概览不归组、始终在顶部；其后依次为 算力资源（节点/算力卡/边缘节点）、监控告警（集群监控/算力卡监控/负载监控/告警消息/告警策略/自定义监控）、日志与审计（容器日志/资源事件/资源消费/审计日志）、项目与负载（项目 Namespace/容器组 Pod/应用负载/任务）、配置（配置字典 ConfigMap/保密字典 Secret/服务账号）、自定义资源定义 CRD（不归组）、存储（持久卷声明 PVC/持久卷 PV/存储类/卷快照/JuiceFS 共享存储）、网络与入口（服务/应用路由 Ingress/网关设置/网络策略/IP 池）、集群管理（基本信息/系统组件/集群可见性/集群成员/集群角色/日志采集配置）。Kubectl 终端与 DevOps 工程不出现在侧栏。
+- **AC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-07** — 应用负载、任务、卷快照在侧栏各占一行：进入后页面顶部出现页签条（分别为 部署/有状态副本集/守护进程集、任务/定时任务、快照/快照类/快照内容），点页签切换到组内页面且不产生文档请求；组内任一页签高亮同一个侧栏行。
 
 ## 设计目标
 
@@ -44,6 +46,8 @@
 - 切换器位于侧栏顶部：集群图标 + 当前集群（别名优先）+「集群」说明 + 折叠箭头。
 - 点击打开对话框：搜索框与刷新按钮同一行（刷新紧贴搜索框右侧），其下为集群列表（别名/名称、版本、节点数、就绪状态）。
 - 选择后整页跳转（与老 console 的 `enterCluster` 一致）。
+- 侧栏按产品树分组（2026-11-26 重排）：概览与 CRD 不归组，其余 8 组见 AC-06。菜单文字对 Kubernetes 对象采用「产品词 + 类型名」写法（配置字典 ConfigMap、持久卷声明 PVC），页面标题只保留产品词。
+- 应用负载 / 任务 / 卷快照各占一个侧栏行；页面顶部的页签条切换组内页面，侧栏不再多出第三层。
 
 ## 文案与校验
 
@@ -73,6 +77,7 @@
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-03`
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-04`
 - `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-05`
+- `TC-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-06`
 
 ## 功能需求
 
@@ -81,6 +86,8 @@
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-03** — 切换器弹窗的搜索与刷新共用一行，刷新紧贴搜索框右侧。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-04** — 触发按钮的别名展示跨整页刷新保持，别名按用户与集群记忆。
 - **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-05** — 切换集群后各区块按目标集群重读，失败时显示原因而非旧值。
+- **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-06** — 集群菜单按产品树分组，分组顺序与组内顺序由 registry 一处定义。
+- **FR-L3-KUBE-FRONTEND-CLUSTER_MANAGEMENT-CLUSTER_SWITCH-07** — 应用负载/任务/卷快照各占一个侧栏行，组内页面由页内页签条切换。
 
 ## 成功标准
 

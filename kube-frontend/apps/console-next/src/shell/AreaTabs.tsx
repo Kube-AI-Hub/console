@@ -82,6 +82,59 @@ export function AreaTabs({ area, activeKey, scopeRoot, onNavigate, breadcrumb }:
   );
 }
 
+/**
+ * A tab strip over an explicit page list, with no area around it.
+ *
+ * The cluster console groups three kinds of page as **tabs inside one menu entry**
+ * (应用负载 → 部署 / 有状态副本集 / 守护进程集) rather than growing a third sidebar
+ * level. Those tabs are declared in the registry like any other page, so the strip
+ * is the same component the project areas use — the only difference is that the
+ * group heading replaces the area name.
+ */
+export interface TabStripProps {
+  /** Heading before the tabs; omitted when the page already says where it is. */
+  label?: React.ReactNode;
+  pages: readonly AreaPage[];
+  activeKey: string;
+  scopeRoot: string;
+  onNavigate?: (href: string, event: React.MouseEvent<HTMLAnchorElement>) => boolean;
+  aiId: string;
+}
+
+export function TabStrip({ label, pages, activeKey, scopeRoot, onNavigate, aiId }: TabStripProps): React.ReactElement {
+  const navigate = useNavigate();
+
+  const handleClick = (href: string, event: React.MouseEvent<HTMLAnchorElement>): void => {
+    if (event.defaultPrevented) return;
+    if (onNavigate?.(href, event)) {
+      event.preventDefault();
+      return;
+    }
+    // Modified clicks stay with the browser; a plain click still must not reload
+    // the document. Same rule as `AreaTabs`, for the same reason.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    void navigate({ href });
+  };
+
+  const root = scopeRoot.replace(/\/+$/, '');
+  return (
+    <nav
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-ai-line pb-px [overscroll-x-contain]"
+      data-ai-id={aiId}
+    >
+      {label ? (
+        <span className="mr-1 flex items-center gap-1.5 whitespace-nowrap px-1 text-xs font-medium text-ai-fg-muted">
+          {label}
+        </span>
+      ) : null}
+      {pages.map((page) => (
+        <Tab key={page.key} page={page} href={`${root}/${page.path}`} active={page.key === activeKey} onClick={handleClick} />
+      ))}
+    </nav>
+  );
+}
+
 function Tab({
   page,
   href,
@@ -95,6 +148,7 @@ function Tab({
 }): React.ReactElement {
   const t = useT();
   const planned = page.status === 'planned';
+  const label = t(page.tabLabelKey ?? page.titleKey);
   const className = cn(
     // A tab the reader is not on is quiet; the active one carries the accent and a
     // bottom rule that sits on the container's own border.
@@ -118,9 +172,9 @@ function Tab({
         className={className}
         aria-disabled="true"
         title={t('area.notMigrated')}
-        {...actionProps(`area-tabs:${page.key}`, { label: `${t(page.titleKey)}（${t('area.notMigrated')}）` })}
+        {...actionProps(`area-tabs:${page.key}`, { label: `${label}（${t('area.notMigrated')}）` })}
       >
-        {t(page.titleKey)}
+        {label}
       </span>
     );
   }
@@ -130,10 +184,10 @@ function Tab({
       href={href}
       className={cn(className, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai-ring')}
       aria-current={active ? 'page' : undefined}
-      {...actionProps(`area-tabs:${page.key}`, { label: t(page.titleKey) })}
+      {...actionProps(`area-tabs:${page.key}`, { label })}
       onClick={(event) => onClick(href, event)}
     >
-      {t(page.titleKey)}
+      {label}
     </a>
   );
 }

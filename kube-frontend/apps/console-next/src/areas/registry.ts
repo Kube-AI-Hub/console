@@ -49,6 +49,39 @@ export interface AreaPage {
    * sits at the top level, which is where 概览 belongs.
    */
   groupKey?: LocaleKey;
+  /**
+   * Sidebar label, when the menu names the object by its kind and the page does not.
+   *
+   * The cluster menu reads 「配置字典 ConfigMap」 — the product's word plus the Kubernetes
+   * kind, because a reader who has only ever used `kubectl` looks for the kind. The page
+   * heading keeps the plain word (「配置字典」); a heading that ends in a type name reads
+   * like a table header, not like a page. Falls back to `titleKey`.
+   */
+  navKey?: LocaleKey;
+  /**
+   * Tab group this page is a tab of, as the group's locale key.
+   *
+   * The cluster menu lists one entry per group (应用负载 → 部署 / 有状态副本集 /
+   * 守护进程集) and the page renders the tabs, rather than the menu growing a third
+   * level. Pages sharing a key are the group's tabs, in the order they appear here.
+   */
+  tabGroupKey?: LocaleKey;
+  /**
+   * Label for this page's tab inside its tab group, when it differs from `titleKey`.
+   *
+   * The cluster snapshot pages reuse the project storage titles (「存储卷快照」,
+   * 「快照类型」) for their headings, because those are the same objects. Inside the
+   * 卷快照 group those names repeat the group, so the tabs read 「快照 / 快照类 /
+   * 快照内容」 instead. Falls back to `titleKey`.
+   */
+  tabLabelKey?: LocaleKey;
+  /**
+   * Reachable, but not a menu entry.
+   *
+   * `kubectl` is opened from the overview shortcut and the header's toolbox; a sidebar
+   * row for it would be a second, permanent entry for an occasional action.
+   */
+  hidden?: boolean;
 }
 
 /** A titled group of pages — the tabs of an area. */
@@ -220,63 +253,93 @@ export const AREAS: readonly Area[] = [
      * Cluster-scoped: the pages sit under `/kube-frontend/clusters/<id>/…` with no
      * workspace and no project. The old console puts them in 集群管理, reached from
      * the platform switcher rather than from inside a project.
+     *
+     * **This order is the menu order.** `AppShell` emits groups in order of first
+     * appearance and pages in list order, so a reader looking for 存储 finds it in the
+     * same place in the sidebar as in this array. Regrouping is therefore an edit here,
+     * not in the shell.
+     *
+     * Three groups are **tabs, not rows**: 应用负载 (three controllers), 任务 (two) and
+     * 卷快照 (three). The menu shows one entry each and the page renders the strip —
+     * twelve sibling rows under 项目与负载/存储 would be a wall of near-identical names
+     * ("部署 / 有状态副本集 / 守护进程集") where the reader is choosing a *view*, not a
+     * destination.
      */
     pages: [
       // Overview is the landing page, as it is in the old console: the first question
       // about a cluster is "what is it and is anything wrong", not "list its nodes".
       { key: 'overview', path: 'overview', titleKey: 'cluster.overview.title', status: 'ready' },
-      { key: 'nodes', path: 'nodes', titleKey: 'cluster.nodes.title', status: 'ready', groupKey: 'cluster.nav.groupResource' },
-      { key: 'edgenodes', path: 'edgenodes', titleKey: 'cluster.edgeNodes.title', status: 'ready', groupKey: 'cluster.nav.groupResource' },
-      { key: 'namespaces', path: 'namespaces', titleKey: 'cluster.projects.title', status: 'ready', groupKey: 'cluster.nav.groupResource' },
-      { key: 'pods', path: 'pods', titleKey: 'cluster.workloads.pods.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'deployments', path: 'deployments', titleKey: 'cluster.workloads.deployments.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'statefulsets', path: 'statefulsets', titleKey: 'cluster.workloads.statefulsets.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'daemonsets', path: 'daemonsets', titleKey: 'cluster.workloads.daemonsets.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'jobs', path: 'jobs', titleKey: 'cluster.workloads.jobs.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'cronjobs', path: 'cronjobs', titleKey: 'cluster.workloads.cronjobs.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'services', path: 'services', titleKey: 'cluster.workloads.services.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'ingresses', path: 'ingresses', titleKey: 'cluster.workloads.ingresses.title', status: 'ready', groupKey: 'cluster.nav.groupWorkload' },
-      { key: 'components', path: 'components', titleKey: 'cluster.components.title', status: 'ready', groupKey: 'cluster.nav.groupResource' },
-      { key: 'secrets', path: 'secrets', titleKey: 'cluster.config.secrets.title', status: 'ready', groupKey: 'cluster.nav.groupConfig' },
-      { key: 'configmaps', path: 'configmaps', titleKey: 'cluster.config.configmaps.title', status: 'ready', groupKey: 'cluster.nav.groupConfig' },
+
+      // 算力资源: the three inventories an operator opens first.
+      { key: 'nodes', path: 'nodes', titleKey: 'cluster.nodes.title', status: 'ready', groupKey: 'cluster.nav.groupCompute' },
+      { key: 'gpus', path: 'gpus', titleKey: 'cluster.gpu.title', status: 'ready', groupKey: 'cluster.nav.groupCompute' },
+      { key: 'edgenodes', path: 'edgenodes', titleKey: 'cluster.edgeNodes.title', status: 'ready', groupKey: 'cluster.nav.groupCompute' },
+
+      // 监控告警: current state, then trends, then the alerts those trends produce.
+      { key: 'monitor', path: 'monitor', titleKey: 'cluster.monitor.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+      // Trends over time come from the monitoring API's range query, a different read
+      // from the current-value panel on the overview.
+      { key: 'gpu-resource', path: 'gpu-resource', titleKey: 'cluster.gpuResource.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+      { key: 'monitor-resource', path: 'monitor-resource', titleKey: 'cluster.resourceMonitor.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+      { key: 'alerting-messages', path: 'alerting-messages', titleKey: 'cluster.alerting.messages.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+      { key: 'alerting-policies', path: 'alerting-policies', titleKey: 'cluster.alerting.policies.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+      { key: 'custom-monitoring', path: 'custom-monitoring', titleKey: 'customMonitoring.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
+
+      // 日志与审计: what happened, then what it cost. 资源事件 and 资源消费 are neither
+      // logs nor audit records, but they are the same kind of question ("why did this
+      // happen / where did the quota go"), and the old console buries them under 监控.
+      { key: 'logs', path: 'logs', titleKey: 'search.logs.title', status: 'ready', groupKey: 'cluster.nav.groupLogsAudit' },
+      { key: 'events', path: 'events', titleKey: 'cluster.events.title', status: 'ready', groupKey: 'cluster.nav.groupLogsAudit' },
+      { key: 'bill', path: 'bill', titleKey: 'bill.title', status: 'ready', groupKey: 'cluster.nav.groupLogsAudit' },
+      { key: 'audit-logs', path: 'audit-logs', titleKey: 'search.audit.title', status: 'ready', groupKey: 'cluster.nav.groupLogsAudit' },
+
+      // 项目与负载: the namespace is the unit, then the objects inside it.
+      { key: 'namespaces', path: 'namespaces', titleKey: 'cluster.projects.title', navKey: 'cluster.nav.namespaces', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads' },
+      { key: 'pods', path: 'pods', titleKey: 'cluster.workloads.pods.title', navKey: 'cluster.nav.pods', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads' },
+      { key: 'deployments', path: 'deployments', titleKey: 'cluster.workloads.deployments.title', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads', tabGroupKey: 'cluster.nav.tabWorkloads' },
+      { key: 'statefulsets', path: 'statefulsets', titleKey: 'cluster.workloads.statefulsets.title', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads', tabGroupKey: 'cluster.nav.tabWorkloads' },
+      { key: 'daemonsets', path: 'daemonsets', titleKey: 'cluster.workloads.daemonsets.title', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads', tabGroupKey: 'cluster.nav.tabWorkloads' },
+      { key: 'jobs', path: 'jobs', titleKey: 'cluster.workloads.jobs.title', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads', tabGroupKey: 'cluster.nav.tabJobs' },
+      { key: 'cronjobs', path: 'cronjobs', titleKey: 'cluster.workloads.cronjobs.title', status: 'ready', groupKey: 'cluster.nav.groupProjectsWorkloads', tabGroupKey: 'cluster.nav.tabJobs' },
+
+      // 配置: namespace objects, listed across projects (DEC-04 in the design doc).
+      { key: 'configmaps', path: 'configmaps', titleKey: 'cluster.config.configmaps.title', navKey: 'cluster.nav.configmaps', status: 'ready', groupKey: 'cluster.nav.groupConfig' },
+      { key: 'secrets', path: 'secrets', titleKey: 'cluster.config.secrets.title', navKey: 'cluster.nav.secrets', status: 'ready', groupKey: 'cluster.nav.groupConfig' },
       { key: 'serviceaccounts', path: 'serviceaccounts', titleKey: 'cluster.config.serviceaccounts.title', status: 'ready', groupKey: 'cluster.nav.groupConfig' },
-      { key: 'persistentvolumeclaims', path: 'persistentvolumeclaims', titleKey: 'cluster.pvc.title', status: 'ready', groupKey: 'nav.groupStorage' },
-      { key: 'volume-snapshots', path: 'volume-snapshots', titleKey: 'storage.snapshots.title', status: 'ready', groupKey: 'nav.groupStorage' },
-      { key: 'volume-snapshot-classes', path: 'volume-snapshot-classes', titleKey: 'storage.snapshotClasses.title', status: 'ready', groupKey: 'nav.groupStorage' },
-      { key: 'juicefs-storage', path: 'juicefs-storage', titleKey: 'cluster.juicefs.title', status: 'ready', groupKey: 'nav.groupStorage' },
+
+      // CRDs sit at the top level: they are the cluster's extension surface, not a
+      // member of any of the resource groups below, and one row does not need a group.
+      { key: 'custom-resources', path: 'custom-resources', titleKey: 'cluster.customResources.title', navKey: 'cluster.nav.customResources', status: 'ready' },
+
+      // 存储: claims → volumes → classes, then the snapshots taken of them.
+      { key: 'persistentvolumeclaims', path: 'persistentvolumeclaims', titleKey: 'cluster.pvc.title', navKey: 'cluster.nav.pvc', status: 'ready', groupKey: 'nav.groupStorage' },
+      { key: 'persistentvolumes', path: 'persistentvolumes', titleKey: 'cluster.persistentVolumes.title', navKey: 'cluster.nav.pv', status: 'ready', groupKey: 'nav.groupStorage' },
       { key: 'storageclasses', path: 'storageclasses', titleKey: 'cluster.storageClasses.title', status: 'ready', groupKey: 'nav.groupStorage' },
-      { key: 'persistentvolumes', path: 'persistentvolumes', titleKey: 'cluster.persistentVolumes.title', status: 'ready', groupKey: 'nav.groupStorage' },
-      { key: 'ippools', path: 'ippools', titleKey: 'cluster.network.ipPools.title', status: 'ready', groupKey: 'cluster.nav.groupNetwork' },
+      { key: 'volume-snapshots', path: 'volume-snapshots', titleKey: 'storage.snapshots.title', navKey: 'cluster.nav.snapshots', tabLabelKey: 'cluster.snapshots.title', status: 'ready', groupKey: 'nav.groupStorage', tabGroupKey: 'cluster.nav.tabSnapshots' },
+      { key: 'volume-snapshot-classes', path: 'volume-snapshot-classes', titleKey: 'storage.snapshotClasses.title', navKey: 'cluster.nav.snapshotClasses', tabLabelKey: 'cluster.snapshotClasses.title', status: 'ready', groupKey: 'nav.groupStorage', tabGroupKey: 'cluster.nav.tabSnapshots' },
+      { key: 'volume-snapshot-content', path: 'volume-snapshot-content', titleKey: 'cluster.snapshotContent.title', status: 'ready', groupKey: 'nav.groupStorage', tabGroupKey: 'cluster.nav.tabSnapshots' },
+      { key: 'juicefs-storage', path: 'juicefs-storage', titleKey: 'cluster.juicefs.title', status: 'ready', groupKey: 'nav.groupStorage' },
+
+      // 网络与入口: how traffic reaches the cluster, then how it is fenced.
+      { key: 'services', path: 'services', titleKey: 'cluster.workloads.services.title', status: 'ready', groupKey: 'cluster.nav.groupNetwork' },
+      { key: 'ingresses', path: 'ingresses', titleKey: 'cluster.workloads.ingresses.title', navKey: 'cluster.nav.ingresses', status: 'ready', groupKey: 'cluster.nav.groupNetwork' },
+      { key: 'gateways', path: 'gateways', titleKey: 'cluster.clusterGateways.title', status: 'ready', groupKey: 'cluster.nav.groupNetwork' },
       { key: 'networkpolicies', path: 'networkpolicies', titleKey: 'cluster.network.policies.title', status: 'ready', groupKey: 'cluster.nav.groupNetwork' },
-      // Editable cluster attributes. Only the description is writable: the rest of the
+      { key: 'ippools', path: 'ippools', titleKey: 'cluster.network.ipPools.title', status: 'ready', groupKey: 'cluster.nav.groupNetwork' },
+
+      // 集群管理: the cluster's own record and who may touch it. Editable cluster
+      // attributes come first — only the description is writable, the rest of the
       // object is owned by the installer, and a console that edited it would disagree
       // with the thing that actually configures the cluster.
       { key: 'settings', path: 'settings', titleKey: 'cluster.settings.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
+      { key: 'components', path: 'components', titleKey: 'cluster.components.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
       { key: 'visibility', path: 'visibility', titleKey: 'cluster.visibility.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
       { key: 'members', path: 'members', titleKey: 'cluster.members.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
       { key: 'roles', path: 'roles', titleKey: 'cluster.roles.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
       { key: 'log-collections', path: 'log-collections', titleKey: 'cluster.logCollections.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
-      // Trends over time. The old console puts these under 集群监控; the numbers come
-      // from the monitoring API's range query, which is a different read from the
-      // current-value panel on the overview.
-      { key: 'gpu-resource', path: 'gpu-resource', titleKey: 'cluster.gpuResource.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'monitor-resource', path: 'monitor-resource', titleKey: 'cluster.resourceMonitor.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'monitor', path: 'monitor', titleKey: 'cluster.monitor.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'custom-monitoring', path: 'custom-monitoring', titleKey: 'customMonitoring.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      // 资源用量排行 is a **tab** of 集群监控, not a page: the old console's 集群状态 has six
-      // tabs, and a separate sidebar entry would render the same ranking twice. The route
-      // survives as a redirect for bookmarks (see `node-usage/index.tsx`).
-      { key: 'gpus', path: 'gpus', titleKey: 'cluster.gpu.title', status: 'ready', groupKey: 'cluster.nav.groupResource' },
-      { key: 'alerting-messages', path: 'alerting-messages', titleKey: 'cluster.alerting.messages.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'alerting-policies', path: 'alerting-policies', titleKey: 'cluster.alerting.policies.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'events', path: 'events', titleKey: 'cluster.events.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'logs', path: 'logs', titleKey: 'search.logs.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'bill', path: 'bill', titleKey: 'bill.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'audit-logs', path: 'audit-logs', titleKey: 'search.audit.title', status: 'ready', groupKey: 'nav.groupMonitoring' },
-      { key: 'custom-resources', path: 'custom-resources', titleKey: 'cluster.customResources.title', status: 'ready', groupKey: 'cluster.nav.groupExtensions' },
-      { key: 'volume-snapshot-content', path: 'volume-snapshot-content', titleKey: 'storage.snapshotContent.title', status: 'ready', groupKey: 'nav.groupStorage' },
-      { key: 'gateways', path: 'gateways', titleKey: 'cluster.clusterGateways.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
-      { key: 'kubectl', path: 'kubectl', titleKey: 'kubectl.title', status: 'ready', groupKey: 'cluster.nav.groupSettings' },
+
+      // Reachable from 集群概览's shortcut and the header toolbox; not a menu row.
+      { key: 'kubectl', path: 'kubectl', titleKey: 'kubectl.title', status: 'ready', hidden: true },
     ],
   },
   {
@@ -311,20 +374,12 @@ export const AREAS: readonly Area[] = [
       { key: 'federatedprojects', path: 'federatedprojects', titleKey: 'fedprojects.list.title', status: 'ready' },
     ],
   },
-  {
-    /*
-     * DevOps 工程：老 console 的 /clusters/:cluster/devops/:devops。组件开启后进入迁移
-     * 范围，先登记列表入口，详情页签分批交付（计划 §3.0）。
-     */
-    key: 'devops',
-    scope: 'cluster',
-    titleKey: 'devops.title',
-    icon: 'terminal',
-    defaultPage: 'devops',
-    pages: [
-      { key: 'devops', path: 'devops', titleKey: 'devops.list.title', status: 'ready' },
-    ],
-  },
+  /*
+   * DevOps 工程（`/clusters/<cluster>/devops`）**不在集群菜单里**：2026-11-26 的菜单重排
+   * 决定集群侧栏只列集群自身的资源与运维页面，DevOps 工程属于项目/租户侧的交付流水线。
+   * 页面与路由保留（书签与组件页跳转仍可用），只是不再有侧栏入口，所以这里没有登记。
+   * 重新加回时，登记一条 `scope: 'cluster'` 的 area 即可，菜单会自动出现。
+   */
   {
     /*
      * 租户(企业空间)应用仓库：老 console 的 /:workspace/apps 与 /:workspace/repos。openpitrix 已开启，
@@ -393,6 +448,32 @@ export function findPage(area: Area, segment: string): AreaPage | undefined {
 /** The area a page segment belongs to, within a scope. */
 export function areaOfPage(scope: AreaScope, segment: string): Area | undefined {
   return areasFor(scope).find((area) => findPage(area, segment) !== undefined);
+}
+
+/**
+ * The tabs of one tab group, in registry order.
+ *
+ * A tab group is the middle ground between a flat menu and a third level: 应用负载
+ * is one sidebar row whose page renders 部署 / 有状态副本集 / 守护进程集 as a strip.
+ * Returns an empty list for a page that is not part of one, so a caller can render
+ * the strip unconditionally.
+ */
+export function tabPages(area: Area, page: AreaPage | undefined): readonly AreaPage[] {
+  if (!page?.tabGroupKey) return [];
+  return areaPages(area).filter((candidate) => candidate.tabGroupKey === page.tabGroupKey);
+}
+
+/**
+ * The menu entry a page belongs to: its tab group's first page, or itself.
+ *
+ * The sidebar has one row per tab group, and that row has to be a real link (a
+ * group heading is a `<button>`, which cannot be middle-clicked or opened in a new
+ * tab). So the row points at the group's first tab and is highlighted while any of
+ * the group's tabs is open.
+ */
+export function menuEntryOf(area: Area, page: AreaPage): AreaPage {
+  const tabs = tabPages(area, page);
+  return tabs[0] ?? page;
 }
 
 /**
