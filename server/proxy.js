@@ -154,7 +154,7 @@ const csgHubApiProxy = {
     const baseUrl = normalizeBaseUrl(serverConfig.csghub?.apiServer?.url)
     // apiBasePath: path on the upstream server that corresponds to /platform-model/api/v1
     //   - Direct csghub-server (http://csghub-server.csghub:8080): use /api/v1
-    //   - Via remote portal   (https://ka.4paradigm.com):  use /platform-model/api/v1
+    //   - Via remote portal   (https://agentplatform.phanthy.com):  use /platform-model/api/v1
     const apiBasePath = normalizeBaseUrl(
       serverConfig.csghub?.apiServer?.apiBasePath || '/api/v1'
     )
